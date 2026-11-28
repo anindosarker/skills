@@ -4,7 +4,7 @@
 Usage: python3 -I run/go.py <release> E<n> --from <lead session name> [--owner X] [--root PATH]
 
 Steps, each passed over when already done, so a rerun after a failure picks up where it stopped
-(the summary line lists them after "skipped:"):
+(the summary line names them in its last list):
 
 1. tag: epics/tag.py <release> E<n> <specs>: "- Epic: E<n>" in each spec, "epic: E<n>" in each
    decision file (the decision in progress), E<n> in the Deliverables rows, "starts:" in the epic
