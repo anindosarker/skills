@@ -71,10 +71,11 @@ outside_fences, insert_row = C.outside_fences, C.insert_row
 
 SPEC_FILE_RE = re.compile(r"^(\d{2}(?:\.\d+)?)-([a-z0-9]+(?:-[a-z0-9]+)*)\.md$")
 SPEC_NUM_RE = re.compile(r"^\d{2}(?:\.\d+)?$")
-# Two spec forms, told apart per heading. Old: "### Milestone: <name>" with "- Task N:" lines in
-# the block. New: modules "#### 1.6.2 <title> (D58)", task pointers
+# A spec: modules "#### 1.6.2 <title> (D58)", task pointers
 # "- 03 <title> · module 1.6.2 · tasks/03-<slug>.md" in 2.1, then "#### 2.2.1 Milestone: <name>"
-# blocks with a "- Tasks: 01, 02" line.
+# blocks with a "- Tasks: 01, 02" line. A spec that the migrations moved from format 1.0 can keep
+# "### Milestone: <name>" blocks with "- Task N:" lines (TASK_RE); they are still read, so the
+# output for such a release of format 2.2 stays the same.
 MILESTONE_RE = re.compile(r"^#{3,4}\s+(?:(?P<id>\d+(?:\.\d+)+)\s+)?Milestone:\s*(?P<name>.+?)\s*$")
 MODULE_RE = re.compile(r"^#{3,5}\s+(\d+\.\d+\.\d+)\s+(.+?)\s*$")
 POINTER_RE = re.compile(r"^\s*-\s*(\d{2,})\s+(.+?)(?:\s+·\s+module\s+(\d+(?:\.\d+)+))?\s+·\s+(\S+\.md)\s*$")
@@ -133,17 +134,17 @@ def cited(text):
 
 
 def read_spec(path):
-    """One spec file, either form: {"front": its front matter, "blocks": the milestone blocks in
-    order, "tasks": {number: task} of the task pointers of a new-form spec, "modules": {section
+    """One spec file: {"front": its front matter, "blocks": the milestone blocks in
+    order, "tasks": {number: task} of the task pointers, "modules": {section
     number: D numbers its heading cites}}.
 
-    A block: dict id (the section number, None in the old form), name, line, files (list or None
+    A block: dict id (the section number, None for an unnumbered "### Milestone:" block), name, line, files (list or None
     when the line is missing), deps (raw text or None), review (text or None), starts (column
     number or None), tasks (list of task dicts, in the order the milestone lists them).
     A task: dict id (its number in the spec, "03"), line, title, module (section number or
     None), cites (the D numbers of its module), decision (the first of them as "D<n>", or None),
-    plan (the pointer's path) and path (the task file); an old-form "- Task N:" line gives id N,
-    its own cites, checks (True when it names checks) and no file.
+    plan (the pointer's path) and path (the task file); a "- Task N:" line (a spec migrated from
+    format 1.0) gives id N, its own cites, checks (True when it names checks) and no file.
     A numbered milestone whose name is a template placeholder ("[Name]") is left out.
     """
     text = read(path)
@@ -800,7 +801,7 @@ def spec_milestones(comp):
 
 
 def row_milestones(ms, d):
-    """The milestones of a spec an Ownership row of decision d names: in a new-form spec those
+    """The milestones of a spec an Ownership row of decision d names: in a spec with task pointers those
     that hold a task of a module citing d; else, and for a row with no decision, all of them."""
     mine = [m for m in ms if m["new"] and d in m["cites"]] if d is not None else []
     return mine or ms
