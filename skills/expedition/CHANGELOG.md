@@ -17,7 +17,6 @@ What is new:
 - `queue/list.py <release> all` counts the six status words in a release of format 2.2: one line per word with its item count.
 - `plan/new_release.py` makes a new release in format 2.2.
 - `plan/new_spec.py` writes the flat file `plan/specs/NN-<slug>.md` in a format 1.0 release.
-- `status/report.py` on a release of an older format names, in its last line, the migration folders to run, in order.
 - One file per decision: `decisions/D<n>-<slug>.md`, with the front matter `status`, `decider`, `source`, `epic` and `replaced_by`, the title line and a free body (bullets by default, a table or a code block where it reads better). `decisions.md` is the list of the decision files, written by the scripts. The rules: [reference/formats.md](reference/formats.md), Decision file.
 - A decision has the six status words and a `decider`. `to-do`, `in progress`, `blocked` and `done` come from the status rule, `backlog` from `decisions/close.py --backlog`, `archived` from `decisions/supersede.py`, which writes `replaced_by: D<new>` into the old file and nothing into the new one. Every `queue/item.py <release> D` call takes `--decider you`, `lead` or `agent`; a run agent records a deviation it settled with `--decider agent`.
 - A decision in no epic that shares a file with a running epic is `blocked`, and `to-do` again when that epic has merged. For a decision that no spec cites, the lead gives its files with `epics/overlap.py <release> D<n> --files "<files>"`.
