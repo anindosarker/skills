@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
 """Edits of a spec file, for plan/new_spec.py, plan/milestone.py and plan/task.py. Library, no
-CLI. The reader of both spec forms is lib/ownership.py read_spec; statuses are lib/status.py.
+CLI. The reader of a spec is lib/ownership.py read_spec; statuses are lib/status.py.
 
-A new-form spec has the sections "### 1.6 Modules", "### 2.1 Tasks" and "### 2.2 Milestones".
+A spec has the sections "### 1.6 Modules", "### 2.1 Tasks" and "### 2.2 Milestones".
 New work is three additions, and the numbers only go up: add_module writes the next
 "#### 1.6.N <title> (D<n>)", add_pointer the line "- 03 <title> · module 1.6.2 ·
 tasks/03-<slug>.md" in 2.1 (the task itself is a file, task_file_text), add_milestone the next
 "#### 2.2.N Milestone: <name>" with its "- Tasks:" line; link_task adds a task number to an
-existing milestone. An old-form spec ("### Milestone:" blocks with "- Task N:" lines) takes a
-whole block, append_old_block.
+existing milestone.
 """
 import contextlib
 import importlib.util
@@ -30,7 +29,6 @@ def _common():
 
 C = _common()
 SECTION_RE = re.compile(r"^(#{2,4})\s+(\d+(?:\.\d+)*)\s+(Modules|Tasks|Milestones)\s*$")
-TASK_TYPES = ("feat", "bug")
 
 
 def own():
@@ -52,6 +50,7 @@ def section(text, name):
 
 
 def new_form(text):
+    """True when the spec text has the three sections Modules, Tasks and Milestones."""
     return all(section(text, n) is not None for n in ("Modules", "Tasks", "Milestones"))
 
 
@@ -131,10 +130,10 @@ def add_pointer(text, number, title, module, rel):
     return _append(text, "Tasks", lambda *_: [f"- {number} {title} · module {module} · {rel}"])
 
 
-def task_file_text(title, kind, status="not started"):
-    """templates/task.md for a new task: its title and type, "status: <status>" (the first word of
-    the release's format, lib/status.py say; "not started" by default), no quote (an agent never
-    writes the owner's words) and no Instructions section (added when needed)."""
+def task_file_text(title, kind, status="to-do"):
+    """templates/task.md for a new task: its title and type, "status: <status>" ("to-do" by
+    default), no quote (an agent never writes the owner's words) and no Instructions section
+    (added when needed)."""
     out, skip = [], False
     for line in C.template("task.md").splitlines():
         if line.startswith("## "):
@@ -183,43 +182,6 @@ def link_task(text, milestone, task_id):
     return "\n".join(lines)
 
 
-def old_block(name, files, deps, start, cites, checks):
-    """An old-form milestone block with its one task."""
-    lines = [f"### Milestone: {name}", "",
-             "- Files owned: " + ", ".join(f"`{f}`" for f in files),
-             f"- Depends on: {', '.join(deps) or 'none'}",
-             "- Review: none"]
-    lines += [f"- Starts: S{start}"] if start else []
-    lines += [f"- Task 1: {name}" + (f" ({', '.join(cites)})" if cites else "") + f". Checks: {checks}"]
-    return "\n".join(lines) + "\n"
-
-
-def append_old_block(text, block):
-    """The old-form spec text with block after the end of its last milestone block (the next
-    heading of the same or a higher level, else the end of the file); None when it has none."""
-    o = own()
-    lines = text.split("\n")
-    last, level = None, None
-    for i, line in enumerate(lines):
-        if o.MILESTONE_RE.match(line):
-            last, level = i, len(line) - len(line.lstrip("#"))
-    if last is None:
-        return None
-    end = len(lines)
-    for i in range(last + 1, len(lines)):
-        if o.HEADING_RE.match(lines[i]) and len(lines[i]) - len(lines[i].lstrip("#")) <= level:
-            end = i
-            break
-    head = lines[:end]
-    while head and not head[-1].strip():
-        head.pop()
-    tail = lines[end:]
-    out = "\n".join(head) + "\n\n" + block.replace("### Milestone:", "#" * level + " Milestone:", 1)
-    if tail and any(l.strip() for l in tail):
-        out += "\n" + "\n".join(tail)
-    return out.rstrip("\n") + "\n"
-
-
 # Decisions.
 def check_decision(folder, d, epic):
     """Die unless decision D<d> may join a spec of epic (a number or None)."""
@@ -227,46 +189,27 @@ def check_decision(folder, d, epic):
     tag = o.read_tags(folder).get(d)
     if tag is None:
         dc = C.load("lib/decisions")
-        C.die(f"D{d} has no file in {dc.DECISIONS_DIR}/" if dc.file_form(folder) else f"D{d} is not in decisions.md")
+        C.die(f"D{d} has no file in {dc.DECISIONS_DIR}/")
     o.refuse_superseded(folder, {d}, "--decision")
     if tag["epic"] and tag["epic"] != epic:
         C.die(f"D{d} is in E{tag['epic']} already")
 
 
-def grid_cells(folder, num):
-    """{milestone name: its grid cell} of the rows of spec num in the grid (lib/ownership.py grid:
-    the status file in format 2.2, status/sprints.md below)."""
-    out = {}
-    for label, cells in own().grid(folder)[1]:
-        m = re.match(r"^E\d+\s+(\d{2}(?:\.\d+)?)\s+(.*)$", label)
-        if m and m.group(1) == num:
-            out[m.group(2)] = next((c for c in cells if c), "")
-    return out
-
-
 def tag_decision(folder, epic, d):
-    """Decision D<d> joins epic E<epic> after its go: its id on the epic file's "Decisions:" line,
-    the Ownership table rebuilt (lib/ownership.py fill_epic), and the "#E<n>" tag that moves the
-    card to In progress (epics/tag.py). In a release of format 2.2 (lib/ownership.py table_form)
-    the decision becomes a table row only: the file has no "Decisions:" line. In the file form of
-    the decisions epics/tag.py writes "epic: E<n>" in the decision file in place of the tag.
-    Prints nothing."""
+    """Decision D<d> joins epic E<epic> after its go: a row of the epic file's Ownership table, the
+    table rebuilt (lib/ownership.py fill_epic), and "epic: E<n>" in the decision file
+    (epics/tag.py). Prints nothing."""
     o = own()
     path = o.epic_path(folder, epic)
     if path.is_file():
         text = o.read(path)
         if d not in o.epic_decision_ids(folder, text):
-            if o.table_form(folder):
-                rows, err = o.read_table(text)
-                if err:
-                    C.die(f"{path}: {err}")
-                row = {"decision": d, "title": o.decision_titles(folder).get(d, ""), "files": [],
-                       "spec": "", "milestone": "", "sprint": ""}
-                path.write_text(o.put_table(text, (rows or []) + [row]), encoding="utf-8")
-            else:
-                m = o.DECISIONS_LINE_RE.search(text)
-                value = m.group(1) if m else ""
-                path.write_text(o.set_field(text, "Decisions", f"{value}, D{d}".lstrip(", ")), encoding="utf-8")
+            rows, err = o.read_table(text)
+            if err:
+                C.die(f"{path}: {err}")
+            row = {"decision": d, "title": o.decision_titles(folder).get(d, ""), "files": [],
+                   "spec": "", "milestone": "", "sprint": ""}
+            path.write_text(o.put_table(text, (rows or []) + [row]), encoding="utf-8")
         with contextlib.redirect_stdout(io.StringIO()):
             o.fill_epic(folder, epic, quiet=True)
             C.load("epics/tag").tag_epic(folder, f"E{epic}", [f"D{d}"])

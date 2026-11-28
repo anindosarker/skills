@@ -94,10 +94,10 @@ from pathlib import Path
 
 
 def _common():
-    name = "expedition_lib_common"
+    name = "expedition_migrate_lib_common"
     if name not in sys.modules:
         sys.dont_write_bytecode = True
-        spec = importlib.util.spec_from_file_location(name, Path(__file__).resolve().parent.parent.parent / "lib" / "common.py")
+        spec = importlib.util.spec_from_file_location(name, Path(__file__).resolve().parent.parent / "lib" / "common.py")
         sys.modules[name] = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(sys.modules[name])
     return sys.modules[name]
@@ -626,8 +626,8 @@ def main():
     if differ:
         for line in differ:
             print(line)
-        C.die(f"{GRID} and {st.FILE} differ in {plural(len(differ), 'row')}: run sprints/refresh.py {a.release}, "
-              "commit, then run again; nothing written")
+        C.die(f"{GRID} and {st.FILE} differ in {plural(len(differ), 'row')}: run "
+              f"{C.old_cmd('sprints/refresh.py ' + a.release)}, commit, then run again; nothing written")
     keys = o.launched_keys(folder) or set()
     launched = [m["id"] for m in data["milestones"] if m["id"] in keys or m["status"] in ("in progress", "done")]
     epics = epic_plan(o, folder)

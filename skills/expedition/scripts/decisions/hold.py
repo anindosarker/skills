@@ -16,9 +16,7 @@ decision file the status rule changed), then the page data written again (status
 the dashboard data). Prints one line: "D14: held", "D14: held until Q8", "D9: held, <text>" or
 "D14: hold off". --off on a decision with no hold prints "D14: hold off" and changes nothing.
 
-Refused with one line, before anything is written: a release whose decisions are not files (a
-release below format 2.2, or one of format 2.2 that keeps the decisions.md board; the line names
-scripts/migrate/v2.1-v2.2); an id with no decision file; a hold on a decision that is not to-do
+Refused with one line, before anything is written: an id with no decision file; a hold on a decision that is not to-do
 or blocked; an --until id that no queue item, decision or epic has; --until with the decision's
 own id; --until and --reason in one call; an empty --reason; --off with --until or --reason.
 """
@@ -78,8 +76,6 @@ def main():
     dc = C.load("lib/decisions")
     st = C.load("lib/status")
     root, folder = C.find_folder(a.release, a.owner, a.root)
-    if not dc.file_form(folder):
-        dc.board_refusal(folder, "decisions/hold.py")
     with open(C.lock_file(folder), "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         cards = dc.file_cards(folder)

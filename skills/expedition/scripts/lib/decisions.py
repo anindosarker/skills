@@ -1,47 +1,26 @@
 #!/usr/bin/env python3
-"""decisions.md as a kanban board, in the card grammar of queue.md (lib/board.py parses and
-rewrites both). Library for the other scripts, no CLI.
+"""The decisions of a release (spec 07, D9 and D16): one file per decision,
+decisions/D<n>-<slug>.md, and decisions.md, a list of them that the scripts write. Library for
+the other scripts, no CLI.
 
-File shape: the frontmatter "kanban-plugin: basic", the lanes "## To do", "## In progress" and
-"## Done", always all three, in this order, then the "%% kanban:settings ... %%" block (list
-view, title "<release> decisions"). A card is "- [ ] **D<n>** <title> <tags>", the decision's
-bullets under it indented with one TAB (a bullet's nested lines and fenced code blocks keep their
-own indentation after that tab; a blank line inside a fence is a lone TAB). Cards are ordered by
-D number inside each lane; a D number is never reused.
+A decision file is front matter, the title line "# D<n>. <title>", an empty line and a free body.
+The front matter lines, in this order, each absent when it has no value: "status" (STATUS_WORDS,
+written by the scripts only), "decider" (you, lead or agent: who made the call), "source" (Q<n>),
+"epic" (E<n>, written by epics/tag.py), "replaced_by" (D<n>, written by decisions/supersede.py).
+The slug is made once from the first title (the rule of a queue item file) and the file is never
+renamed. No script reads the body, and no script writes into it after the --bullet line of a new
+decision. The round of a decision is "decisions.D<n>.round" in status/data/status.json
+(lib/status.py). decisions.md is a list the scripts write again (write_list): "# Decisions,
+<release>", an empty line, one line per decision file in the order of the numbers,
+"- [D<n>](decisions/D<n>-<slug>.md): <title>".
 
-Tags, at the end of the title line only, in this order: "#superseded" or "#deferred" when it
-applies, "#E<n>" when the decision is in an epic, "#R<n>" the round it was recorded in. A
-superseded decision keeps "(superseded by D<n>)" at the end of its title, before the tags.
-
-The lane is the state, from the Done rule (rule_lanes):
-1. A "(superseded by D<n>)" mark or a "- Deferred to" bullet: Done.
-2. Rows in the Ownership table of an epic file that has gone (a "Starts: S<n>" value) with a
-   Spec cell: its own specs are the row specs that cite it "(D<n>)" in a heading line (the title
-   line, a "### Milestone:" heading or any "#" heading); none, then every row spec. Done when
-   every milestone tracker of every own spec is done or stopped, else In progress. In a
-   new-form spec (modules, task pointers, numbered milestones) only the milestones count that
-   hold a task of a module citing it; a citing module with no task in a milestone keeps it In
-   progress, except in a spec migrate/v1.0-v2.0/format.py marked "migrated: true".
-3. No such row: Done when it is closed by hand (a ticked card in Done: decisions/close.py writes
-   it for a decision with nothing to run) or when any spec citing it has merged; In progress
-   when it carries "#E<n>"; else To do.
-The checkbox is [x] only in Done. sync() moves every card whose lane disagrees with the rule,
-sets every card's tick to its lane and writes its tags in the order above; the scripts are the
-only writers of lanes, ticks and tags (a drag or tick in the extension is not a state change).
-
-The file form (spec 07, D9 and D16). A release of format 2.2 or higher whose decisions.md is not
-a board keeps each decision in a file of its own, decisions/D<n>-<slug>.md (file_form is the one
-test; a release of format 2.2 with a board stays in the board form until scripts/migrate/v2.1-v2.2
-has moved it). A decision file is front matter, the title line "# D<n>. <title>", an empty line
-and a free body. The front matter lines, in this order, each absent when it has no value:
-"status" (STATUS_WORDS, written by the scripts only), "decider" (you, lead or agent: who made the
-call), "source" (Q<n>), "epic" (E<n>, written by epics/tag.py), "replaced_by" (D<n>, written by
-decisions/supersede.py). The slug is made once from the first title (the rule of a queue item
-file) and the file is never renamed. No script reads the body, and no script writes into it
-after the --bullet line of a new decision. The round of a decision is "decisions.D<n>.round" in
-status/data/status.json (lib/status.py). decisions.md is then a list the scripts write again
-(write_list): "# Decisions, <release>", an empty line, one line per decision file in the order of
-the numbers, "- [D<n>](decisions/D<n>-<slug>.md): <title>".
+The Done rule (rule 3 of the status rule below): rows in the Ownership table of an epic file that
+has gone (a "Starts: S<n>" value) with a Spec cell. The own specs of a decision are the row specs
+that cite it "(D<n>)" in a heading line (the title line or any "#" heading); none, then every row
+spec. It is done when every milestone tracker of every own spec is done or stopped. Only the
+milestones count that hold a task of a module citing it; a citing module with no task in a
+milestone keeps it in progress, except in a spec that migrate/v1.0-v2.0/format.py marked
+"migrated: true".
 
 The status of a decision file, from the status rule (rule_status), the first row that holds:
 1. a "replaced_by" line: archived.
@@ -71,11 +50,10 @@ decision is no longer to-do or blocked; epics/new.py removes them from each deci
 The ready rule (is_ready), the one rule of the Ready list of epics/overlap.py and of the
 dashboard data (lib/dashboard.py): a decision is ready when it is to-do, has no "epic" line, has
 no row in the Ownership table of an epic file, and has no hold or a hold that is over.
-The readers of the board form (read_cards, rule_lanes, sync_file, highest) answer from the files
-in the file form: a card keeps its keys, each worked out from the file and the status file (the
-lane from the status: to-do and blocked give To do, in progress gives In progress, done, backlog
-and archived give Done; sup_by and the tag superseded from "replaced_by"; deferred and the tag
-deferred from backlog), and gains status, decider, source, path and file.
+A decision is read as a card (file_cards): its keys are worked out from the file and the status
+file (the lane from the status: to-do and blocked give To do, in progress gives In progress, done,
+backlog and archived give Done; sup_by and the tag superseded from "replaced_by"; deferred and the
+tag deferred from backlog), with status, decider, source, path and file.
 """
 import collections
 import fcntl
@@ -97,30 +75,17 @@ def _common():
 
 C = _common()
 DECISIONS_MD = "decisions.md"
-TODO, PROGRESS, DONE = "To do", "In progress", "Done"
+TODO, PROGRESS, DONE = "To do", "In progress", "Done"  # the lanes of a card (file_cards)
 LANES = (TODO, PROGRESS, DONE)
-SETTINGS = ('%% kanban:settings\n'
-            '{"kanban-plugin":"basic","lane-width":600,"date-format":"YYYY-MM-DD","time-format":"HH:mm",'
-            '"tag-action":"kanban","set-view":"list","full-list-lane-width":true,"show-add-list":false,'
-            '"show-archive-all":false,"custom-title":"[release] decisions"}\n'
-            '%%')
-TAG_OK_RE = re.compile(r"^(?:superseded|deferred|E\d+|R\d+)$")
-TRAIL_RE = re.compile(r"(?:\s+#(?:superseded|deferred|[ER]\d+))+\s*$")
-MARK_RE = re.compile(r"\s*\(superseded by D(\d+)\)")
-SUPERSEDES_RE = re.compile(r"^\s*-\s*Supersedes D(\d+)\b")
-DEFERRED_RE = re.compile(r"^\s*-\s*Deferred to\b")
 D_CITE_RE = re.compile(r"\((D\d+[^)]*)\)")
-# Tracker states that end a milestone; lib/ownership.py reads the old merged and skipped as these.
+# Tracker states that end a milestone (lib/ownership.py tracker_status).
 MERGED = ("done", "stopped")
-# The file form.
 DECISIONS_DIR = "decisions"
-FILE_FORMAT = (2, 2)  # the first release format that can keep its decisions in files (D16)
 STATUS_WORDS = ("to-do", "in progress", "blocked", "done", "backlog", "archived")
 DECIDERS = ("you", "lead", "agent")
 FRONT_KEYS = ("status", "decider", "source", "epic", "replaced_by")
 LANE_OF = {"to-do": TODO, "blocked": TODO, "in progress": PROGRESS, "done": DONE, "backlog": DONE,
            "archived": DONE}
-MIGRATE = "scripts/migrate/v2.1-v2.2"
 HOLD_KEYS = ("hold", "hold_reason")  # the two keys of a hold in decisions.D<n> of the status file
 HOLD_YES = "yes"  # a hold that ends only on the owner's word
 HOLD_UNTIL = "until "  # the prefix of a hold that ends when the named id is closed
@@ -129,11 +94,6 @@ OPEN_WORDS = ("to-do", "blocked")  # the statuses of a decision that can be held
 FILE_RE = re.compile(r"^D(\d+)-.*\.md$")
 FRONT_RE = re.compile(r"\A---\n(.*?)\n---\n", re.S)
 TITLE_RE = re.compile(r"^#\s+D\d+\.\s*(.*?)\s*$")
-LIST_TITLE_RE = re.compile(r"\A# Decisions, ")
-
-
-def bd():
-    return C.load("lib/board")
 
 
 def own():
@@ -144,113 +104,9 @@ def path_of(folder):
     return Path(folder) / DECISIONS_MD
 
 
-def settings(release):
-    return SETTINGS.replace("[release]", release)
-
-
-def is_kanban(text):
-    """True when the text is the decisions board (lane "## To do" first)."""
-    return bd().is_board(text, "To do")
-
-
-def is_list(text):
-    """True when the text is decisions.md of the file form: it starts with "# Decisions,"."""
-    return bool(LIST_TITLE_RE.match(text))
-
-
-def is_board(text):
-    """True when decisions.md is in a form the scripts read, not in the old heading format: the
-    board, or the list of the file form. is_kanban asks for the board alone."""
-    return is_kanban(text) or is_list(text)
-
-
-def inner(subs):
-    """A card's sub-lines without the one leading TAB: the decision's bullets as written."""
-    return [l[1:] if l.startswith("\t") else l for l in subs]
-
-
-def outside(lines):
-    """The lines of a card body outside code fences."""
-    return [l for l, inside in C.fence_flags("\n".join(lines)) if not inside]
-
-
-def parse(text):
-    """{lanes, cards, stray} of decisions.md. A card: num, lane, line, end, box, ticked, title
-    (without tags, the superseded marks kept), base (title without the marks), sup_by (D numbers
-    of the marks, in order), tags (every #token of the title line), epic and round (the highest
-    #E and #R numbers or None), deferred, supersedes (D numbers of "- Supersedes D<n>" bullets),
-    body (the sub-lines without their leading TAB), subs (as written)."""
-    b = bd()
-    p = b.parse(text, "D")
-    lines = text.split("\n")
-    idr = b.id_re("D")
-    cards = []
-    for c in p["cards"]:
-        head = lines[c["line"]]
-        rest = b.CARD_RE.match(head).group(1)
-        tags = b.tags_of(rest)
-        title = TRAIL_RE.sub("", idr.sub("", rest, count=1)).strip()
-        nums = collections.defaultdict(list)
-        for t in tags:
-            m = re.match(r"^([ER])(\d+)$", t)
-            if m:
-                nums[m.group(1)].append(int(m.group(2)))
-        body = inner(c["subs"])
-        out = outside(body)
-        cards.append({"num": c["num"], "lane": c["lane"], "line": c["line"], "end": c["end"],
-                      "box": c["box"], "ticked": c["box"] == "x", "title": title,
-                      "base": MARK_RE.sub("", title).strip(),
-                      "sup_by": [int(n) for n in MARK_RE.findall(title)], "tags": tags,
-                      "epic": max(nums["E"]) if nums["E"] else None,
-                      "round": max(nums["R"]) if nums["R"] else None,
-                      "deferred": any(DEFERRED_RE.match(l) for l in out),
-                      "supersedes": [int(m.group(1)) for l in out if (m := SUPERSEDES_RE.match(l))],
-                      "body": body, "subs": c["subs"]})
-    return {"lanes": p["lanes"], "cards": cards, "stray": p["stray"]}
-
-
 def read_cards(folder):
-    """parse() of the release's decisions.md; empty when the file is missing or not a board. In
-    the file form the cards of the decision files (file_cards)."""
-    if file_form(folder):
-        return {"lanes": [], "cards": file_cards(folder), "stray": []}
-    path = path_of(folder)
-    if not path.is_file():
-        return {"lanes": [], "cards": [], "stray": []}
-    text = C.read(path)
-    if not is_kanban(text):
-        return {"lanes": [], "cards": [], "stray": []}
-    return parse(text)
-
-
-def tag_words(card):
-    """The card's tags in order: #superseded or #deferred, #E<n>, #R<n>."""
-    out = []
-    if card["sup_by"]:
-        out.append("#superseded")
-    elif card["deferred"]:
-        out.append("#deferred")
-    if card["epic"]:
-        out.append(f"#E{card['epic']}")
-    if card["round"]:
-        out.append(f"#R{card['round']}")
-    return out
-
-
-def head_line(card, lane):
-    """The card's title line for lane: its checkbox, id, title with the superseded marks at the
-    end, then its tags."""
-    box = "[x]" if lane == DONE else "[ ]"
-    title = card["base"] + "".join(f" (superseded by D{n})" for n in card["sup_by"])
-    return " ".join([f"- {box} **D{card['num']}** {title}".rstrip()] + tag_words(card))
-
-
-def new_card(num, title, round_, bullets=()):
-    """The lines of a new card in To do: title escaped like a queue title, one tab-indented line
-    per bullet."""
-    card = {"num": num, "base": bd().escape_tags(title.strip()), "sup_by": [], "deferred": False,
-            "epic": None, "round": round_}
-    return [head_line(card, TODO)] + ["\t" + (x if x.startswith("- ") else f"- {x}") for x in bullets]
+    """{lanes, cards, stray} of the release: the cards of the decision files (file_cards)."""
+    return {"lanes": [], "cards": file_cards(folder), "stray": []}
 
 
 def highest(cards):
@@ -333,11 +189,6 @@ def spec_facts(folder):
     return out
 
 
-def hand_closed(card):
-    """Closed by hand: a ticked card in Done (rule 3 asks it only of a card with no row)."""
-    return card["lane"] == DONE and card["ticked"]
-
-
 def rows_done(n, rows, facts):
     """Rule 2 of the Done rule: True when every own spec of decision n (rows[n]) is done for it."""
     mine = [s for s in rows[n] if s in facts and n in facts[s][0]] or rows[n]
@@ -349,100 +200,14 @@ def cited_merged(n, facts):
     return any(n in f[1] and f[3].get(n, f[2]) for f in facts.values())
 
 
-def rule_lanes(folder, cards):
-    """{D: lane} of every card by the Done rule (module docstring); in the file form the lane of
-    the status rule."""
-    if file_form(folder):
-        return {n: LANE_OF[w] for n, w in rule_status(folder, cards).items()}
-    rows = started_rows(folder)
-    facts = spec_facts(folder)
-    out = {}
-    for c in cards:
-        n = c["num"]
-        if c["sup_by"] or c["deferred"]:
-            out[n] = DONE
-        elif rows.get(n):
-            out[n] = DONE if rows_done(n, rows, facts) else PROGRESS
-        elif hand_closed(c) or cited_merged(n, facts):
-            out[n] = DONE
-        elif c["epic"]:
-            out[n] = PROGRESS
-        else:
-            out[n] = TODO
-    return out
-
-
-# Edits.
-def move(text, num, lane, head=None):
-    """Card D<num> with its body to lane, in D number order; head replaces its title line (else
-    only the checkbox follows the lane). A lane left empty gets back its single blank line."""
-    b = bd()
-    card = b.find(text, num, "D")
-    if card is None:
-        raise KeyError(num)
-    lines = text.split("\n")
-    block = lines[card["line"]:card["end"]]
-    block[0] = head if head is not None else b.set_box(block[0], "[x]" if lane == DONE else "[ ]")
-    if card["lane"] == lane:
-        lines[card["line"]] = block[0]
-        return "\n".join(lines)
-    i = card["line"]
-    del lines[i:card["end"]]
-    if 0 < i < len(lines) and not lines[i - 1].strip() and not lines[i].strip():
-        del lines[i]
-    return b.insert_card("\n".join(lines), lane, block, num, "D")
-
-
-def set_head(text, num, head):
-    """text with card D<num>'s title line replaced."""
-    card = bd().find(text, num, "D")
-    if card is None:
-        raise KeyError(num)
-    lines = text.split("\n")
-    lines[card["line"]] = head
-    return "\n".join(lines)
-
-
-def sync(text, folder):
-    """Every card to the lane of the Done rule, its tick to its lane, its tags in order.
-    Returns (text, [(D number, old lane, new lane)] of the cards moved)."""
-    cards = parse(text)["cards"]
-    want = rule_lanes(folder, cards)
-    moved = []
-    for c in cards:
-        lane = want[c["num"]] if c["lane"] in LANES else c["lane"]
-        head = head_line(c, lane)
-        if lane != c["lane"]:
-            moved.append((c["num"], c["lane"], lane))
-        elif head != text.split("\n")[c["line"]]:
-            text = set_head(text, c["num"], head)
-    for num, _, lane in moved:
-        c = next(x for x in parse(text)["cards"] if x["num"] == num)
-        text = move(text, num, lane, head_line(c, lane))
-    return text, moved
-
-
 def sync_file(folder, lock_path=None):
-    """sync() on the release's decisions.md under an exclusive lock on lock_path (when given):
-    re-read inside the lock, written only when it changed. Returns the cards moved. In the file
-    form sync_files: the status rule on every decision file, and the list."""
-    path = path_of(folder)
-    form = file_form(folder)
-    if not form and not path.is_file():
-        return []
+    """sync_files under an exclusive lock on lock_path (when given): the status rule on every
+    decision file, and the list. Returns the files changed."""
     lock = open(lock_path, "a") if lock_path else None
     try:
         if lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
-        if form:
-            return sync_files(folder)
-        text = path.read_text(encoding="utf-8")
-        if not is_kanban(text):
-            return []
-        new, moved = sync(text, folder)
-        if new != text:
-            bd().write(path, new)
-        return moved
+        return sync_files(folder)
     finally:
         if lock:
             fcntl.flock(lock, fcntl.LOCK_UN)
@@ -453,30 +218,9 @@ def moved_text(moved):
     return ", ".join(f"D{n} to {lane}" for n, _, lane in moved)
 
 
-def render(release, by_lane):
-    """A whole decisions board: by_lane maps a lane to a list of card blocks."""
-    return bd().render(by_lane, settings(release), LANES)
-
-
-# The file form (module docstring).
+# The decision files (module docstring).
 def status_lib():
     return C.load("lib/status")
-
-
-def file_form(folder):
-    """True for a release of format FILE_FORMAT or higher whose decisions.md is not a board: its
-    decisions are files in decisions/. The one test of the form; no script tests it by itself."""
-    s = status_lib()
-    if s.version(s.release_format(Path(folder))) < FILE_FORMAT:
-        return False
-    path = path_of(folder)
-    return not (path.is_file() and is_kanban(C.read(path)))
-
-
-def board_refusal(folder, what):
-    """End the script with one line: what needs the file form, and the migration that makes it."""
-    C.die(f"{what} needs a release whose decisions are files; {Path(folder).parent.name} keeps "
-          f"them on the decisions.md board: move it first with {MIGRATE}")
 
 
 def dir_of(folder):
@@ -484,9 +228,8 @@ def dir_of(folder):
 
 
 def commit_paths(folder):
-    """The paths a commit of a decision change names: decisions.md, and in the file form the
-    folder decisions/."""
-    return [path_of(folder)] + ([dir_of(folder)] if file_form(folder) else [])
+    """The paths a commit of a decision change names: decisions.md and the folder decisions/."""
+    return [path_of(folder), dir_of(folder)]
 
 
 def front_of(text):
@@ -561,8 +304,9 @@ def new_text(num, title, decider, source=None, bullet=None):
 
 
 def file_cards(folder):
-    """The cards of the decision files: the keys of a parse() card, worked out from each file and
-    the status file, plus status, decider, source, front, path and file."""
+    """The cards of the decision files: num, lane, title, sup_by, epic, round and the other keys
+    of a card, worked out from each file and the status file, plus status, decider, source,
+    front, path and file."""
     rounds = status_lib().decision_entries(folder)
     out = []
     for n, p in decision_files(folder):
@@ -760,10 +504,9 @@ def hold_target(value):
 
 def id_statuses(folder, cards=None):
     """{id: status word} of every queue item (Q<n>, its stored status), decision file (D<n>, its
-    stored status) and epic of the status file (E<n>, in the words of format 2.2): the ids a hold
-    "until <id>" can name."""
+    stored status) and epic of the status file (E<n>): the ids a hold "until <id>" can name."""
     Q = C.load("lib/queue")
-    out = {f"Q{it['file_num']}": Q.status_of(it, True) for it in Q.items(folder)}
+    out = {f"Q{it['file_num']}": Q.status_of(it) for it in Q.items(folder)}
     out.update({f"D{c['num']}": c["status"] for c in (file_cards(folder) if cards is None else cards)})
     st = status_lib()
     data = st.load(Path(folder))
@@ -820,7 +563,7 @@ def sync_files(folder):
 
 
 def render_list(release, cards):
-    """The text of decisions.md in the file form (templates/decisions-list.md)."""
+    """The text of decisions.md (templates/decisions-list.md)."""
     lines = [f"- [D{c['num']}]({DECISIONS_DIR}/{c['path'].name}): {c['title']}" for c in cards]
     return f"# Decisions, {release}\n" + ("\n" + "\n".join(lines) + "\n" if lines else "")
 

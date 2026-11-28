@@ -11,7 +11,7 @@
 #   - a note of a fork whose release has no live runner: that fork's own pane;
 #   - no such pane: the note is written to the log and marked seen; it is not held or typed later.
 # A note is never typed into the lead's pane. A note shown to the lead's own session (registry key
-# "lead", field "session") is skipped: the plugin shows it to the owner there.
+# "lead", field "session") is passed over: the plugin shows it to the owner there.
 #
 # Store: key "seen" is a flat list of note texts, appended as shown and capped by the plugin at
 # 50 (the oldest drops); key "sessions" is a list of {id, askedTurn, offeredTurn?, tag?, view?},
@@ -31,7 +31,7 @@
 #
 # Dead loop: every NUDGE_RESUME_EVERY seconds (default 60) it runs run/check.py --tsv for the
 # release of each runner entry that is not stopped, in that entry's folder; an entry whose folder
-# does not exist is skipped without a log line. A runner gets the line
+# does not exist is passed over without a log line. A runner gets the line
 # "ultracode resume" typed into its pane (the same line as runner.sh resume, so the turn may use
 # the Workflow tool) when it owns a row that is silent, finished or no run, and its own transcript
 # (<projects>/*/<uuid>.jsonl) has not changed for the stale threshold (NUDGE_STALE_MINUTES,
@@ -40,7 +40,7 @@
 # has exactly one. At most one typed line per runner per threshold period (state
 # resume-watch.json), repeated each period while such a row remains; never into the lead, never
 # into a fork, never while the runner's transcript is fresh. Each typed line is logged. A check.py
-# failure is logged and skipped; the watcher goes on.
+# failure is logged and passed over; the watcher goes on.
 #
 # Usage: nudge-watch.sh          run the loop (runner.sh start and runner.sh watch start detach it)
 # Env overrides (tests): NUDGE_STORE, NUDGE_STATE, NUDGE_LOG, NUDGE_REGISTRY (else
@@ -51,7 +51,7 @@
 # held notes and the session of each held note ("sources"), so a restart replays nothing; a first
 # run, or a state in the old form ("seen" a number), initialises from the current store without
 # sending. Runs while a runner or fork window is live, and exits (logged) when none is: runner.sh
-# start starts it again. A registry it cannot parse is skipped for that poll.
+# start starts it again. A registry it cannot parse is passed over for that poll.
 set -euo pipefail
 
 STATE_DIR="${EXPEDITION_STATE_DIR:-$HOME/.claude/expedition-runners}"
@@ -305,7 +305,7 @@ try:
     assert isinstance(reg, dict)
 except Exception:
     sys.exit(0)
-# An entry whose folder is gone is skipped without a log line: check.py would run in the
+# An entry whose folder is gone is passed over without a log line: check.py would run in the
 # watcher's own folder and fail each period. The registry stays as it is (runner.sh writes it).
 runners = {n: e for n, e in reg.items() if n != "lead" and isinstance(e, dict) and e.get("kind", "runner") != "fork"
            and e.get("state") != "stopped" and e.get("uuid") and e.get("release")

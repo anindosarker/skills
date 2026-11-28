@@ -200,7 +200,7 @@ board.addEventListener("keydown", (e) => {
   if (h && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); e.stopPropagation(); toggleFold(h.dataset.lfold); }
 });
 // n moves within the list or a board column; col moves between board columns.
-// ---- Epics and Milestones views: swimlanes (epic lanes x sprint columns), ported from swimlanes.html ----
+// ---- Epics and Milestones views: swimlanes (epic lanes x sprint columns) ----
 const LANE_VIEWS = new Set(["epics", "milestones"]);
 const visible = (m) => pass(m, "ms");
 const sprintOf = (m) => sprintPos.get(m.sprint) ?? -1;

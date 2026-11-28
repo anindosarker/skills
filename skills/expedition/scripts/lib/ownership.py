@@ -15,21 +15,20 @@ A milestone's column is the longest chain ending at it plus one, over every epic
 before its epic's start sprint: the "Starts: S<n>" line of plan/epics/E<n>.md (epics/tag.py
 writes it on go), nor before the milestone's own "- Starts: S<n>" line. The floor
 propagates along the edges; an epic file without a Starts value means no floor. A milestone
-whose status/sprints.md row is running or waiting ("[ ]", "[~]") or finished ("[x]", "[!]") keeps
-that column, and a finished one never collides on a shared file. A waiting row that was never
-launched (held_unlaunched: a hold put on a planned milestone) moves like a "·" row. The epic table (epics/table.py E<n> <spec
-numbers>) uses the current sprint as a provisional floor for an epic with no Starts value yet,
-writing no Starts line. The current sprint is the first column of status/sprints.md holding a
-"[ ]", "[~]" or "·" cell of an epic row; when there is none, the column after the last column holding
-an epic row (S1 for an empty grid). For an epic's own start its own rows are ignored.
+whose grid row is running or waiting ("[ ]", "[~]") or finished ("[x]", "[!]") keeps that column,
+and a finished one never collides on a shared file. A waiting row that was never launched
+(held_unlaunched: a hold put on a planned milestone) moves like a "·" row. The epic table
+(epics/table.py E<n> <spec numbers>) uses the current sprint as a provisional floor for an epic
+with no Starts value yet, writing no Starts line. The current sprint is the first column of the
+grid holding a "[ ]", "[~]" or "·" cell of an epic row; when there is none, the column after the
+last column holding an epic row (S1 for an empty grid). For an epic's own start its own rows are
+ignored.
 
 Where the grid comes from: one reader, grid(), gives the rows to every grid reader here
-(current_sprint, started_columns, grid_columns, grid_epics, held_unlaunched, finished_epics).
-In a release of format 2.2 (spec 04, D13) it builds them from status/data/status.json: each
-milestone's "sprint" is its column and its status its mark, and "launched before" is the
-milestone's "launched" value (launched_keys). No file and no git history is read there, and the
-release has no status/sprints.md. Below 2.2 the rows are those of status/sprints.md and
-launched_keys reads its git history, as written above.
+(current_sprint, started_columns, grid_columns, grid_epics, held_unlaunched, finished_epics). It
+builds them from status/data/status.json (spec 04, D13): each milestone's "sprint" is its column
+and its status its mark, and "launched before" is the milestone's "launched" value
+(launched_keys). No grid file and no git history is read.
 
 Critical path per epic, computed on the fly (never stored): over that epic's milestones only (a
 spec's epic is its "- Epic: E<n>" line), with the Depends on and shared-file edges inside the
@@ -47,7 +46,6 @@ status/progress.py.
 import collections
 import importlib.util
 import re
-import subprocess
 import sys
 from pathlib import Path
 
@@ -64,19 +62,20 @@ def _common():
 
 C = _common()
 RELEASE_RE = C.RELEASE_RE
-SPECS_DIR, EPICS_DIR, TRACKERS_DIR, QUEUE_MD = C.SPECS_DIR, C.EPICS_DIR, C.TRACKERS_DIR, C.QUEUE_MD
-HANDOFFS_DIR, STATUS_DIR, SPRINTS_MD = C.HANDOFFS_DIR, C.STATUS_DIR, C.SPRINTS_MD
+SPECS_DIR, EPICS_DIR, TRACKERS_DIR = C.SPECS_DIR, C.EPICS_DIR, C.TRACKERS_DIR
+HANDOFFS_DIR, STATUS_DIR = C.HANDOFFS_DIR, C.STATUS_DIR
 LEGACY_OWNERSHIP_MD, LEGACY_FIX_GLOB = C.LEGACY_OWNERSHIP_MD, C.LEGACY_FIX_GLOB
 die, repo_root, detect_owner, release_folder = C.die, C.repo_root, C.detect_owner, C.release_folder
 ignore_renders, legacy_fixes, num_key, read = C.ignore_renders, C.legacy_fixes, C.num_key, C.read
-outside_fences, table_rows, insert_row = C.outside_fences, C.table_rows, C.insert_row
+outside_fences, insert_row = C.outside_fences, C.insert_row
 
 SPEC_FILE_RE = re.compile(r"^(\d{2}(?:\.\d+)?)-([a-z0-9]+(?:-[a-z0-9]+)*)\.md$")
 SPEC_NUM_RE = re.compile(r"^\d{2}(?:\.\d+)?$")
-# Two spec forms, told apart per heading. Old: "### Milestone: <name>" with "- Task N:" lines in
-# the block. New: modules "#### 1.6.2 <title> (D58)", task pointers
+# A spec: modules "#### 1.6.2 <title> (D58)", task pointers
 # "- 03 <title> · module 1.6.2 · tasks/03-<slug>.md" in 2.1, then "#### 2.2.1 Milestone: <name>"
-# blocks with a "- Tasks: 01, 02" line.
+# blocks with a "- Tasks: 01, 02" line. A spec that the migrations moved from format 1.0 can keep
+# "### Milestone: <name>" blocks with "- Task N:" lines (TASK_RE); they are still read, so the
+# output for such a release of format 2.2 stays the same.
 MILESTONE_RE = re.compile(r"^#{3,4}\s+(?:(?P<id>\d+(?:\.\d+)+)\s+)?Milestone:\s*(?P<name>.+?)\s*$")
 MODULE_RE = re.compile(r"^#{3,5}\s+(\d+\.\d+\.\d+)\s+(.+?)\s*$")
 POINTER_RE = re.compile(r"^\s*-\s*(\d{2,})\s+(.+?)(?:\s+·\s+module\s+(\d+(?:\.\d+)+))?\s+·\s+(\S+\.md)\s*$")
@@ -135,17 +134,17 @@ def cited(text):
 
 
 def read_spec(path):
-    """One spec file, either form: {"front": its front matter, "blocks": the milestone blocks in
-    order, "tasks": {number: task} of the task pointers of a new-form spec, "modules": {section
+    """One spec file: {"front": its front matter, "blocks": the milestone blocks in
+    order, "tasks": {number: task} of the task pointers, "modules": {section
     number: D numbers its heading cites}}.
 
-    A block: dict id (the section number, None in the old form), name, line, files (list or None
+    A block: dict id (the section number, None for an unnumbered "### Milestone:" block), name, line, files (list or None
     when the line is missing), deps (raw text or None), review (text or None), starts (column
     number or None), tasks (list of task dicts, in the order the milestone lists them).
     A task: dict id (its number in the spec, "03"), line, title, module (section number or
     None), cites (the D numbers of its module), decision (the first of them as "D<n>", or None),
-    plan (the pointer's path) and path (the task file); an old-form "- Task N:" line gives id N,
-    its own cites, checks (True when it names checks) and no file.
+    plan (the pointer's path) and path (the task file); a "- Task N:" line (a spec migrated from
+    format 1.0) gives id N, its own cites, checks (True when it names checks) and no file.
     A numbered milestone whose name is a template placeholder ("[Name]") is left out.
     """
     text = read(path)
@@ -213,8 +212,10 @@ def spec_files(folder):
         return []
     out = []
     for p in d.iterdir():
-        # A spec is the file NN-<slug>.md, or the folder NN-<slug>/ holding a file of that name.
-        f = p / f"{p.name}.md" if p.is_dir() else p
+        # A spec is the folder NN-<slug>/ holding the file NN-<slug>.md.
+        if not p.is_dir():
+            continue
+        f = p / f"{p.name}.md"
         m = SPEC_FILE_RE.match(f.name)
         if f.is_file() and m:
             out.append((m.group(1), f))
@@ -435,24 +436,13 @@ def epic_starts(folder):
 
 
 def grid(folder):
-    """(column count, [(row label, cells)]) of the grid: the one reader of the grid readers below.
-    In a release of format 2.2 the rows come from status/data/status.json (stored_grid) and no
-    file is opened. Below 2.2 they are those of status/sprints.md; (0, []) when it is missing."""
-    st = C.load("lib/status")
-    if st.new_form(folder):
-        return stored_grid(st, folder)
-    path = folder / SPRINTS_MD
-    if not path.is_file():
-        return 0, []
-    head, data = table_rows(read(path), "Milestone")
-    if head is None:
-        return 0, []
-    n = len(head) - 1
-    return n, [(r[0], (r[1:] + [""] * n)[:n]) for r in data if r and r[0]]
+    """(column count, [(row label, cells)]) of the grid: the one reader of the grid readers below,
+    from status/data/status.json (stored_grid)."""
+    return stored_grid(C.load("lib/status"), folder)
 
 
 def stored_grid(st, folder):
-    """(column count, [(row label, cells)]) of a release of format 2.2, from its status file: one
+    """(column count, [(row label, cells)]) of the grid, from the status file: one
     row "E<n> <spec> <name>" per milestone entry with a sprint, its mark (lib/status.py MARKS,
     from its status) in the column of that sprint, rows in the order of the file."""
     rows = []
@@ -497,58 +487,22 @@ def started_columns(folder, milestones):
     return out
 
 
-LAUNCH_SUBJECT_RE = re.compile(r"^docs\(plan\): \S+ (\S+) launch$")
-
-
 def launched_keys(folder):
     """The tracker keys (the tracker file name without "-tracker.md") of every milestone ever
-    launched. Format 2.2: the milestone entries of the status file with "launched" true; no git
-    history is read. Below 2.2: those named by a "docs(plan): <release> <key> launch" commit of
-    sprints/mark.py in the history of status/sprints.md. None when git cannot tell."""
+    launched: the milestone entries of the status file with "launched" true."""
     st = C.load("lib/status")
-    if st.new_form(folder):
-        return {m["id"] for m in (st.load(folder) or {}).get("milestones", []) if m.get("launched")}
-    r = subprocess.run(["git", "-C", str(folder), "log", "--format=%s", "--", SPRINTS_MD],
-                       capture_output=True, text=True)
-    if r.returncode != 0:
-        return None
-    return {m.group(1) for line in r.stdout.splitlines() if (m := LAUNCH_SUBJECT_RE.match(line))}
+    return {m["id"] for m in (st.load(folder) or {}).get("milestones", []) if m.get("launched")}
 
 
 def held_unlaunched(folder):
-    """Names of the milestones whose grid cell (grid) is "[~]" and that were never launched
-    (launched_keys): a hold put on a planned milestone. They count as "·" where a started row
-    differs: the column they keep, a row whose milestone is gone, the specs status/report.py
-    counts as built. A milestone's key is its tracker name (milestone_tracker); for a row whose
-    milestone is gone from its spec, every name milestone_tracker could have given it. Empty when
-    git cannot tell. Format 2.2: the blocked milestone entries of the status file with "launched"
-    false."""
+    """Names of the milestones that are blocked ("[~]" in the grid) and were never launched
+    (launched_keys): a hold put on a planned milestone, the blocked milestone entries of the
+    status file with "launched" false. They count as "·" where a started row differs: the
+    column they keep, a row whose milestone is gone, the specs status/report.py counts as
+    built."""
     st = C.load("lib/status")
-    if st.new_form(folder):
-        return {m["name"] for m in (st.load(folder) or {}).get("milestones", [])
-                if m.get("status") == "blocked" and not m.get("launched")}
-    rows = []
-    for label, cells in grid(folder)[1]:
-        m = re.match(r"^E\d+\s+(\d{2}(?:\.\d+)?)\s+(.*)$", label)
-        if m and "[~]" in cells:
-            rows.append((m.group(1), m.group(2)))
-    keys = launched_keys(folder) if rows else None
-    if keys is None:
-        return set()
-    specs = dict(spec_files(folder))
-    out = set()
-    for num, name in rows:
-        p = specs.get(num)
-        m = re.match(r"^\d{2}(?:\.\d+)?-(.+)\.md$", p.name) if p else None
-        slug = m.group(1) if m else ""
-        idx = next((i for i, b in enumerate(parse_spec(p) if p else []) if b["name"] == name), None)
-        if idx is None:
-            cands = [f"{num}-{C.slugify(name)}", f"{num}-{slug}", num]
-        else:
-            cands = [milestone_tracker(folder, num, slug, idx, name).name.removesuffix("-tracker.md")]
-        if not any(c in keys for c in cands):
-            out.add(name)
-    return out
+    return {m["name"] for m in (st.load(folder) or {}).get("milestones", [])
+            if m.get("status") == "blocked" and not m.get("launched")}
 
 
 def floors(folder, milestones, assume=None):
@@ -575,9 +529,8 @@ def floors(folder, milestones, assume=None):
 
 
 def set_starts(path, value):
-    """Write "Starts: <value>" under the Specs: line of an epic file; in a release of format 2.2,
-    which has no Specs: line (table_form), "starts: <value>" directly after the "status:" line.
-    Returns the value kept when one is already there, else None."""
+    """Write "starts: <value>" directly after the "status:" line of an epic file. Returns the
+    value kept when one is already there, else None."""
     text = read(path)
     m = STARTS_RE.search(text)
     if m and m.group(1):
@@ -587,14 +540,9 @@ def set_starts(path, value):
     if m:
         i = text[:m.start()].count("\n")
         lines[i] = f"{lines[i].split(':')[0]}: {value}"
-    elif table_form(path.parent.parent.parent):
+    else:
         i = next((k for k, l in enumerate(lines) if low and l.startswith("status:")), 0)
         lines.insert(i + 1, f"starts: {value}")
-    else:
-        i = next((k for k, l in enumerate(lines) if l.lower().startswith("specs:")), None)
-        if i is None:
-            i = next((k for k, l in enumerate(lines) if l.lower().startswith("decisions:")), 0)
-        lines.insert(i + 1, f"{'starts' if low else 'Starts'}: {value}")
     path.write_text("\n".join(lines), encoding="utf-8")
     return None
 
@@ -621,21 +569,14 @@ def decisions():
     return C.load("lib/decisions")
 
 
-BOARD_STATUS = {"To do": "to-do", "In progress": "in progress", "Done": "done"}
-
-
 def read_tags(folder):
-    """Decision states from the decisions.md board (lib/decisions.py): {D number: {"epic": the
-    #E<n> number or None, "lane": "To do", "In progress" or "Done", "done" and "closed": True in
-    Done, "line": the card's line index, "status": one of the six status words (on a board from
-    the lane, archived for #superseded, backlog for #deferred)}}. In the file form of the
-    decisions every value is worked out from the decision file (lib/decisions.py file_cards):
-    status is its status line, the lane follows from it, line is 0."""
+    """Decision states from the decision files (lib/decisions.py file_cards): {D number: {"epic":
+    the number of its "epic" line or None, "lane": "To do", "In progress" or "Done" (from its
+    status), "done" and "closed": True in Done, "line": 0, "status": its status line}}."""
     tags = {}
     for c in decisions().read_cards(folder)["cards"]:
         done = c["lane"] == "Done"
-        word = c.get("status") or ("archived" if c["sup_by"] else "backlog" if c["deferred"] and done
-                                   else BOARD_STATUS.get(c["lane"], ""))
+        word = c["status"]
         tags[c["num"]] = {"epic": c["epic"], "lane": c["lane"], "done": done, "closed": done,
                           "line": c["line"], "status": word}
     return tags
@@ -660,10 +601,9 @@ def spec_epic(path):
 
 
 def supersedes(folder):
-    """(heads, bullets): {old D: new D} from "(superseded by D15)" title marks (the first mark of
-    a card) and from "- Supersedes D7." bullets of a later decision. A superseded decision is a
-    key of either. In the file form of the decisions heads comes from the "replaced_by" line of
-    each file and bullets is empty: no script reads the body of a decision file."""
+    """(heads, bullets): {old D: new D}; heads from the "replaced_by" line of each decision file,
+    bullets empty: no script reads the body of a decision file. A superseded decision is a key of
+    either."""
     heads, bullets = {}, {}
     for c in decisions().read_cards(folder)["cards"]:
         if c["sup_by"]:
@@ -699,8 +639,7 @@ GRID_ROW_RE = re.compile(r"^E\d+\s+\d{2}(?:\.\d+)?\s+(.*)$")
 
 
 def grid_columns(folder):
-    """{milestone name: its grid column (grid: its sprint in format 2.2, its column in
-    status/sprints.md below; 1-based, the first non-blank cell)}."""
+    """{milestone name: its grid column (grid: its sprint; 1-based, the first non-blank cell)}."""
     _, rows = grid(folder)
     out = {}
     for label, cells in rows:
@@ -712,8 +651,7 @@ def grid_columns(folder):
 
 
 def grid_epics(folder):
-    """Epic numbers with at least one row in the grid (grid: the status file in format 2.2,
-    status/sprints.md below)."""
+    """Epic numbers with at least one row in the grid (grid)."""
     _, rows = grid(folder)
     return {int(m.group(1)) for label, _ in rows if (m := re.match(r"^E(\d+)\s", label))}
 
@@ -722,8 +660,6 @@ def grid_epics(folder):
 OWN_HEAD = "## Ownership"
 NOTES_HEAD = "## Notes"
 TABLE_COLS = ["Decision", "Files", "Spec", "Milestone", "Sprint"]
-DECISIONS_LINE_RE = re.compile(r"^[Dd]ecisions:[ \t]*(.*?)[ \t]*$", re.M)
-SPECS_LINE_RE = re.compile(r"^[Ss]pecs:[ \t]*(.*?)[ \t]*$", re.M)
 ROW_DECISION_RE = re.compile(r"^D(\d+)\b\s*(.*)$")
 
 
@@ -741,27 +677,9 @@ def epic_numbers(folder):
     return sorted(out)
 
 
-def epic_decisions(text):
-    """D numbers of the "Decisions:" line, in number order; ids in parentheses (cited, not run)
-    are left out. A release below format 2.2 only: see epic_decision_ids."""
-    m = DECISIONS_LINE_RE.search(text)
-    if not m:
-        return []
-    v = re.sub(r"\([^)]*\)", "", m.group(1))
-    return sorted({int(x) for x in re.findall(r"\bD(\d+)\b", v)})
-
-
-def table_form(folder):
-    """True for a release of format 2.2 or higher (lib/status.py new_form): its epic files have
-    no "decisions:" and no "specs:" line, and the Ownership table is the one copy of both."""
-    return C.load("lib/status").new_form(folder)
-
-
 def epic_decision_ids(folder, text):
     """D numbers of an epic, in number order, from its file text: the Decision column of its
-    Ownership table in a release of format 2.2 (table_form), else the "Decisions:" line."""
-    if not table_form(folder):
-        return epic_decisions(text)
+    Ownership table, the one copy of its decisions and specs."""
     rows, _ = read_table(text)
     return sorted({r["decision"] for r in rows or [] if r["decision"] is not None})
 
@@ -842,20 +760,6 @@ def put_table(text, rows):
     return "\n".join(lines) + "\n"
 
 
-def set_field(text, key, value):
-    """text with the line "<key>: <value>"; a missing line goes under the last of the
-    Decisions, Specs and Starts lines (else under the title)."""
-    lines = text.rstrip("\n").split("\n")
-    i = next((k for k, l in enumerate(lines) if re.match(rf"^{key}:", l, re.I)), None)
-    low = lines[0] == "---"
-    if i is not None:
-        lines[i] = f"{lines[i].split(':')[0]}: {value}".rstrip()
-    else:
-        at = [k for k, l in enumerate(lines) if re.match(r"^(Decisions|Specs|Starts|Status):", l, re.I)]
-        lines.insert((at[-1] if at else 0) + 1, f"{key.lower() if low else key}: {value}".rstrip())
-    return "\n".join(lines) + "\n"
-
-
 def decision_titles(folder):
     """{D number: card title} from decisions.md, without a "(superseded by ...)" mark or tags (in
     the file form the title line of each decision file); "|" becomes "/" so the title fits a
@@ -870,10 +774,10 @@ def epic_specs(folder, n, decisions, given=None):
     untagged spec citing one of its decisions."""
     eps = spec_epics(folder)
     tagged = [num for num, (e, _) in eps.items() if e == n]
-    started = SPRINT_VALUE_RE.match(epic_starts(folder).get(n) or "")
+    gone = SPRINT_VALUE_RE.match(epic_starts(folder).get(n) or "")
     if given is not None:
         extra = [g for g in given if g in eps and eps[g][0] is None]
-    elif not started:
+    elif not gone:
         extra = [num for num, (e, c) in eps.items() if e is None and set(c) & set(decisions)]
     else:
         extra = []
@@ -897,7 +801,7 @@ def spec_milestones(comp):
 
 
 def row_milestones(ms, d):
-    """The milestones of a spec an Ownership row of decision d names: in a new-form spec those
+    """The milestones of a spec an Ownership row of decision d names: in a spec with task pointers those
     that hold a task of a module citing d; else, and for a row with no decision, all of them."""
     mine = [m for m in ms if m["new"] and d in m["cites"]] if d is not None else []
     return mine or ms
@@ -1071,8 +975,7 @@ def fill_epic(folder, n, given=None, quiet=False):
 
 def finished_epics(folder):
     """Epic numbers that are finished: every decision tagged with the epic is in Done, or the
-    epic has rows in the grid (grid: the status file in format 2.2, status/sprints.md below) and
-    every one is "[x]" or "[!]"."""
+    epic has rows in the grid (grid) and every one is "[x]" or "[!]"."""
     tags = read_tags(folder)
     _, rows = grid(folder)
     marks = collections.defaultdict(list)
@@ -1149,12 +1052,8 @@ def epic_gaps(folder, comp):
             continue
         if rows is None:
             if n in with_rows:
-                out.append(f"{rel}: no {OWN_HEAD} table, but E{n} has rows in {'the status file' if C.load('lib/status').new_form(folder) else SPRINTS_MD}")
+                out.append(f"{rel}: no {OWN_HEAD} table, but E{n} has rows in the status file")
             continue
-        have_d = {r["decision"] for r in rows}
-        for d in ([] if table_form(folder) else epic_decisions(text)):
-            if d not in have_d:
-                out.append(f"{rel}: D{d} on the Decisions line has no row")
         have_s = {r["spec"] for r in rows}
         for s in sorted(tagged.get(n, []), key=num_key):
             if s not in have_s:
@@ -1189,13 +1088,6 @@ DELIV_ROW_RE = re.compile(r"^\|\s*(\d{2}(?:\.\d+)?)\s*\|(.*)$")
 LINK_RE = re.compile(r"\]\(([^)\s]+\.md)\)")
 DELIVERABLES_HEAD = r"^## Deliverables\s*$(.*?)(?=^## |\Z)"
 SCOPE_MAX = 120
-STATUS_RE = re.compile(r"^Status:\s*(.*?)\s*$", re.M)
-STATUS_VALUE_RE = re.compile(r"^(planned|running|waiting|stopped|done|merged|skipped)\b\s*(?:\(([^)]*)\))?")
-# Words of trackers written before the five statuses, read as their new word; nothing writes them.
-OLD_STATUS = {"merged": "done", "skipped": "stopped"}
-# Order of the tracker states for status/progress.py: the most advanced copy of a tracker wins.
-STATUS_RANK = {"planned": 0, "running": 1, "waiting": 2, "done": 3, "stopped": 3}
-WAITING_RE = re.compile(r"^(lead|owner):\s*(.*?)\s*$")
 TITLE_LINK_RE = re.compile(r"\[(.+?)\]\(")
 PLACEHOLDER_RE = re.compile(r"^(?:\[[^\]]*\]|\([^)]*\))$")
 
@@ -1205,33 +1097,11 @@ def tracker_path(folder, num):
     return folder / TRACKERS_DIR / f"{num}-tracker.md"
 
 
-def status_value(text):
-    """(state, the text in parentheses, the whole Status value) of a tracker text, or None. The
-    states are the five of reference/formats.md, Milestone status: planned, running, waiting
-    (lead: <what>) or waiting (owner: <what>), stopped (D<n> or a reason), done (<sha>). The old words merged and
-    skipped come back as done and stopped."""
-    m = STATUS_RE.search(text)
-    if not m:
-        return None
-    v = STATUS_VALUE_RE.match(m.group(1))
-    if not v:
-        return None
-    return OLD_STATUS.get(v.group(1), v.group(1)), (v.group(2) or "").strip(), m.group(1)
-
-
 def tracker_status(folder, num, p=None):
-    """Return (state, sha) from the tracker's Status line, or None. A waiting tracker counts as
-    running for the decision and spec states."""
+    """(state, detail) of the milestone of tracker p (default run/trackers/<num>-tracker.md), from
+    its stored status (lib/status.py old_state): planned, running, done (<sha>) or stopped."""
     p = p or tracker_path(folder, num)
-    st = C.load("lib/status")
-    if st.active(folder):
-        return st.old_state(folder, p.name.removesuffix("-tracker.md"))
-    if not p.is_file():
-        return None
-    v = status_value(read(p))
-    if not v:
-        return None
-    return ("running", "") if v[0] == "waiting" else (v[0], v[1])
+    return C.load("lib/status").old_state(folder, p.name.removesuffix("-tracker.md"))
 
 
 def spec_titles(plan):
@@ -1246,23 +1116,6 @@ def spec_titles(plan):
         if t:
             out[r.group(1)] = t.group(1).strip()
     return out
-
-
-def attention_reason(path):
-    """The first bullet under "## Attention" in a tracker, one line, without "- "; None when the
-    section has no bullet or only a template placeholder ("[...]" or "(none)")."""
-    if not path or not path.is_file():
-        return None
-    inside = False
-    for _, line in outside_fences(read(path)):
-        if line.startswith("## "):
-            if inside:
-                return None
-            inside = line.strip() == "## Attention"
-        elif inside and line.startswith("- "):
-            text = line[2:].strip()
-            return None if not text or PLACEHOLDER_RE.match(text) else text
-    return None
 
 
 def spec_rows(plan):

@@ -1,12 +1,7 @@
 #!/usr/bin/env python3
-"""Print the first card of the Open lane of queue.md with its sub-bullets; "none" when Open is
-empty. Read-only.
-
-A release of format 2.1 and higher (lib/queue.py): the open item with the lowest number, as its
-file path on one line and the text of the file below it; "none" when no item is open.
-
-A release of format 2.2 and higher (lib/queue.py status_form): the to-do item with the lowest
-number, or "none"; a blocked item is never printed.
+"""Print the to-do item of the queue with the lowest number (lib/queue.py), as its file path on
+one line and the text of the file below it; "none" when no item is to-do. A blocked item is never
+printed. Read-only.
 
 Usage: python3 -I queue/next.py <release> [--owner X] [--root PATH]
 """
@@ -29,12 +24,6 @@ def _common():
 C = _common()
 
 
-def print_next(bd, text):
-    """The first card in Open with its sub-bullets, or none."""
-    card = next((c for c in bd.parse(text)["cards"] if c["lane"] == "Open"), None)
-    print(card["text"] if card else "none")
-
-
 def main():
     ap = argparse.ArgumentParser(usage="queue/next.py <release> [--owner X] [--root PATH]")
     ap.add_argument("release")
@@ -46,17 +35,10 @@ def main():
     root = C.repo_root(a.root, a.release)
     folder = C.release_folder(root, C.detect_owner(root, a.owner), a.release)
     Q = C.load("lib/queue")
-    if Q.item_form(folder):
-        new = Q.status_form(folder)
-        its = Q.items(folder)
-        if new:  # the blocked check, also after a hand edit: a blocked item is never printed
-            item = next((it for it in its if Q.effective(it, its) == "to-do"), None)
-        else:
-            item = next((it for it in its if Q.status_of(it) == "open"), None)
-        print(f"{item['path']}\n{item['text'].rstrip()}" if item else "none")
-        return
-    queue = folder / C.QUEUE_MD
-    print_next(C.load("lib/board"), C.read(queue) if queue.is_file() else "")
+    its = Q.items(folder)
+    # the blocked check, also after a hand edit: a blocked item is never printed
+    item = next((it for it in its if Q.effective(it, its) == "to-do"), None)
+    print(f"{item['path']}\n{item['text'].rstrip()}" if item else "none")
 
 
 if __name__ == "__main__":

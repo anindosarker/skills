@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Print the "Waits for you" line of a release of format 2.2: each thing that waits for the
+"""Print the "Waits for you" line of a release: each thing that waits for the
 owner, and each decision the owner holds (spec 10, module 1.6.1, D17).
 
 Usage: python3 -I status/waits.py <release> [--skip <id>] [--owner X] [--root PATH]
@@ -40,9 +40,6 @@ The file is read back after the write.
 --held: prints "Held:" and one line per held decision, "- D<n> <title>", with ": until <id>" or
 ": <the reason in words>" when there is one; nothing when no decision is held. Reads and writes
 no key.
-
-A release below format 2.2 (no dashboard data): every form prints nothing, writes nothing and
-exits 0.
 """
 import argparse
 import importlib.util
@@ -80,9 +77,8 @@ def entries(folder, data, rows):
     sorted D numbers of the held decisions (id, title, entry of the status file)."""
     dc = C.load("lib/decisions")
     st = C.load("lib/status")
-    file_form = dc.file_form(folder)
-    holds = st.decision_entries(folder) if file_form else {}
-    statuses = dc.id_statuses(folder) if file_form else {}
+    holds = st.decision_entries(folder)
+    statuses = dc.id_statuses(folder)
     task_milestone = {t["id"]: t.get("milestone", "") for t in data.get("tasks", [])}
     out, held = [], []
     for r in rows:
@@ -90,7 +86,7 @@ def entries(folder, data, rows):
         if k == "epic" and r["status"] == "blocked" and r["turn"] == "you":
             out.append((k, rid, f"{r['label']} planned: delegate", f"{rid} planned"))
         elif k == "decision":
-            state = dc.hold_state(holds.get(rid), statuses) if file_form else ""
+            state = dc.hold_state(holds.get(rid), statuses)
             if r["ready"] and state == "over":
                 out.append((k, rid, f"{rid}: hold over, ready: compose", f"{rid} hold over"))
             elif r["ready"]:
@@ -114,7 +110,7 @@ def entries(folder, data, rows):
     return out, held
 
 
-def skipped(entry, skip, label):
+def left_out(entry, skip, label):
     """True when --skip names the entry's row, by its id or its label (label: {row id: label})."""
     return skip is not None and skip in (entry[1], label.get(entry[1]))
 
@@ -163,8 +159,6 @@ def main():
         C.die("--held takes no --skip: the held block names every held decision")
     _, folder = C.find_folder(a.release, a.owner, a.root)
     dash = C.load("lib/dashboard")
-    if not dash.applies(folder):
-        return  # below format 2.2: no dashboard data, no line
     st = C.load("lib/status")
     data = st.stored(st.load(folder))
     built = dash.build(folder)
@@ -174,7 +168,7 @@ def main():
             print(line)
         return
     label = {r["id"]: r["label"] for r in built["rows"]}
-    shown = [e for e in found if not skipped(e, a.skip, label)]
+    shown = [e for e in found if not left_out(e, a.skip, label)]
     keys_path = folder / KEYS_FILE
     before = read_keys(keys_path)
     parts = [e[2] for e in shown] + ([f"Held: {', '.join(h[0] for h in held)}"] if held else [])
@@ -184,7 +178,7 @@ def main():
         for e in shown:
             if e[3] not in before:
                 print(f"new: {e[2]}")
-    skip_keys = {e[3] for e in found if skipped(e, a.skip, label)}
+    skip_keys = {e[3] for e in found if left_out(e, a.skip, label)}
     keys = [e[3] for e in shown] + [k for k in before if k in skip_keys]
     if keys != before or not keys_path.is_file():
         write_keys(keys_path, keys)

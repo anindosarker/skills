@@ -5,31 +5,22 @@ row and the epic file.
 Usage: python3 -I epics/tag.py <release> E<n> <spec numbers or D ids> [--owner X] [--root PATH]
 
 A D id resolves to the specs citing it. Each named spec gets the line "- Epic: E<n>" directly
-under its title line; each decision those specs cite (and each named D id) gets the tag "#E<n>"
-on its card in decisions.md and moves to In progress (lib/decisions.py, under the .ids.lock
-lock, then the Done rule sync), and the spec's Deliverables row gets E<n> in
-its Epic cell, and plan/epics/E<n>.md gets "Starts: S<n>" under its Specs: line (in a release of
-format 2.2, which has no Specs: line, "starts: S<n>" directly after the "status:" line): the current
-sprint of the grid as it is at that moment (the first column holding a "[ ]", "[~]" or "·" cell
-of another epic's row, else the column after the last column holding another epic's row; S1 for
-an empty grid). The grid is status/sprints.md below format 2.2; in a release of format 2.2 it is
-read from status/data/status.json (lib/ownership.py grid): the lowest sprint holding a to-do,
-in progress or blocked milestone of another epic. An existing Epic line, epic tag or Starts value is kept and reported; a
-missing epic file is refused. Each file is read right before its write. Then the Decided cards
-of queue.md are synced with the lanes (lib/board.py sync): each card whose decision is now In
-progress is ticked and gets "#E<n>". A release of format 2.1 keeps its queue in item files
-(lib/queue.py): nothing is synced there, and the line reports none.
+under its title line; each decision those specs cite (and each named D id) gets the line
+"epic: E<n>" in its file (lib/decisions.py, under the .ids.lock lock), then the status rule
+makes it in progress; a decision with an "epic" line keeps it and is printed under "kept:". The
+spec's Deliverables row gets E<n> in its Epic cell, and plan/epics/E<n>.md gets "starts: S<n>"
+directly after its "status:" line: the current sprint of the grid as it is at that moment, read
+from status/data/status.json (lib/ownership.py grid): the lowest sprint holding a to-do, in
+progress or blocked milestone of another epic, else the sprint after the last one holding
+another epic's milestone; S1 for an empty grid. An existing Epic line, epic line or Starts value
+is kept and reported; a missing epic file is refused. Each file is read right before its write.
+The line "queue.md cards ticked and tagged: none" stays as the last line: no queue item holds
+an epic.
 
-Refuses a superseded decision (heading "(superseded by D<n>)", or named by a later
-"- Supersedes D<n>." bullet): a named spec that cites one, or a named D id that is one.
-Commits nothing. In a release of format 2.2 the status chain runs at the end (epics/table.py
-chain): with its "starts:" value the epic is counted from its specs, no longer "waits for
-delegate".
-
-A release whose decisions are files (lib/decisions.py file_form): each decision gets the line
-"epic: E<n>" in its file in place of the tag, then the status rule makes it in progress. A
-decision with an "epic" line keeps it and is printed under "kept:" as on a board. The lines
-printed are the same.
+Refuses a superseded decision (a "replaced_by" line, or named by a later "- Supersedes D<n>."
+bullet): a named spec that cites one, or a named D id that is one.
+Commits nothing. The status chain runs at the end (epics/table.py chain): with its "starts:"
+value the epic is counted from its specs, no longer "waits for delegate".
 """
 import argparse
 import fcntl
@@ -56,8 +47,8 @@ die = C.die
 
 def tag_epic(folder, epic, items):
     """Write "- Epic: E<n>" into each named spec (a D id names the specs citing it),
-    "#E<n>" on each decision those specs cite and each named D id, and the epic's
-    "Starts: S<n>" line."""
+    "epic: E<n>" into the file of each decision those specs cite and each named D id, and the
+    epic's "starts: S<n>" line."""
     own = C.load("lib/ownership")
     epic_file = folder / own.EPICS_DIR / f"{epic}.md"
     if not epic_file.is_file():
@@ -81,15 +72,10 @@ def tag_epic(folder, epic, items):
         own.refuse_superseded(folder, own.spec_cites(files[num]), f"spec {files[num].name}")
         nums |= own.spec_cites(files[num])
     dc = C.load("lib/decisions")
-    in_files = dc.file_form(folder)
-    path = dc.path_of(folder)
-    if not in_files and not path.is_file():
-        die(f"decisions.md missing: {path}")
     tags = own.read_tags(folder)
     missing = sorted(nums - set(tags))
     if missing:
-        die(f"no file in {folder / dc.DECISIONS_DIR}: {', '.join(f'D{n}' for n in missing)}" if in_files
-            else f"not in decisions.md: {', '.join(f'D{n}' for n in missing)}")
+        die(f"no file in {folder / dc.DECISIONS_DIR}: {', '.join(f'D{n}' for n in missing)}")
     marked, kept_specs = [], []
     for num in sorted(specs, key=own.num_key):
         old = own.spec_epic(files[num])
@@ -124,26 +110,9 @@ def tag_epic(folder, epic, items):
     tagged, kept = [], []
     with open(C.lock_file(folder), "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        if in_files:
-            moved = tag_files(folder, epic, nums, dc, tagged, kept)
-            fcntl.flock(lock, fcntl.LOCK_UN)
-            return report(epic, tagged, moved, kept, folder, own, dc)
-        text = path.read_text(encoding="utf-8")
-        cards = {c["num"]: c for c in dc.parse(text)["cards"]}
-        for n in sorted(nums):
-            c = cards[n]
-            if c["epic"]:
-                kept.append(f"D{n} E{c['epic']}" + (" done" if c["lane"] == dc.DONE else ""))
-                continue
-            c["epic"] = int(epic[1:])
-            lane = dc.DONE if c["lane"] == dc.DONE else dc.PROGRESS
-            text = dc.move(text, n, lane, dc.head_line(c, lane))
-            tagged.append(n)
-        if tagged:
-            C.load("lib/board").write(path, text)
-        moved = dc.sync_file(folder)
+        moved = tag_files(folder, epic, nums, dc, tagged, kept)
         fcntl.flock(lock, fcntl.LOCK_UN)
-    report(epic, tagged, moved, kept, folder, own, dc)
+    report(epic, tagged, moved, kept, dc)
 
 
 def tag_files(folder, epic, nums, dc, tagged, kept):
@@ -164,17 +133,14 @@ def tag_files(folder, epic, nums, dc, tagged, kept):
     return [(n, old, new) for n, old, new in moved if n not in tagged] if moved else moved
 
 
-def report(epic, tagged, moved, kept, folder, own, dc):
+def report(epic, tagged, moved, kept, dc):
     """The lines of tag_epic after the decisions are tagged."""
     print(f"{epic}: {', '.join(f'D{n}' for n in sorted(tagged)) or 'nothing tagged'}")
     if moved:
         print(f"decisions.md lanes synced: {dc.moved_text(moved)}")
     if kept:
         print(f"kept: {', '.join(sorted(kept, key=lambda k: int(k.split()[0][1:])))}")
-    bd = C.load("lib/board")
-    changed = [] if C.load("lib/queue").item_form(folder) else \
-        bd.sync_file(folder / own.QUEUE_MD, bd.decision_tags(own, folder), C.lock_file(folder))
-    print(f"queue.md cards ticked and tagged: {', '.join(f'Q{n}' for n in changed) or 'none'}")
+    print("queue.md cards ticked and tagged: none")  # the last line of the command: no item holds an epic
 
 def main():
     ap = argparse.ArgumentParser(

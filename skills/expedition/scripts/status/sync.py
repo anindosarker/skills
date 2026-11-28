@@ -3,7 +3,7 @@
 
 Usage: python3 -I status/sync.py <release> [-m "<message>"] [--owner X] [--root PATH]
 
-In a release of format 2.2 a status change (status/status.py set, sprints/mark.py launch,
+A status change (status/status.py set, sprints/mark.py launch,
 wait, resume, stop) writes its files and makes no commit; this command commits them, with the
 boxes a builder ticked and the trackers. sprints/mark.py merge and a status change that makes
 an epic done end with the same sync. A session runs it before a handoff and a roll over.
@@ -12,8 +12,7 @@ It stages the changed, new and removed files under the release folder (git-ignor
 stay out) and commits them by that path only, under the scripts' lock (lib/common.py
 lock_file): a change outside the folder stays uncommitted. Default message:
 "docs(plan): <release> sync". Prints "synced: <n> file(s), <short sha>", or "nothing to sync"
-and exit 0 when the folder has no change. It works in a release of every format; below
-format 2.2 the status commands commit on their own, so it commits only what is left.
+and exit 0 when the folder has no change.
 """
 import argparse
 import fcntl

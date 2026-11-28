@@ -6,9 +6,8 @@ The spec writer runs it before SPECS; the lead's check reads its result.
 Usage: python3 -I epics/table.py <release> E<n> [<spec numbers>] [--owner X] [--root PATH]
 
 The epic's specs: the specs with an "- Epic: E<n>" line, plus the spec numbers given, else (no
-Starts value yet) every untagged spec citing a decision of the epic's "Decisions:" line (in a
-release of format 2.2, which has no such line, the Decision column of its table);
-untagged ones count as E<n>. One row per decision and spec of the epic citing it, the Files a
+Starts value yet) every untagged spec citing a decision of the Decision column of the epic's
+table; untagged ones count as E<n>. One row per decision and spec of the epic citing it, the Files a
 decision row carried split over those rows by the spec that owns each file (a file no citing
 spec owns stays on the lowest spec's row), one row with an empty Decision cell per spec of the
 epic citing none of its decisions; Milestone is the spec's milestone names joined by "; ",
@@ -22,7 +21,7 @@ epic's specs owning the same file, each Files path that does not exist yet ("new
 a new file and a typo look the same), and a row file no milestone of its spec owns. No verdict.
 Commits nothing. Exit 1 only for an ownership error (sprints/check.py) or an unreadable table.
 
-In a release of format 2.2 the status chain runs after the write (lib/status.py sync): the epic
+The status chain runs after the write (lib/status.py sync): the epic
 shows blocked, "waits for delegate", as soon as every row of its table has a Spec cell.
 status.json and the "status:" lines it writes are committed by the next command that commits
 them (run/go.py step 4, status/status.py, sprints/mark.py).
@@ -73,11 +72,9 @@ def main():
 
 
 def chain(folder, release):
-    """A release of format 2.2: the status chain after an epic file write (lib/status.py sync),
-    under the .ids.lock lock; prints nothing. Nothing in a lower format."""
+    """The status chain after an epic file write (lib/status.py sync), under the .ids.lock lock;
+    prints nothing."""
     st = C.load("lib/status")
-    if not st.new_form(folder):
-        return
     with open(C.lock_file(folder), "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         with contextlib.redirect_stdout(io.StringIO()):
