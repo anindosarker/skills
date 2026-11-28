@@ -75,7 +75,7 @@ Checks live in each task's Verification list and the release's `process.md`; Acc
 
 ## The grid
 
-A release of format 2.2 has no grid file. `sprints/grid.py <release>` prints the grid from the status file, in the shape of [formats.md](formats.md), The grid, and writes nothing.
+A release has no grid file. `sprints/grid.py <release>` prints the grid from the status file, in the shape of [formats.md](formats.md), The grid, and writes nothing.
 
 - `sprints/refresh.py` places the milestones and stores each sprint in the status file, on go (`run/go.py`) and after every change to the specs or the epics; `sprints/mark.py` sets a milestone's status at a boundary (`launch`, `wait`, `resume`, `merge`, `stop`) and runs the same chain, so nothing under `status/` is edited by hand.
 - Then the Sprint column of every unfinished epic's table that has a `starts` value follows the status file; nothing else in those files changes, and finished epics' files are left alone.
