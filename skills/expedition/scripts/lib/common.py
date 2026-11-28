@@ -273,11 +273,37 @@ def older_format(folder, fmt):
             f"move it on with the migrations, next step {SCRIPTS / 'migrate' / migration_step(fmt) / 'README.md'}")
 
 
+def decisions_board(folder):
+    """True when decisions.md of the folder is still the kanban board of format 2.1: the front
+    matter names "kanban-plugin", or the first "## " heading is the lane "## To do". A release can
+    say format 2.2 in its status file and still keep that board: its decisions are not in
+    decisions/ yet."""
+    p = folder / "decisions.md"
+    if not p.is_file():
+        return False
+    text = read(p)
+    front = re.match(r"\A---\n(.*?)\n---\n", text, re.S)
+    if front and "kanban-plugin" in front.group(1):
+        return True
+    lane = re.search(r"^## .*$", text, re.M)
+    return bool(lane and lane.group(0).strip() == "## To do")
+
+
+def board_format(folder):
+    """The one refusal line for a release of format 2.2 that still keeps the decisions.md board:
+    the scripts read decisions files only, and the line names the guide of the step that moves
+    the board to decisions/."""
+    return (f"{folder} keeps its decisions on the decisions.md board, and the scripts read decisions "
+            f"files only: move them with the migrations, next step "
+            f"{SCRIPTS / 'migrate' / 'v2.1-v2.2' / 'README.md'}")
+
+
 def release_folder(root, owner, release):
     """The release folder. A folder older than format 1.0 is refused with one line: it has no
     plan/ folder, or it still has status/ownership.md or free-standing fix trackers. A release of
     a format lower than FORMAT is refused with one line that names the guide of its next migration
-    step (older_format); the migrations do not come through here."""
+    step (older_format). A release of format 2.2 that still keeps the decisions.md board is
+    refused the same way (board_format). The migrations do not come through here."""
     folder = root / ".ai" / "plans" / release / owner
     if not folder.is_dir():
         die(f"release folder missing: {folder}")
@@ -286,6 +312,8 @@ def release_folder(root, owner, release):
     fmt = release_format(folder)
     if version(fmt) < FORMAT:
         die(older_format(folder, fmt))
+    if decisions_board(folder):
+        die(board_format(folder))
     return folder
 
 
