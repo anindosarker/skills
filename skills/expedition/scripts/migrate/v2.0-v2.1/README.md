@@ -48,7 +48,7 @@ The command refuses, and writes nothing, when the release is not in format 2.0, 
 ## How to check it worked
 
 - The command prints the counts: cards read and item files written, bullets read and bullets written. They are equal, or it commits nothing and names each card whose bullets differ. The usual cause is a line that starts with `## ` under the card: it ends `## Notes`. Change that line, commit, and run again.
-- `python3 -I <skill>/scripts/status/report.py <release>` exits 0, and its `Queue:` line counts as many items as there were cards.
+- `status/report.py` refuses the release until it is in format 2.2. After the last step, [../v2.1-v2.2/README.md](../v2.1-v2.2/README.md): `python3 -I <skill>/scripts/status/report.py <release>` exits 0, and its `Queue:` line counts as many items as there were cards.
 
 ## How to undo it
 
@@ -58,7 +58,7 @@ It is one commit in the repository that holds the plan folder: `git revert <that
 
 ```
 The expedition skill keeps the queue in item files from format 2.1. Read its CHANGELOG.md and scripts/migrate/v2.0-v2.1/README.md, then re-read SKILL.md whole.
-For release <release>: run migrate/v2.0-v2.1/format.py <release> --check, read its lines, then run it without --check. Then run status/report.py <release>.
+For release <release>: run no other command of the skill on it until it is in format 2.2; every other command refuses it. Run migrate/v2.0-v2.1/format.py <release> --check, read its lines, then run it without --check, and check that its counts are equal. Then follow scripts/migrate/v2.1-v2.2/README.md. After that step, run status/report.py <release>: it exits 0 and its Queue: line counts as many items as the board had cards.
 Do not stop, replace or restart any session or Workflow for this.
 Report in under five lines.
 ```

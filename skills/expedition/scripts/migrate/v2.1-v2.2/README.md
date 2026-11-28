@@ -107,13 +107,13 @@ The same two commands. The run writes only the decision files, the list and the 
 
 ## How to undo it
 
-It is one commit in the repository that holds the plan folder: `git revert <that commit>`. The decisions are the board of `decisions.md` again and `decisions/` is gone. After a migration from format 2.1 the release is in format 2.1 again, with its `status/sprints.md`, and the `.gitignore` line for `status/src/` is gone. The next command that writes the page (`sprints/refresh.py <release>`, for example) writes the task board as `status/index.html` again, and `queue.data.js`. `status/src/` is left over and can be deleted.
+It is one commit in the repository that holds the plan folder: `git revert <that commit>`. The decisions are the board of `decisions.md` again and `decisions/` is gone. After a migration from format 2.1 the release is in format 2.1 again, with its `status/sprints.md`, and the `.gitignore` line for `status/src/` is gone. Every command but the migration refuses it again until it runs. `status/src/` is left over and can be deleted.
 
 ## Prompt for a lead session
 
 ```
 The expedition skill stores the status words of format 2.2, keeps each decision in a file of decisions/ with decisions.md as their list, and keeps no status/sprints.md from that format on. Read its CHANGELOG.md and scripts/migrate/v2.1-v2.2/README.md, then re-read SKILL.md whole.
-For release <release>: run migrate/v2.1-v2.2/format.py <release> --check, read its lines, then run it without --check. Then run status/report.py <release>, and set the decider of each decision it lists with decisions/decider.py <release> D<n> you|lead|agent.
+For release <release>: run no other command of the skill on it before this step; every other command refuses it until it is in format 2.2. Run migrate/v2.1-v2.2/format.py <release> --check, read its lines, then run it without --check. Then run status/report.py <release>, and set the decider of each decision it lists with decisions/decider.py <release> D<n> you|lead|agent.
 Do not stop, replace or restart any session or Workflow for this.
 Report in under five lines.
 ```

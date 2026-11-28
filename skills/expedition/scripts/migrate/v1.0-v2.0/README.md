@@ -17,7 +17,7 @@ A release folder that has no `status/data/status.json`. Every command refuses su
 
 - The plan folder has no uncommitted change.
 - No milestone is running. The command refuses otherwise; a builder in the middle of a milestone holds the earlier text.
-- Save the three reports, to compare later: `sprints/check.py`, `status/report.py`, `status/progress.py`, each with the release as its argument.
+- Run no other command of the skill on the release before the chain is done. `sprints/check.py`, `status/report.py`, `status/progress.py` and `status/status.py` refuse a release below format 2.2; they run after the last step, [../v2.1-v2.2/README.md](../v2.1-v2.2/README.md). Each step checks itself with its own `--dry-run` or `--check`.
 
 ## The commands
 
@@ -43,8 +43,7 @@ If the command is interrupted, run it again: it finds its marker file, `status/d
 ## How to check it worked
 
 - The command prints the counts before and after (specs, milestones, tasks, done milestones). They are equal, or it commits nothing.
-- Run the three reports again and compare with the saved ones. `sprints/check.py` and `status/progress.py` print the same; `status/report.py` differs only where a line names a spec file path.
-- `python3 -I <skill>/scripts/status/status.py <release> list --status blocked` shows what waits.
+- After the last step of the chain, when the release is in format 2.2: `sprints/check.py`, `status/report.py` and `status/progress.py`, each with the release as its argument, exit 0, and every milestone of the old grid is in their output. `python3 -I <skill>/scripts/status/status.py <release> list --status blocked` shows what waits.
 
 ## How to undo it
 
@@ -53,9 +52,9 @@ It is one commit in the repository that holds the plan folder: `git revert <that
 ## Prompt for a lead session
 
 ```
-The expedition skill is now v2.0. Read its CHANGELOG.md and scripts/migrate/v1.0-v2.0/README.md, then re-read SKILL.md whole.
-For release <release>: save the output of sprints/check.py, status/report.py and status/progress.py. If the sprint grid has a running milestone, do not migrate now: tell me which ones run and wait for my word.
-Otherwise run migrate/v1.0-v2.0/format.py <release> --dry-run, read its lines, then run it without --dry-run. Run the three reports again and compare them with the saved ones.
+The expedition skill reads format 2.2 only. Read its CHANGELOG.md and scripts/migrate/v1.0-v2.0/README.md, then re-read SKILL.md whole.
+For release <release>: if status/sprints.md has a running milestone (a [ ] cell), do not migrate now: tell me which ones run and wait for my word. Run no other command of the skill on the release until it is in format 2.2; every other command refuses it.
+Otherwise run migrate/v1.0-v2.0/format.py <release> --dry-run, read its lines, then run it without --dry-run, and check that its counts before and after are equal. Then follow scripts/migrate/v2.0-v2.1/README.md and scripts/migrate/v2.1-v2.2/README.md in that order. After the last step, run sprints/check.py, status/report.py and status/progress.py <release>; each exits 0 and lists every milestone of the old grid.
 Do not stop, replace or restart any session or Workflow for this.
 Report in under five lines.
 ```
