@@ -9,11 +9,10 @@ status/data/status.json: status.data.js and the other page data from the status 
 write_page_data); for format 2.2 also the dashboard page, board/dashboard.html as
 status/index.html and status/src/ with the files of board/src/ (install_dashboard). Below format
 2.2 no page is written: the release is moved on to format 2.2, whose migration installs the
-dashboard page. A release without the status file gets the swimlane data, status/data/sprints.json
-and sprints.data.js, from its grid file status/sprints.md. Library, no CLI.
+dashboard page. Cut from this copy since 63e9b2a: the swimlane data of a release without the status
+file (build, reasons), which no migration reaches. Library, no CLI.
 """
 import importlib.util
-import json
 import re
 import shutil
 import sys
@@ -34,120 +33,9 @@ C = _common()
 
 NUM = r"\d{2}(?:\.\d+)?"
 PLAN_ROW_RE = re.compile(r"^\|\s*(" + NUM + r")\s*\|\s*\[(.+?)\]\((.+?)\)\s*\|\s*(E\d+)?\s*\|\s*(.+?)\s*\|\s*$", re.M)
-GRID_LABEL_RE = re.compile(r"^(E\d+)\s+(" + NUM + r")\s+(.+)$")
 
 
 die = C.die
-
-
-def load_ownership():
-    return C.load("lib/ownership")
-
-
-STATUS = {"[ ]": "running", "[~]": "waiting", "[!]": "stopped", "[x]": "done"}
-
-
-def status_of(marker):
-    return STATUS.get(marker, "planned")
-
-
-def reasons(folder, release, own, rows):
-    """{milestone name: short reason} of the waiting and stopped rows [(name, cell)], read as
-    status/progress.py reads the trackers."""
-    want = [(n, c) for n, c in rows if status_of(c) in ("waiting", "stopped")]
-    if not want:
-        return {}
-    pg = C.load("status/progress")
-    root = next((p.parent for p in folder.parents if p.name == ".ai"), None)
-    blocks = own.new_collect(folder, folder / f"{release}-plan.md")["blocks"]
-    trackers = {b["name"]: b["tracker"] for bl in blocks.values() for b in bl}
-    wts = pg.worktrees(root) if root else []
-    out = {}
-    for name, cell in want:
-        path = trackers.get(name)
-        status = pg.tracker_state(own, path.relative_to(root), wts) if path and root else None
-        kind, reason, _ = pg.effective(cell, status)
-        text = pg.reason_of(own, kind, reason, path)
-        if not text and status and status[0] == "stopped":
-            text = status[1]
-        out[name] = "" if text in (None, "waits") else text.removeprefix("waits on the ")
-    return out
-
-
-def build(folder, release, own):
-    """The swimlane data dict of a release folder."""
-    sprints_path = folder / own.SPRINTS_MD
-    if not sprints_path.is_file():
-        die(f"{sprints_path.relative_to(folder)} missing: run {C.old_cmd('sprints/refresh.py')}")
-    sprints_md = own.read(sprints_path)
-    plan = folder / f"{release}-plan.md"
-    plan_md = own.read(plan) if plan.is_file() else ""
-    updated = re.search(r"^Updated: (.+)$", sprints_md, re.M)
-
-    specs = {m.group(1): {"title": m.group(2), "spec": m.group(3), "outcome": m.group(5)}
-             for m in PLAN_ROW_RE.finditer(plan_md)}
-    comp = own.compute(folder)
-    if comp["errors"]:
-        for e in comp["errors"]:
-            print(f"error: {e}", file=sys.stderr)
-        die(f"the milestones do not schedule: fix the specs ({C.old_cmd('sprints/check.py')} names the error)")
-    owners = {m["name"]: m for m in comp["milestones"]}
-    paths = {f"E{e}": names for e, names in sorted(comp["paths"].items())}
-    union = [n for names in paths.values() for n in names]
-
-    head, grid = own.table_rows(sprints_md, "Milestone")
-    if head is None:
-        die("status/sprints.md has no grid whose header starts \"| Milestone\"")
-    milestones = []
-    for row in grid:
-        if not row or not row[0]:
-            continue
-        label, cells = row[0], row[1:]
-        col = next((i for i, c in enumerate(cells) if c), None)
-        if col is None:
-            continue
-        m = GRID_LABEL_RE.match(label)
-        if not m:
-            continue
-        epic, number, name = m.groups()
-        o = owners.get(name, {})
-        spec = specs.get(number, {}) if number else {}
-        milestones.append({
-            "id": name,
-            "name": name,
-            "epic": epic,
-            "number": number,
-            "sprint": col,
-            "status": status_of(cells[col]),
-            "marker": cells[col],
-            "depends": o.get("deps", []),
-            "files": o.get("files", []),
-            "specTitle": spec.get("title"),
-            "specPath": spec.get("spec"),
-            "outcome": spec.get("outcome"),
-            "critical": name in paths.get(epic, []),
-            "specAbs": str(folder / spec["spec"]) if spec.get("spec") else None,
-        })
-    why = reasons(folder, release, own, [(ms["name"], ms["marker"]) for ms in milestones])
-    for ms in milestones:
-        ms["reason"] = why.get(ms["name"], "")
-    epics = []
-    for ms in milestones:
-        if ms["epic"] not in epics:
-            epics.append(ms["epic"])
-    epics.sort(key=lambda e: int(e[1:]))
-    repo = next((p.parent for p in folder.parents if p.name == ".ai"), None)
-    return {
-        "release": release,
-        "repoRoot": str(repo) if repo else None,
-        "updated": updated.group(1) if updated else None,
-        "source": str(folder),
-        "sprints": head[1:],
-        "epics": epics,
-        "milestones": milestones,
-        "criticalPaths": paths,
-        "criticalPath": union,
-    }
 
 
 DASHBOARD = C.BOARD / "dashboard.html"
@@ -204,25 +92,15 @@ def refresh_board(folder):
 
 
 def write(folder, release, quiet=False):
-    if C.load("lib/status").active(folder):
-        page = refresh_board(folder)
-        if not quiet:
-            print(folder / C.load("lib/status").SCRIPT)
-            if page:
-                print(folder / "status" / "index.html")
-        return None
-    own = load_ownership()
-    data = build(folder, release, own)
-    out = folder / "status" / "data"
-    out.mkdir(parents=True, exist_ok=True)
-    text = json.dumps(data, indent=2, ensure_ascii=False)
-    (out / "sprints.json").write_text(text + "\n", encoding="utf-8")
-    (out / "sprints.data.js").write_text(f"window.SPRINT_DATA = {text};\n", encoding="utf-8")
-    page = False  # below format 2.2 no page is written (refresh_board)
+    """The page data of a release with the status file (refresh_board); the migrations call it
+    only after they wrote status/data/status.json. The swimlane data of a release without that
+    file, built from the grid file in skill commit 63e9b2a, is cut from this copy: no migration
+    reaches it."""
+    if not C.load("lib/status").active(folder):
+        die(f"{C.load('lib/status').path(folder)} missing: the migrations write the page data only after the status file")
+    page = refresh_board(folder)
     if not quiet:
-        print(out / "sprints.data.js")
+        print(folder / C.load("lib/status").SCRIPT)
         if page:
             print(folder / "status" / "index.html")
-        print(f"{len(data['milestones'])} milestones, {len(data['epics'])} lanes, "
-              f"{len(data['sprints'])} sprints, {len(data['criticalPaths'])} epic paths")
-    return data
+    return None
