@@ -2,7 +2,7 @@
 
 The loop prompt names this file, so every tick reads it and nothing more. It holds what one fire needs; the full run rules are in [run.md](run.md). Re-read [run.md](run.md) and [formats.md](formats.md) before step 4 when this session has not read them since its last compaction, handoff or start; when unsure, re-read.
 
-The loop prompt must be safe to fire at any time. Loop: the loop skill with no interval (`ScheduleWakeup` dynamic mode), 30 minute fallback; the workflow or watcher notification is the real wake signal. The exact loop prompt: [run.md](run.md), Starting the run, step 5. The tick reads the status file (through `status/report.py` and `sprints/grid.py`; in a release of format 2.1, 2.0 or 1.0 it reads `status/sprints.md` in place of the output of `sprints/grid.py`) and the trackers of the milestones in progress, not transcripts.
+The loop prompt must be safe to fire at any time. Loop: the loop skill with no interval (`ScheduleWakeup` dynamic mode), 30 minute fallback; the workflow or watcher notification is the real wake signal. The exact loop prompt: [run.md](run.md), Starting the run, step 5. The tick reads the status file (through `status/report.py` and `sprints/grid.py`) and the trackers of the milestones in progress, not transcripts.
 
 ## Steps
 
@@ -16,13 +16,13 @@ The loop prompt must be safe to fire at any time. Loop: the loop skill with no i
    - A row owned by another live runner: leave it to that runner.
 
    Then re-arm the loop wakeup. Then one line to the lead per row restarted or relaunched, `NOTE <milestone>: resumed`; nothing when every row was alive. A loop that died on a limit is woken by `scripts/run/nudge-watch.sh`: it types `ultracode resume` into a runner that owns a `silent`, `finished` or `no run` row and has been quiet for 20 minutes.
-4. Run `status/report.py <release>` and `sprints/grid.py <release>`, and read the trackers of the milestones in progress. In a release of format 2.1, 2.0 or 1.0, read `status/sprints.md` instead; there `sprints/grid.py` writes that file.
+4. Run `status/report.py <release>` and `sprints/grid.py <release>`, and read the trackers of the milestones in progress.
 5. Do the next step: a milestone launched, waiting, resumed, merged or stopped gets its mark (`sprints/mark.py <release> <milestone> launch|wait|resume|merge|stop` (`<milestone>`: the tracker file name without `-tracker.md`, for example `47-comparison-page`); [run.md](run.md), Epics); launch every `to-do` milestone whose dependencies in earlier sprints have merged, from any epic that has been RUN; an epic whose every milestone is `done` or `archived` gets the closing steps of [run.md](run.md), Epics. A run whose tracker has not changed since the previous tick: ask the builder "what is blocking you" and fix the environment (a port, a server, a fixture, compute); do not read its code. A launch: [run.md](run.md), Orchestration and Workflow per milestone (record the run id with `run/runs.py`). A wait, a hold or a stop: run.md, Milestones and sprints. A merge: run.md, Results, trackers and the queue, and Handoff and end of run. In a release of format 2.2, each task of a milestone it runs that is `blocked` with the reason "waits for the owner's look" (`status/status.py <release> list --status blocked --kind task`) gets one line to the lead, once per task: `NOTE <task id>: waits for the owner's look` ([run.md](run.md), Epics).
 6. Tick economy:
    - Read the output of `status/report.py` and `sprints/grid.py`, and the trackers only. No `git status`, `diff` or `log` in worktrees; no pull unless a merge is due this tick.
    - A tick with work (a mark, a merge, a launch) reports one line per action.
    - A tick that marks or merges nothing ends with exactly one line: `tick <HH:MM>: <milestone> <stage>, ..., <milestone> waiting on <dep>. Next <HH:MM>.` No table, no per-milestone bullets, no restating what was read.
-   - In a release of format 2.2 a mark other than `merge` makes no commit, and the release folder has uncommitted changes until the next sync: do not expect a commit after a status change; never `git checkout --`, `git restore` or `git stash` on the release folder. Before a roll over: `status/sync.py <release>` ([run.md](run.md), Status and tasks).
+   - A mark other than `merge` makes no commit, and the release folder has uncommitted changes until the next sync: do not expect a commit after a status change; never `git checkout --`, `git restore` or `git stash` on the release folder. Before a roll over: `status/sync.py <release>` ([run.md](run.md), Status and tasks).
    - Messages to the lead are DONE, BLOCKED, NOTE, ACK RULES (with the first words of the RULES line), ACK LEAD, and the reply to a HELLO only. Never a status line.
 
 ## Environment blockers

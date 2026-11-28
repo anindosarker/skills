@@ -4,8 +4,16 @@ Moves one release to the status words of format 2.2: the queue items, the decisi
 
 ## Who needs it
 
-- A release whose `status/data/status.json` says `"format": "2.1"`. A release in format `2.0` runs [../v2.0-v2.1/README.md](../v2.0-v2.1/README.md) first, and one in format `1.0` runs [../v1.0-v2.0/README.md](../v1.0-v2.0/README.md) before that. A release that stays in format 2.1 keeps working: every script reads it as before.
+- A release whose `status/data/status.json` says `"format": "2.1"`. A release in format `2.0` runs [../v2.0-v2.1/README.md](../v2.0-v2.1/README.md) first, and one in format `1.0` runs [../v1.0-v2.0/README.md](../v1.0-v2.0/README.md) before that. Every command but this one refuses a release in format `2.1` with one line that names this guide.
 - A release that says `"format": "2.2"` and whose `decisions.md` is still the board with the lanes To do, In progress and Done. The same command moves only its decisions to files (see "A release of format 2.2 with the board").
+
+## The folder before this step
+
+- Each queue item is a file `queue/Q<n>-<slug>.md`, with `status:` one of `open`, `decided`, `later`, `dropped` and `autofix`, and no `decider` or `depends_on` line. `queue.md` is their list.
+- `decisions.md` is a kanban board of cards in the lanes To do, In progress and Done (`- [ ] **D12** <title> #E4 #R2`), with the tags `#E<n>` (epic) and `#R<n>` (round), a `- Deferred to` bullet for a decision that moved to another release, and the mark `(superseded by D<m>)`. There is no `decisions/` folder.
+- The status file and the `status:` lines use `not started`, `in progress`, `blocked`, `done` and `skipped`.
+- An epic file has the lines `decisions:` and `specs:` in its front matter, beside `status:` and `starts:`.
+- The grid is the committed file `status/sprints.md`, linked from `<release>-plan.md`, and `status/index.html` is the task board, whose Queue view reads `status/data/queue.data.js`.
 
 ## What changes for you
 
@@ -68,7 +76,7 @@ python3 -I <skill>/scripts/decisions/decider.py <release> D<n> you|lead|agent
 - `queue.md`, `queue/`, `decisions.md`, `plan/`, `<release>-plan.md`, `status/sprints.md` and `status/data/status.json` have no uncommitted change, nor has the repository's `.gitignore` when it lacks the `status/src/` line.
 - The release has no `decisions/` folder.
 - Every line of `decisions.md` is in a card, a lane heading, the front matter or the settings block. A loose line is named by the command, which writes nothing: move it under its card or remove it, and commit.
-- Each row of `status/sprints.md` has the sprint and the mark of the status file. When they differ, the command names the rows and writes nothing: run `sprints/refresh.py <release>`, commit, and run it again.
+- Each row of `status/sprints.md` has the sprint and the mark of the status file. When they differ, the command names the rows and writes nothing. The kept `sprints/refresh.py` refuses a release of format 2.1, so run the one of skill commit `63e9b2a`, the last whose scripts read a format lower than 2.2: `git -C ~/.dotfiles worktree add <scratch folder> 63e9b2a`, then `python3 -I <scratch folder>/claude/skills/expedition/scripts/sprints/refresh.py <release>` from the project folder. Commit, remove that worktree, and run the migration again.
 - A milestone may be in progress: the migration does not stop a run.
 
 ## The commands
@@ -99,13 +107,13 @@ The same two commands. The run writes only the decision files, the list and the 
 
 ## How to undo it
 
-It is one commit in the repository that holds the plan folder: `git revert <that commit>`. The decisions are the board of `decisions.md` again and `decisions/` is gone. After a migration from format 2.1 the release is in format 2.1 again, with its `status/sprints.md`, and the `.gitignore` line for `status/src/` is gone. The next command that writes the page (`sprints/refresh.py <release>`, for example) writes the task board as `status/index.html` again, and `queue.data.js`. `status/src/` is left over and can be deleted.
+It is one commit in the repository that holds the plan folder: `git revert <that commit>`. The decisions are the board of `decisions.md` again and `decisions/` is gone. After a migration from format 2.1 the release is in format 2.1 again, with its `status/sprints.md`, and the `.gitignore` line for `status/src/` is gone. Every command but the migration refuses it again until it runs. `status/src/` is left over and can be deleted.
 
 ## Prompt for a lead session
 
 ```
 The expedition skill stores the status words of format 2.2, keeps each decision in a file of decisions/ with decisions.md as their list, and keeps no status/sprints.md from that format on. Read its CHANGELOG.md and scripts/migrate/v2.1-v2.2/README.md, then re-read SKILL.md whole.
-For release <release>: run migrate/v2.1-v2.2/format.py <release> --check, read its lines, then run it without --check. Then run status/report.py <release>, and set the decider of each decision it lists with decisions/decider.py <release> D<n> you|lead|agent.
+For release <release>: run no other command of the skill on it before this step; every other command refuses it until it is in format 2.2. Run migrate/v2.1-v2.2/format.py <release> --check, read its lines, then run it without --check. Then run status/report.py <release>, and set the decider of each decision it lists with decisions/decider.py <release> D<n> you|lead|agent.
 Do not stop, replace or restart any session or Workflow for this.
 Report in under five lines.
 ```

@@ -38,7 +38,7 @@ The decisions (`decisions.md` and the decision files in `decisions/`), the queue
 
 ## queue.md
 
-One file per release, in the release folder root, template [../templates/queue-list.md](../templates/queue-list.md), filled in [../example/v1.0.x/owner/queue.md](../example/v1.0.x/owner/queue.md): the list of every item filed in the release, one line per item file. Every owner remark, and every other item that passes the bar at filing (Item file), is filed in the turn it is raised. A release of format 2.0 or 1.0 keeps its queue as a kanban board: [old-form/queue-board.md](old-form/queue-board.md).
+One file per release, in the release folder root, template [../templates/queue-list.md](../templates/queue-list.md), filled in [../example/v1.0.x/owner/queue.md](../example/v1.0.x/owner/queue.md): the list of every item filed in the release, one line per item file. Every owner remark, and every other item that passes the bar at filing (Item file), is filed in the turn it is raised.
 
 ```md
 # Queue, <release>
@@ -110,7 +110,7 @@ decider: you
   - `queue/item.py <release> --move Q<n> <word>` takes the lane words `Open`, `Later`, `Dropped`, `Autofix` or the status words `to-do`, `backlog`, `archived`, `done`, which mean the same in that order. `Dropped` needs `--decider you` or `--decider lead`; `Autofix` needs `--decider agent`; `Open` and `Later` take no decider. Every move first removes `decision`, `option` and `decider`.
   - `plan/milestone.py add --cites` sets `done` and `decider: agent` on each item it cites and removes its `decision` and `option` lines. The fix is traced through its module heading and its tracker's first line, for example `(Q9)`.
   - `queue/item.py <release> --depends Q<n> "Q14, Q15"` writes the `depends_on` line (`""` removes it). It refuses an id with no item file, the item itself and a ring of items that wait for each other. After every write of an item, of `queue.md` and of the page data the blocked check runs: a `to-do` or `blocked` item becomes `blocked` while a named item is not `done`, and `to-do` when every named item is `done`. After a hand edit of an item file, `sprints/refresh.py <release>` runs the check.
-- A closed item always has a `decider`, with one case that has none: an item that was decided or dropped before its release moved to format 2.2. The migration writes `decider: agent` on an `autofix` item only, because the files of format 2.1 do not say whether the owner or the lead made the other calls. `status/report.py` does not flag that case.
+- A closed item always has a `decider`, with one case that has none: an item that was decided or dropped before its release was migrated to format 2.2. The migration writes `decider: agent` on an `autofix` item only, because the older files do not say whether the owner or the lead made the other calls. `status/report.py` does not flag that case.
 - The decision file is the record. A `done` item holds its decision id only: the status and the epic of that decision are read from its decision file, and nothing is synced into the item file. `status/report.py` flags a `done` item whose decision has no decision file.
 - `<slug>` is made from the title at filing, as a task file's slug is, and never changes after. A new file has the front matter, the title and `## Notes`.
 - **Bar at filing.** An item's first `## Notes` bullet says what goes wrong for a user of the library or a reader of the docs if the item is ignored. A raiser (the lead, a lookup, the runner, a builder, a verifier) that cannot say it files no item: it writes the point in its tracker's `## Notes`, or leaves it out when it has no tracker. The owner's remarks are exempt: every one is filed.
@@ -138,7 +138,7 @@ Name one to reopen it.
 
 ## Progress reply and reports
 
-- On `progress` (or "status") the session, lead or runner, runs `status/progress.py <release>`. No warning and nothing the session knows to be wrong: it replies with the output unchanged and nothing else. Otherwise it checks, corrects the source (`status/status.py` or `sprints/mark.py`; in a format 1.0 release, `sprints/mark.py` for a mark and the tracker `Status:` line for waiting), runs the script again and replies with that output. Only when no file field can hold the truth does it correct the block text itself, in the same format. The owner sees one block, no added line, apart from the Waits for you line under it in a release of format 2.2 (Waits for you line). When the block says a milestone waits on the lead, the lead does that work in the same turn, after the block. Example output:
+- On `progress` (or "status") the session, lead or runner, runs `status/progress.py <release>`. No warning and nothing the session knows to be wrong: it replies with the output unchanged and nothing else. Otherwise it checks, corrects the source (`status/status.py` or `sprints/mark.py`), runs the script again and replies with that output. Only when no file field can hold the truth does it correct the block text itself, in the same format. The owner sees one block, no added line, apart from the Waits for you line under it (Waits for you line). When the block says a milestone waits on the lead, the lead does that work in the same turn, after the block. Example output:
 
   ```
   **E12** · Specs 6/12
@@ -153,7 +153,7 @@ Name one to reopen it.
 
 ## Waits for you line
 
-In a release of format 2.2, the last line of every message of the lead to the owner: `status/waits.py <release>` prints it from the rows of the dashboard data, built at each call, so it is never older than the files. When the lead calls it and when it pushes: [discuss.md](discuss.md), Discussing items, Waits for you line, and Epics, Push. A release of format 2.1 or lower has no line.
+The last line of every message of the lead to the owner: `status/waits.py <release>` prints it from the rows of the dashboard data, built at each call, so it is never older than the files. When the lead calls it and when it pushes: [discuss.md](discuss.md), Discussing items, Waits for you line, and Epics, Push.
 
 ```
 Waits for you: E3 planned: delegate · D14 ready: compose · 05-04: your look · Held: D9
@@ -196,8 +196,6 @@ The list of the decisions of the release, template [../templates/decisions-list.
 - [D9](decisions/D9-process-file-audited.md): Process file audited
 - [D96](decisions/D96-a-click-in-a-date-filter-box-starts-typing-at-its-first-part.md): A click in a date filter box starts typing at its first part
 ```
-
-A release that keeps its decisions on a board (format 2.1 or lower, or format 2.2 before its decisions moved to files): [old-form/format-2.1.md](old-form/format-2.1.md), Decision board.
 
 ## Decision file
 
@@ -258,7 +256,7 @@ How the scripts treat it:
 
 ## Epic file
 
-`plan/epics/E<n>.md`, one per epic, started by `epics/new.py`, template [../templates/epic.md](../templates/epic.md); lifecycle in [discuss.md](discuss.md), Epics, reading and ack in [run.md](run.md), Epics. The front matter holds `status` and `starts` only; the Ownership table is the one copy of the epic's decisions and specs. A release of format 2.1, 2.0 or 1.0 keeps its `decisions:` and `specs:` lines: [old-form/format-2.1.md](old-form/format-2.1.md), Epic file.
+`plan/epics/E<n>.md`, one per epic, started by `epics/new.py`, template [../templates/epic.md](../templates/epic.md); lifecycle in [discuss.md](discuss.md), Epics, reading and ack in [run.md](run.md), Epics. The front matter holds `status` and `starts` only; the Ownership table is the one copy of the epic's decisions and specs.
 
 ```md
 ---
@@ -313,8 +311,6 @@ Updated: 2026-11-28 12:10
 Marks: `·` to-do, `[ ]` in progress, `[~]` blocked, `[x]` done, `[!]` archived.
 ```
 
-A release of format 2.1, 2.0 or 1.0 keeps the grid in the file `status/sprints.md`: [old-form/format-2.1.md](old-form/format-2.1.md), The grid file.
-
 ## Milestone status
 
 A milestone has one of five statuses, stored in the status file (Status): `to-do`, `in progress`, `blocked`, `done`, `archived`. The grid mark, the page and the progress reply show the same status.
@@ -331,7 +327,6 @@ A milestone has one of five statuses, stored in the status file (Status): `to-do
 - `launched` in the milestone's entry of the status file is `true` from its first `launch`, and stays `true`.
 - `resume` ends a hold: on a `blocked` milestone it sets `in progress` when `launched` is `true` and `to-do` when it is not.
 - A `blocked` milestone counts as started and unfinished, like `in progress`: it keeps its sprint and its epic is not finished. A `blocked` milestone never launched is placed again like a `to-do` one and does not make its spec built. Only `done` meets a dependency, so the dependents of a blocked milestone are not launched and not stopped.
-- In a release of format 1.0 the status of a milestone is its grid mark and the `Status:` line of its tracker: [old-form/format-2.1.md](old-form/format-2.1.md), The grid file.
 
 ## Tracker
 
@@ -358,21 +353,18 @@ Checks:
 - Only what a later task, a resume or the owner would otherwise rediscover.
 ```
 
-- `Status:` (format 1.0 only) is one of the five of [old-form/format-2.1.md](old-form/format-2.1.md), The grid file, its detail in brackets. `stopped (D<n>)` is a SKIP, `D<n>` the superseding decision. `waiting` is a milestone that is built and stopped until the lead or the owner acts, `<what>` in a few words (`waiting (lead: comparison table check)`); the scripts count it as running for a decision's state, and the progress reply lists it under Blocked. Whoever stops the milestone writes it, in the tracker copy it already writes: the builder or the verifier in the milestone worktree, or the runner; the runner writes a hold on a milestone that has not started in the main checkout's copy ([run.md](run.md), Milestones and sprints).
-- Required: the header lines. A tracker of an old-form spec keeps its lines `- Task 1 <name>: done (<commit>, <workflow run id>)`; in a release with `status.json` the tracker holds no status and no task list (Status). While the milestone runs, its run id is in `status/data/runs.json`, written at launch by `run/runs.py` (git-ignored, in the main checkout, the newest id wins), not in the tracker.
+- Required: the header lines. The tracker holds no status and no task list (Status). While the milestone runs, its run id is in `status/data/runs.json`, written at launch by `run/runs.py` (git-ignored, in the main checkout, the newest id wins), not in the tracker.
 - A fix's tracker cites its queue items on its first line, for example `# 41: Range field blur (Q3, Q4), tracker`.
 - `Checks:` is followed by one bullet per check: command, commit, result. The integration milestone's suite run on the staging branch gets its own bullet.
 - `## Attention` and `## Notes` are optional. Empty is the normal case. Do not spend tokens on notes.
 - Never: review-round narration, check output, commit lists.
-- Writers: `plan/milestone.py add` creates the milestone's tracker, `run/trackers/NN-<name slug>-tracker.md`, for every milestone, the first of a spec included; `plan/new_spec.py` creates no tracker. In a format 1.0 release the tracker starts with `Status: planned`, `plan/new_spec.py` creates the tracker of the spec's first milestone (`NN-<spec slug>-tracker.md`) and the spec writer creates every further one from the template. In the run, the builder fills it, the fixer and the verifier update it. One worktree per milestone, so no conflicts. In a format 1.0 release the merger sets `done (<commit>)` in the main checkout, whose copy stays `planned` until the merge, apart from a hold before launch; `status/progress.py` reads the most advanced copy across the worktrees.
+- Writers: `plan/milestone.py add` creates the milestone's tracker, `run/trackers/NN-<name slug>-tracker.md`, for every milestone, the first of a spec included; `plan/new_spec.py` creates no tracker. In the run, the builder fills it, the fixer and the verifier update it. One worktree per milestone, so no conflicts.
 - The runner writes handoffs. Both sessions write the decisions and the queue (Shared files).
 
 ## Status
 
-For a release with `status/data/status.json`. These are the words of format 2.2; a release of format 2.1 or 2.0 keeps the words of [old-form/format-2.1.md](old-form/format-2.1.md), Status words.
-
-- Every epic, spec, milestone and task has one of five of the six status words: `to-do`, `in progress`, `blocked`, `done`, `archived`. `backlog` is for a queue item only. `blocked` and `archived` carry a short reason; its full text is in the milestone's tracker under `## Attention`. Every command takes the words of format 2.1 too (`not started` is `to-do`, `skipped` is `archived`) and stores the word of the release's format.
-- `status/data/status.json` is the only store, for every epic, spec, milestone and task, and it is committed by the sync: a status change writes the files and makes no commit, and `status/sync.py <release>` commits every change under the release folder in one commit (at a milestone merge and when an epic becomes `done` by itself, before a handoff and a roll over by the session). The release folder can have uncommitted changes between two syncs. A release of format 2.1 or lower commits each status change at once. Writers: `status/status.py <release> set <id> "<status>" [--reason "<text>"]` for a task or a milestone, and `sprints/mark.py` for a milestone by the run's verbs (Milestone status). Nobody edits a status by hand.
+- Every epic, spec, milestone and task has one of five of the six status words: `to-do`, `in progress`, `blocked`, `done`, `archived`. `backlog` is for a queue item only. `blocked` and `archived` carry a short reason; its full text is in the milestone's tracker under `## Attention`.
+- `status/data/status.json` is the only store, for every epic, spec, milestone and task, and it is committed by the sync: a status change writes the files and makes no commit, and `status/sync.py <release>` commits every change under the release folder in one commit (at a milestone merge and when an epic becomes `done` by itself, before a handoff and a roll over by the session). The release folder can have uncommitted changes between two syncs. Writers: `status/status.py <release> set <id> "<status>" [--reason "<text>"]` for a task or a milestone, and `sprints/mark.py` for a milestone by the run's verbs (Milestone status). Nobody edits a status by hand.
 - Stored: the status, reason, changed time, merge commit, sprint and `launched` of a milestone; the status, reason and changed time of a task. Counted on every write: a sprint from its milestones, a spec from its milestones and its tasks together (a spec with no milestone is `to-do`), an epic from its specs. `done` when everything inside is done or archived (`archived` when all of it is archived), `in progress` when something inside is in work or part of it is done, `blocked` when nothing is in work and something is blocked, `to-do` otherwise. `archived` is closed, never started: archived and to-do items together are `to-do`.
 - The status of an epic is worked out on every build and never set (`status/status.py` refuses it):
 
@@ -388,14 +380,14 @@ For a release with `status/data/status.json`. These are the words of format 2.2;
 - `decider`, worked out on every build of the status file, never stored in a plan file: `you` for an epic; for a task, the decider of the decision its module cites; for a spec, the decider of the first decision a module of it cites; for a milestone, the decider of the decision of its first task that has one, `agent` when none has one. The decider of a decision is the `decider` line of its decision file; a file with no `decider` line gives `""`, and so does a task or a spec that cites no decision. A release with a decision board takes the `decider` line of the queue item whose `decision` line names the decision.
 - Copies, written on every change and never read back as the truth: the `status:` front matter line of the task, spec and epic file; the page data. `status/report.py` flags a `status:` line that differs from the JSON file. The grid is printed from the store (The grid).
 - Ids: a task is `<spec>-<number>` (`27-03`), a milestone its tracker file name without `-tracker.md` (`27-collapse-shortcut`), a spec its number, an epic `E11`. `status/status.py <release> list --status blocked` lists what waits. A stored status is never thrown away: when a milestone or task with a status is renamed or removed, or a spec loses its Deliverables link, every script stops and names the entries until the spec is restored or each entry is removed with `status/status.py <release> drop <id>`. A set that changes nothing writes nothing.
-- The file is also the data of the dashboard page: `release`, `format` (the skill version whose form the release has, written by `plan/new_release.py` and by a migration; a release with no status file is format `1.0`), `updated`, `statuses` (the six words, in the order above), `sprints`, `epics`, `specs`, `milestones`, `tasks`. An epic entry holds `reason` and `decider`; a milestone entry holds `number` (its position in its spec), `section` (`2.2.<number>`) and `ref` (`<spec>.<number>`, for example `27.1`) after its name, and `sprint`, `launched` and `decider`. A filled file: [../example/v1.0.x/owner/status/data/status.json](../example/v1.0.x/owner/status/data/status.json).
+- The file is also the data of the dashboard page: `release`, `format` (the skill version whose form the release has, written by `plan/new_release.py` and by a migration), `updated`, `statuses` (the six words, in the order above), `sprints`, `epics`, `specs`, `milestones`, `tasks`. An epic entry holds `reason` and `decider`; a milestone entry holds `number` (its position in its spec), `section` (`2.2.<number>`) and `ref` (`<spec>.<number>`, for example `27.1`) after its name, and `sprint`, `launched` and `decider`. A filled file: [../example/v1.0.x/owner/status/data/status.json](../example/v1.0.x/owner/status/data/status.json).
 - `decisions`: one entry per decision, `D<n>`, with `round` (Decision file), `files` (the files the lead gave with `epics/overlap.py <release> D<n> --files`, kept while no spec cites the decision), and `hold` and `hold_reason` while the owner holds it (Waits for you line).
 - The page is the dashboard page, `status/index.html`, a copy of `board/dashboard.html`, with its scripts in `status/src/` (copies of `board/src/`). It has six views: Dashboard, Queue, Epics, Milestones, Tasks and Sprints. Its data, all in `status/data/`, git-ignored and written by the scripts:
   - `status.data.js` (`window.STATUS_DATA`): the status file plus `root`, the release folder on this machine, after `updated`; read by Epics, Milestones, Tasks and Sprints, and reloaded every 2 seconds while the tab is visible. A machine path is never committed.
-  - `dashboard.data.js` (`window.DASHBOARD_DATA`): one row for every queue item, decision, epic, milestone and task, with `release`, `updated`, `roots`, `sources` and `rows`; read by Dashboard and Queue. A decision row takes its status and its decider from its decision file; a `blocked` decision has the reason `Waits for E11, same file`. With a decision board the row takes its status from the lane and has no decider.
+  - `dashboard.data.js` (`window.DASHBOARD_DATA`): one row for every queue item, decision, epic, milestone and task, with `release`, `updated`, `roots`, `sources` and `rows`; read by Dashboard and Queue. A decision row takes its status and its decider from its decision file; a `blocked` decision has the reason `Waits for E11, same file`.
   - `dashboard.json`: the same rows, indented, without `roots`: the file an agent reads.
 
-  The three files are written together, by every command that changes a status or an item (`status/status.py`, `sprints/mark.py`, `queue/item.py`, `sprints/refresh.py` and the other commands of the status chain). A release of format 2.2 has no `queue.data.js`. The page of a release of format 2.1 or 2.0 is the task board: [old-form/format-2.1.md](old-form/format-2.1.md), Files and pages.
+  The three files are written together, by every command that changes a status or an item (`status/status.py`, `sprints/mark.py`, `queue/item.py`, `sprints/refresh.py` and the other commands of the status chain).
 - The tracker of a milestone has no `Status:` line and no task list: branch, Checks, `## Attention`, `## Notes` ([../templates/tracker.md](../templates/tracker.md)).
 - The process file has `updated:` in its front matter, the time its facts were last checked or changed. No other file has a timestamp.
 

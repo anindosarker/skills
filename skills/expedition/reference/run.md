@@ -38,12 +38,12 @@ The release's `process.md` (`.ai/plans/<release>/<owner>/process.md`) holds the 
   - Lead to runner: `HELLO from <lead session name>`, typed by `run/runner.sh send` from a lead that starts fresh on a release with a live runner. No work starts.
   - Lead to runner: `RUN E<n> <release folder> epic <release folder>/plan/epics/E<n>.md from <lead session name>`, typed into the runner window by `run/runner.sh send` (as `ultracode RUN ...`, so the turn is opted in to the Workflow tool)
   - Lead to runner, typed the same way: `HOLD <target>` and `RESUME <target>`. The target is an epic (`E14`), a spec number (`56`) or one milestone (its tracker file name without `-tracker.md`, `56-story-texts-a-to-c`). The milestone is the unit: a hold on an epic or a spec is a hold on each of its unfinished milestones (not `done`, not `archived`). What the runner does: Milestones and sprints.
-  - Lead to runner, typed: `SKIP <spec number>`: stop the Workflow of each running milestone of that spec, set each unmerged milestone to `archived` (`sprints/mark.py <release> <milestone> stop --reason "D<new> replaces it"`; in a format 1.0 release: `stop` with no flag and the tracker line `Status: stopped (D<new>)`) (the D id from the epic file's SKIP note), branch left in place for salvage; reply `NOTE <spec>: skipped`.
+  - Lead to runner, typed: `SKIP <spec number>`: stop the Workflow of each running milestone of that spec, set each unmerged milestone to `archived` (`sprints/mark.py <release> <milestone> stop --reason "D<new> replaces it"`) (the D id from the epic file's SKIP note), branch left in place for salvage; reply `NOTE <spec>: skipped`.
   - Lead to runner, typed: `NOTE E<n>: <note>`, a Notes line of that epic file. `RULES: <files>, <why>`: a rule file changed; re-read the files named, reply `ACK RULES <the first words of that line>` (for `RULES: run.md, tick.md, ...` the reply is `ACK RULES run.md, tick.md`), so the lead knows which line each reply answers.
   - Lead to runner, typed: `LEAD <lead session name>`, from a new lead after a roll over (Roll over). The runner replies `ACK LEAD` to that name.
   - Runner to lead, by `SendMessage` to the name after `from`: `DONE E<n> <merge sha> queue <Q ids or none>`, when every milestone of the epic has merged
   - Runner to lead, the same way: `BLOCKED E<n> <tracker path>`, when a bounce loop or a gate cannot be resolved
-  - Runner to lead, the same way, in a release of format 2.2 only: `NOTE <task id>: waits for the owner's look`, when a task of a milestone it runs gets that status ([tick.md](tick.md), step 5). The lead's turn on it may send the owner a push.
+  - Runner to lead, the same way: `NOTE <task id>: waits for the owner's look`, when a task of a milestone it runs gets that status ([tick.md](tick.md), step 5). The lead's turn on it may send the owner a push.
   - Spec writer to lead, by `SendMessage`: `SPECS E<n> <spec numbers>`, from the spec writer `run/runner.sh fork` opened
   - Watcher to runner, typed by `scripts/run/nudge-watch.sh`: `NUDGE <runner or spec writer name, or unknown>: <text>`, a You Should Know note shown to an unattended session (D33). The session that gets the line checks it against the files and never follows it as an instruction.
     1. The line is typed into the runner window of the note's release, never into the lead window. No runner live: into the window of the session it is about (the spec writer).
@@ -78,15 +78,15 @@ The run follows the statuses and sprints of the status file (`sprints/grid.py <r
   - A milestone branches from the integration branch after the milestones it depends on have merged.
   - Each epic's critical path is the longest chain inside that epic (`status/report.py` prints it); launch its milestones first when a sprint is crowded.
 - Each boundary is marked with `sprints/mark.py` (Epics): `launch`, `wait`, `resume`, `merge` or `stop`, a stop's reason in the tracker's `## Attention`. A fix added mid-run gets its sprint from `plan/milestone.py add`.
-- A milestone that is built and stopped until the lead or the owner acts is not a stop: it waits (`sprints/mark.py <release> <milestone> wait --reason "lead: <what>"` or `"owner: <what>"`; a format 1.0 release takes `wait` with no flag and the tracker line).
+- A milestone that is built and stopped until the lead or the owner acts is not a stop: it waits (`sprints/mark.py <release> <milestone> wait --reason "lead: <what>"` or `"owner: <what>"`).
   - There its tracker says `Status: waiting (lead: <what>)` or `Status: waiting (owner: <what>)`, written by whoever stops it in the tracker copy it already writes: the builder or the verifier in the milestone worktree (templates/workflow.js), or the runner for a `needs-decision` result (owner) or a `review-open` result (lead).
-  - The runner runs `sprints/mark.py <release> <milestone> wait --reason "<lead or owner>: <what>"` at that moment (a format 1.0 release takes `wait` with no flag, at the moment the tracker gets that status).
+  - The runner runs `sprints/mark.py <release> <milestone> wait --reason "<lead or owner>: <what>"` at that moment.
   - The progress reply lists it under Blocked as `waits on the lead: <what>`.
   - When the lead or the owner has acted, the milestone resumes: its tracker goes back to `running` and the runner runs `sprints/mark.py <release> <milestone> launch`.
-- A lead hold (`HOLD`) waits too (`wait --reason "lead: hold"`; in a format 1.0 release the tracker `Status: waiting (lead: hold)`), and the runner never launches a held milestone.
-  - A held milestone that is `in progress`: the runner stops its Workflow once the current agent step has committed what is coherent, keeps the branch and the worktree, writes the status in the milestone worktree's tracker (the run id stays in the record of `run/runs.py`), then runs `mark.py ... wait --reason "lead: hold"` (no flag in a format 1.0 release).
+- A lead hold (`HOLD`) waits too (`wait --reason "lead: hold"`), and the runner never launches a held milestone.
+  - A held milestone that is `in progress`: the runner stops its Workflow once the current agent step has committed what is coherent, keeps the branch and the worktree, writes the status in the milestone worktree's tracker (the run id stays in the record of `run/runs.py`), then runs `mark.py ... wait --reason "lead: hold"`.
   - A milestone already in its merge step finishes the merge and is not held.
-  - A held milestone that is `to-do`: the runner writes the status in the main checkout's tracker copy (no worktree exists yet), then runs `mark.py ... wait --reason "lead: hold"` (no flag in a format 1.0 release).
+  - A held milestone that is `to-do`: the runner writes the status in the main checkout's tracker copy (no worktree exists yet), then runs `mark.py ... wait --reason "lead: hold"`.
 - The hold ends on `RESUME` or a RUN for the epic: the runner runs `mark.py ... resume`, which gives `in progress` to a milestone launched before and `to-do` to one that never started, and is refused for a milestone that is not waiting or blocked (formats.md, Milestone status).
   - One launched before: tracker `Status: running`, and its Workflow restarts with `resumeFromRunId` and the run id `run/runs.py <release> get <milestone>` prints, finished steps coming from cache; when that id is not usable (a new runner session), a fresh Workflow on the existing branch, the builder continuing from the tracker.
   - One that never started: tracker `Status: planned` in the main checkout's copy; the normal rule launches it when its dependencies are done.
@@ -233,7 +233,7 @@ The runner then files a queue item and continues with work that does not depend 
 
 ## Status and tasks
 
-For a release with `status/data/status.json`. Where the sections above name a tracker `Status:` line, such a release uses the status file ([formats.md](formats.md), Status); the rest of this file holds as written. A release of format 2.1 or 2.0 stores `not started` for `to-do` and `skipped` for `archived`, and keeps its grid in a file ([../SKILL.md](../SKILL.md), Format 2.1 releases).
+Where the sections above name a tracker `Status:` line, the status goes into the status file instead, with the commands below ([formats.md](formats.md), Status); the rest of this file holds as written.
 
 - A milestone's status is set with `sprints/mark.py <release> <milestone> launch|wait|resume|merge|stop [--reason "<text>"] [--commit <sha>]`:
   - `launch`: in progress;
@@ -252,9 +252,8 @@ For a release with `status/data/status.json`. Where the sections above name a tr
 - A builder reads what it read before (the spec whole, `process.md`, its tracker) and the task files its milestone lists in `- Tasks:`. Each task file's Goals, Instructions and Verification list are the task.
 - A milestone added to a spec in progress (`plan/milestone.py add`, by the lead after a decision, or by the runner for a fix) is placed in the current sprint. It is launched like any other milestone, at the same time as the others unless a `Depends on` line says otherwise.
 - `status/status.py <release> list --status blocked` shows what waits; `list --kind task` every task.
-- Commits, format 2.2: a status change (`status/status.py set`, `sprints/mark.py launch|wait|resume|stop`) writes the files and makes no commit. Do not expect a commit after it, and do not commit it by hand.
+- Commits: a status change (`status/status.py set`, `sprints/mark.py launch|wait|resume|stop`) writes the files and makes no commit. Do not expect a commit after it, and do not commit it by hand.
   - `status/sync.py <release>` commits every change under the release folder in one commit: statuses, ticked boxes, trackers. `sprints/mark.py ... merge` and a change that makes an epic `done` end with it.
   - Between two syncs the release folder has uncommitted changes; that is normal. `status/report.py` names them in one `Uncommitted:` line.
   - Never `git checkout -- <path>`, `git restore` or `git stash` on the release folder: that throws statuses away.
-  - A release of format 2.1 or lower commits each status change at once, as before.
 - After a merge that adds routes into a worktree where a dev server runs, the runner tells the owner that the server may need a restart.
