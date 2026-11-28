@@ -2,9 +2,9 @@
 const STATUSES = ["to-do", "in progress", "blocked", "done", "archived"];
 // Queue statuses (v2.1.x D8; no queue item is in progress) share these maps with the task statuses.
 const QSTATUSES = ["to-do", "blocked", "done", "backlog", "archived"];
-const SK = { "not started": "ns", "in progress": "prog", "blocked": "block", "done": "done", "skipped": "skip",
+const SK = { "in progress": "prog", "blocked": "block", "done": "done",
   "to-do": "qo", backlog: "ql", archived: "qx" };
-const SICON = { "not started": "circle", "in progress": "clock", "blocked": "stop", "done": "check-circle", "skipped": "ban",
+const SICON = { "in progress": "clock", "blocked": "stop", "done": "check-circle",
   "to-do": "circle-dot", backlog: "clock", archived: "ban" };
 const VIEWS = ["dash", "epics", "tasks", "sprints", "milestones", "queue"];
 const VIEW_INFO = { dash: ["Dashboard", "gauge"], epics: ["Epics", "lanes"], tasks: ["Tasks", "kanban"], sprints: ["Sprints", "columns"], milestones: ["Milestones", "list"], queue: ["Queue", "inbox"] };
@@ -28,8 +28,8 @@ const TURNS = ["you", "lead", "agent"];
 const TURN_INFO = { you: ["You", "user", "Your turn"], lead: ["Lead", "compass", "The lead's turn"], agent: ["Agent", "bot", "An agent's turn"] };
 const KINDS = ["queue", "decision", "epic", "milestone", "task"];
 const DV = () => state.view === "dash";
-// A plan view shows "to-do" and "archived" with the look of "not started" and "skipped"; the Queue and
-// Dashboard views keep the look of SK and SICON for the two words.
+// A plan view shows "to-do" and "archived" with the plain look ("ns": an open circle; "skip": struck
+// through); the Queue and Dashboard views keep the look of SK and SICON for the two words.
 const PLAN_SK = { "to-do": "ns", archived: "skip" }, PLAN_SICON = { "to-do": "circle", archived: "ban" };
 const planView = () => state.view !== "queue" && !DV();
 const skOf = (st) => (planView() && PLAN_SK[st]) || SK[st];
@@ -534,8 +534,8 @@ document.addEventListener("click", (e) => {
     }
   }
 });
-// Swimlane toggles, as in swimlanes.html.
-// View menu (Epics and Milestones): the swimlanes.html toggles, sprint folding, lanes and size in one popover.
+// Swimlane toggles.
+// View menu (Epics and Milestones): the swimlane toggles, sprint folding, lanes and size in one popover.
 function openVm(open) {
   $("#vm").hidden = !open;
   $("#vm-btn").setAttribute("aria-expanded", open);
