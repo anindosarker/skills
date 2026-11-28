@@ -161,7 +161,7 @@ Folded into stage 1: the run's items are queue items and come up through `queue/
 
 ## Releases in an older format
 
-A release whose status file says a format lower than 2.2, or that has no status file, is moved to format 2.2 with the migrations: [reference/migrate.md](reference/migrate.md).
+A release whose status file says a format lower than 2.2, that has no status file, or whose `decisions.md` is still a board, is moved to format 2.2 with the migrations: [reference/migrate.md](reference/migrate.md).
 
 ## First run
 

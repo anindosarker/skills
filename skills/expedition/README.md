@@ -39,7 +39,7 @@ expedition/
     sprints/    6: check, refresh, grid, mark, swimlanes, sync_epic_sprints
     status/     5: status, sync, report, progress, waits
     run/        7: runner.sh, go, name, nudge-watch.sh, guard, check, runs
-    migrate/    lib/board.py; v1.0-v2.0/, v2.0-v2.1/, v2.1-v2.2/ (README.md, format.py each)
+    migrate/    lib/ (the frozen old-format code of the migrations); v1.0-v2.0/, v2.0-v2.1/, v2.1-v2.2/ (README.md, format.py each)
 ```
 
 - `SKILL.md` holds the rules for the agent and the skill's version; `CHANGELOG.md` says what each version changed; `evals.json` holds the test scenes of the skill.

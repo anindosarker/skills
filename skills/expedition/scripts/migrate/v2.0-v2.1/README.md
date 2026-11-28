@@ -18,7 +18,7 @@ A release whose `status/data/status.json` says `"format": "2.0"`. A release in f
 - Each card is now a file: front matter (`status`, `decision`), the title `# Q<n>. <title>`, and its bullets under `## Notes`. The lead adds `## Details` and `## Options:` when it writes an item out.
 - `queue.md` is a list that the scripts write. Do not edit it by hand, and do not drag cards in it any more.
 - The task board (`status/index.html`) shows the queue in its Queue view.
-- The commands stay the same: `queue/item.py`, `queue/list.py`, `queue/next.py`. They now write and read the item files.
+- The commands stay the same: `queue/item.py`, `queue/list.py`, `queue/next.py`. Once the chain has reached format 2.2 they write and read the item files; before that they refuse the release.
 
 ## What stays
 

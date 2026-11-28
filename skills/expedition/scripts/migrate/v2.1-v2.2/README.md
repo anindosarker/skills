@@ -76,7 +76,7 @@ python3 -I <skill>/scripts/decisions/decider.py <release> D<n> you|lead|agent
 - `queue.md`, `queue/`, `decisions.md`, `plan/`, `<release>-plan.md`, `status/sprints.md` and `status/data/status.json` have no uncommitted change, nor has the repository's `.gitignore` when it lacks the `status/src/` line.
 - The release has no `decisions/` folder.
 - Every line of `decisions.md` is in a card, a lane heading, the front matter or the settings block. A loose line is named by the command, which writes nothing: move it under its card or remove it, and commit.
-- Each row of `status/sprints.md` has the sprint and the mark of the status file. When they differ, the command names the rows and writes nothing: run `sprints/refresh.py <release>`, commit, and run it again.
+- Each row of `status/sprints.md` has the sprint and the mark of the status file. When they differ, the command names the rows and writes nothing. The kept `sprints/refresh.py` refuses a release of format 2.1, so run the one of skill commit `63e9b2a`, the last whose scripts read a format lower than 2.2: `git -C ~/.dotfiles worktree add <scratch folder> 63e9b2a`, then `python3 -I <scratch folder>/claude/skills/expedition/scripts/sprints/refresh.py <release>` from the project folder. Commit, remove that worktree, and run the migration again.
 - A milestone may be in progress: the migration does not stop a run.
 
 ## The commands
