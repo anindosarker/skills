@@ -385,7 +385,7 @@ while true; do
   rc=0
   out="$(poll "$(live_windows)")" || rc=$?
   if [ "$rc" = 3 ]; then
-    [ "$unreadable" = 1 ] || log "registry $REGISTRY unreadable: this poll passed over"
+    [ "$unreadable" = 1 ] || log "registry $REGISTRY unreadable: skipped this poll"
     unreadable=1
     sleep "$INTERVAL"
     continue
