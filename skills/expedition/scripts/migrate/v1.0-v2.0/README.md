@@ -4,7 +4,14 @@ Moves one release that is in work from flat spec files and tracker statuses to s
 
 ## Who needs it
 
-A release folder that has no `status/data/status.json`. `status/report.py <release>` says so in its last line. A finished release does not need it: the scripts still read the earlier form.
+A release folder that has no `status/data/status.json`. Every command refuses such a release with one line that names this guide. After this step, run [../v2.0-v2.1/README.md](../v2.0-v2.1/README.md) and then [../v2.1-v2.2/README.md](../v2.1-v2.2/README.md).
+
+## The folder before this step
+
+- No `status/` folder with a status file. The status of a milestone is its mark in the grid file `status/sprints.md` (`·` not started, `[ ]` running, `[~]` waiting, `[x]` merged, `[!]` stopped) and the `Status:` line of its tracker, for example `Status: done (4f2c9a1)`.
+- Each spec is one flat file `plan/specs/NN-<slug>.md`, not a folder. Its milestones are `### Milestone: <name>` blocks, each with a `- Files owned:` line and task lines `- Task N: <title>. Checks: <checks>`. There are no task files.
+- `queue.md` is a kanban board of cards in the lanes Open, Decided, Later, Dropped and Autofix (`- [ ] **Q30** <title>`), and `decisions.md` is a kanban board of cards in the lanes To do, In progress and Done.
+- An epic file `plan/epics/E<n>.md` has no front matter; its lines `Decisions:`, `Specs:` and `Starts:` are under its title.
 
 ## Before you start
 

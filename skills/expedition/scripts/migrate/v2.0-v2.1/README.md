@@ -4,7 +4,14 @@ Moves the queue of one release from the kanban board `queue.md` to one file per 
 
 ## Who needs it
 
-A release whose `status/data/status.json` says `"format": "2.0"`. A release in format `1.0` runs [../v1.0-v2.0/README.md](../v1.0-v2.0/README.md) first. A release that stays in format 2.0 keeps working: every script reads its board as before.
+A release whose `status/data/status.json` says `"format": "2.0"`. A release in format `1.0` runs [../v1.0-v2.0/README.md](../v1.0-v2.0/README.md) first. Every command but this one refuses a release in format `2.0` with one line that names this guide. After this step, run [../v2.1-v2.2/README.md](../v2.1-v2.2/README.md).
+
+## The folder before this step
+
+- `queue.md` is a kanban board in the obsidian-kanban Markdown format: front matter `kanban-plugin: basic`, then the lanes `## Open`, `## Decided`, `## Later`, `## Dropped` and `## Autofix`. Each item is a card, `- [ ] **Q30** <title>`, with its facts as tab-indented bullets below it. A card in Decided carries its decision as the tag `#D<n>`, and the tick `[x]` and the tag `#E<n>` once its epic started.
+- There is no `queue/` folder and no item file. The options of an item were only in chat.
+- `decisions.md` is a kanban board too, in the lanes To do, In progress and Done, and there is no `decisions/` folder.
+- Specs are folders with task files, and the statuses are in `status/data/status.json`, with the words `not started`, `in progress`, `blocked`, `done` and `skipped`.
 
 ## What changes for you
 

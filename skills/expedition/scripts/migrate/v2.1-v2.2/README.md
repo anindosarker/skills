@@ -4,8 +4,16 @@ Moves one release to the status words of format 2.2: the queue items, the decisi
 
 ## Who needs it
 
-- A release whose `status/data/status.json` says `"format": "2.1"`. A release in format `2.0` runs [../v2.0-v2.1/README.md](../v2.0-v2.1/README.md) first, and one in format `1.0` runs [../v1.0-v2.0/README.md](../v1.0-v2.0/README.md) before that. A release that stays in format 2.1 keeps working: every script reads it as before.
+- A release whose `status/data/status.json` says `"format": "2.1"`. A release in format `2.0` runs [../v2.0-v2.1/README.md](../v2.0-v2.1/README.md) first, and one in format `1.0` runs [../v1.0-v2.0/README.md](../v1.0-v2.0/README.md) before that. Every command but this one refuses a release in format `2.1` with one line that names this guide.
 - A release that says `"format": "2.2"` and whose `decisions.md` is still the board with the lanes To do, In progress and Done. The same command moves only its decisions to files (see "A release of format 2.2 with the board").
+
+## The folder before this step
+
+- Each queue item is a file `queue/Q<n>-<slug>.md`, with `status:` one of `open`, `decided`, `later`, `dropped` and `autofix`, and no `decider` or `depends_on` line. `queue.md` is their list.
+- `decisions.md` is a kanban board of cards in the lanes To do, In progress and Done (`- [ ] **D12** <title> #E4 #R2`), with the tags `#E<n>` (epic) and `#R<n>` (round), a `- Deferred to` bullet for a decision that moved to another release, and the mark `(superseded by D<m>)`. There is no `decisions/` folder.
+- The status file and the `status:` lines use `not started`, `in progress`, `blocked`, `done` and `skipped`.
+- An epic file has the lines `decisions:` and `specs:` in its front matter, beside `status:` and `starts:`.
+- The grid is the committed file `status/sprints.md`, linked from `<release>-plan.md`, and `status/index.html` is the task board, whose Queue view reads `status/data/queue.data.js`.
 
 ## What changes for you
 
