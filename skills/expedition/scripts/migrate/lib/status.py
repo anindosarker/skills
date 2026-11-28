@@ -395,7 +395,7 @@ def set_decision(folder, ident, **fields):
     of status.json."""
     data = load(folder)
     if data is None:
-        C.die(f"{path(folder)} missing: run sprints/refresh.py {folder.parent.name} first")
+        C.die(f"{path(folder)} missing: run {C.old_cmd('sprints/refresh.py ' + folder.parent.name)} first")
     entries = dict(data.get("decisions") or {})
     entry = dict(entries.get(ident) or {})
     for k, v in fields.items():

@@ -1174,7 +1174,7 @@ def epic_gaps(folder, comp):
                     want = spec_sprint(row_milestones(by_spec.get(r["spec"], []), r["decision"]), comp, gcols)
                     if want != r["sprint"]:
                         out.append(f"{rel}: {row_label(r)}: Sprint '{r['sprint']}' disagrees with "
-                                   f"the grid ('{want}')" + ("" if finished else ": sprints/refresh.py rewrites it"))
+                                   f"the grid ('{want}')" + ("" if finished else f": {C.old_cmd('sprints/refresh.py')} rewrites it"))
     return out
 
 

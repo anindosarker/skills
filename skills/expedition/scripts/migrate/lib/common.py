@@ -2,7 +2,8 @@
 """Frozen copy for the migrations (D31): this file is scripts/lib/common.py as of skill commit 63e9b2a, the
 last commit whose kept scripts read formats 1.0, 2.0 and 2.1. Only scripts/migrate/*/format.py
 load it, through scripts/migrate/lib/common.py; no kept script does. Do not change it for
-format 2.2: scripts/lib/common.py is the code of that format.
+format 2.2: scripts/lib/common.py is the code of that format. The one change since that commit:
+LAST_OLD and old_cmd, so that a refusal names a command the user can still run.
 
 Shared helpers of the expedition scripts, one copy each. Library, no CLI.
 
@@ -32,6 +33,17 @@ FROZEN = {"lib/common": "common", "lib/status": "status", "lib/queue": "queue",
           "lib/ownership": "ownership", "lib/decisions": "decisions", "lib/specs": "specs",
           "lib/grid": "grid", "lib/dashboard": "dashboard", "lib/board": "board",
           "sprints/swimlanes": "swimlanes"}
+
+# The last skill commit whose kept scripts read formats 1.0, 2.0 and 2.1. A refusal of a migration
+# that asks for a kept command (sprints/refresh.py, sprints/check.py) names that command at this
+# commit: the kept scripts of later commits refuse a release of a format lower than 2.2.
+LAST_OLD = "63e9b2a"
+
+
+def old_cmd(cmd):
+    """A kept command as the scripts of skill commit LAST_OLD run it, for a refusal line."""
+    return f"{cmd} of skill commit {LAST_OLD} (the last whose scripts read a format lower than 2.2)"
+
 
 RELEASE_RE = re.compile(r"^v\d+\.\d+\.x$")
 SPECS_DIR = "plan/specs"

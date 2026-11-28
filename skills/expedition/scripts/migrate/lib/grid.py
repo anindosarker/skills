@@ -161,7 +161,7 @@ def compute_or_die(own, folder):
     if comp["errors"]:
         for e in comp["errors"]:
             print(f"error: {e}", file=sys.stderr)
-        C.die("the milestones do not schedule: fix the specs (sprints/check.py names the error)")
+        C.die(f"the milestones do not schedule: fix the specs ({C.old_cmd('sprints/check.py')} names the error)")
     return comp
 
 

@@ -78,7 +78,7 @@ def build(folder, release, own):
     """The swimlane data dict of a release folder."""
     sprints_path = folder / own.SPRINTS_MD
     if not sprints_path.is_file():
-        die(f"{sprints_path.relative_to(folder)} missing: run sprints/refresh.py")
+        die(f"{sprints_path.relative_to(folder)} missing: run {C.old_cmd('sprints/refresh.py')}")
     sprints_md = own.read(sprints_path)
     plan = folder / f"{release}-plan.md"
     plan_md = own.read(plan) if plan.is_file() else ""
@@ -90,7 +90,7 @@ def build(folder, release, own):
     if comp["errors"]:
         for e in comp["errors"]:
             print(f"error: {e}", file=sys.stderr)
-        die("the milestones do not schedule: fix the specs (sprints/check.py names the error)")
+        die(f"the milestones do not schedule: fix the specs ({C.old_cmd('sprints/check.py')} names the error)")
     owners = {m["name"]: m for m in comp["milestones"]}
     paths = {f"E{e}": names for e, names in sorted(comp["paths"].items())}
     union = [n for names in paths.values() for n in names]
@@ -178,7 +178,7 @@ def install_dashboard(folder):
         if not dst.is_file() or dst.read_bytes() != tpl.read_bytes():
             shutil.copyfile(tpl, dst)
             if dst.read_bytes() != tpl.read_bytes():
-                die(f"{dst} differs from {tpl} after the copy: check the disk and run sprints/refresh.py again")
+                die(f"{dst} differs from {tpl} after the copy: check the disk and run {C.old_cmd('sprints/refresh.py')} again")
             written.append(dst)
     names = {p.name for p in src}
     for p in sorted(out.iterdir()):

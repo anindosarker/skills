@@ -277,9 +277,9 @@ def write(folder):
         got_js = len(json.loads(C.read(js).strip()[len("window.DASHBOARD_DATA = "):-1])["rows"])
         got_jf = len(json.loads(C.read(jf))["rows"])
     except (ValueError, KeyError, TypeError) as e:
-        C.die(f"{js} or {jf} could not be read back ({e}): run python3 -I scripts/sprints/refresh.py "
-              f"{data['release']} to write them again")
+        C.die(f"{js} or {jf} could not be read back ({e}): run "
+              f"{C.old_cmd('python3 -I scripts/sprints/refresh.py ' + data['release'])} to write them again")
     if got_js != want or got_jf != want:
-        C.die(f"{js} or {jf} holds a different number of rows than the {want} built: run python3 -I "
-              f"scripts/sprints/refresh.py {data['release']} to write them again")
+        C.die(f"{js} or {jf} holds a different number of rows than the {want} built: run "
+              f"{C.old_cmd('python3 -I scripts/sprints/refresh.py ' + data['release'])} to write them again")
     return [js, jf]

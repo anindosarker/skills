@@ -626,8 +626,8 @@ def main():
     if differ:
         for line in differ:
             print(line)
-        C.die(f"{GRID} and {st.FILE} differ in {plural(len(differ), 'row')}: run sprints/refresh.py {a.release}, "
-              "commit, then run again; nothing written")
+        C.die(f"{GRID} and {st.FILE} differ in {plural(len(differ), 'row')}: run "
+              f"{C.old_cmd('sprints/refresh.py ' + a.release)}, commit, then run again; nothing written")
     keys = o.launched_keys(folder) or set()
     launched = [m["id"] for m in data["milestones"] if m["id"] in keys or m["status"] in ("in progress", "done")]
     epics = epic_plan(o, folder)
