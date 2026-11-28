@@ -1,23 +1,33 @@
 #!/usr/bin/env bash
 # Nudge watcher for the expedition flow. The built-in "You Should Know" plugin shows a
 # "Heads up" note only in the window of the session it came from, so notes for unattended
-# windows (runners, spec forks) never reach the owner. This loop polls the plugin's store
-# every 5 s and types each note whose source is not the lead into the lead's tmux pane as
-# one line: "NUDGE <name or unknown>: <text>" (same typing method as runner.sh send).
+# windows (runners, spec forks, builders) never reach a reader. This loop polls the plugin's
+# store every 5 s and types each new note, as one line "NUDGE <name or unknown>: <text>" (same
+# typing method as runner.sh send), into the pane of the session that owns it (D33):
+#   - a note of a runner, a fork or an unknown session (a builder): the live runner of its release;
+#     an unknown session has no release, so it goes to the one live runner, or with several
+#     live runners to the runner whose transcript folder (<projects>/<folder>/) holds the
+#     session's transcript, also as a sub-agent transcript under <runner uuid>/;
+#   - a note of a fork whose release has no live runner: that fork's own pane;
+#   - no such pane: the note is written to the log and marked seen; it is not held or typed later.
+# A note is never typed into the lead's pane. A note shown to the lead's own session (registry key
+# "lead", field "session") is skipped: the plugin shows it to the owner there.
 #
 # Store: key "seen" is a flat list of note texts, appended as shown and capped by the plugin at
 # 50 (the oldest drops); key "sessions" is a list of {id, askedTurn, offeredTurn?, tag?, view?},
 # where view.line is the note that session was shown last. A session whose view.line changed
 # since the last poll was just shown that note: its line is forwarded with its own name, one
 # line per session. A newly offered session (offeredTurn new) without a view.line falls back to
-# the texts of "seen" that the last poll did not see. Names come from ~/.claude/expedition-runners.json
-# (runner or fork uuid); the lead pane and session id from its key "lead", written by runner.sh
-# (an older "lead" entry with only the window resolves to that window's pane running claude).
+# the texts of "seen" that the last poll did not see. Names, kinds, releases and panes come from
+# ~/.claude/expedition-runners.json (runner or fork uuid). An entry is live when it is not
+# stopped and its window exists; an entry without a recorded pane resolves to its window's pane
+# running claude.
 #
-# Safety: a line is typed only into the lead's pane, and only while that pane runs a program
-# that is not a shell (zsh, bash, sh, fish, dash, ksh, tcsh); otherwise the note is held in the
-# state file and retried on the next poll, never marked delivered. Note text loses every control
-# and non-printable character, whitespace is collapsed, and it is cut at 500 characters ("...").
+# Safety: a line is typed only into a runner's or a fork's pane, and only while that pane runs a
+# program that is not a shell (zsh, bash, sh, fish, dash, ksh, tcsh); otherwise the note is held
+# in the state file and retried on the next poll, never marked delivered. Note text loses every
+# control and non-printable character, whitespace is collapsed, and it is cut at 500 characters
+# ("...").
 #
 # Dead loop: every NUDGE_RESUME_EVERY seconds (default 60) it runs run/check.py --tsv for the
 # release of each runner entry that is not stopped, in that entry's folder; an entry whose folder
@@ -37,11 +47,11 @@
 # EXPEDITION_REGISTRY), NUDGE_INTERVAL, NUDGE_RESUME_EVERY, NUDGE_STALE_MINUTES,
 # NUDGE_RESUME_STATE, EXPEDITION_STATE_DIR, EXPEDITION_PROJECTS (default ~/.claude/projects),
 # EXPEDITION_TMUX_SOCKET (tmux -L <socket>).
-# State keeps the seen list, the shown line of each session, the offered (id, turn) pairs and
-# the held notes, so a restart replays nothing; a first run, or a state in the old form ("seen"
-# a number), initialises from the current store without sending. Exits when
-# the registry has no "lead" or the lead window is gone (logged); a registry it cannot parse
-# is skipped for that poll.
+# State keeps the seen list, the shown line of each session, the offered (id, turn) pairs, the
+# held notes and the session of each held note ("sources"), so a restart replays nothing; a first
+# run, or a state in the old form ("seen" a number), initialises from the current store without
+# sending. Runs while a runner or fork window is live, and exits (logged) when none is: runner.sh
+# start starts it again. A registry it cannot parse is skipped for that poll.
 set -euo pipefail
 
 STATE_DIR="${EXPEDITION_STATE_DIR:-$HOME/.claude/expedition-runners}"
@@ -93,9 +103,9 @@ pane_typable() {
   return 0
 }
 
-# lead_pane <recorded pane> <window>: the recorded pane when it still exists; for an older entry
+# entry_pane <recorded pane> <window>: the recorded pane when it still exists; for an older entry
 # without one, the window's pane running claude (claude, node, or the version-named binary).
-lead_pane() {
+entry_pane() {
   if [ -n "$1" ]; then
     tmux display-message -p -t "$1" '#{pane_id}' 2>/dev/null || true
     return 0
@@ -118,34 +128,26 @@ type_line() {
   fi
 }
 
-# lead_info: "<window>|<pane>|<session>" of the registry key "lead"; empty when there is no
-# lead; exit 3 when the registry cannot be parsed.
-lead_info() {
-  python3 -I - "$REGISTRY" <<'PY'
-import json, sys
-from pathlib import Path
-p = Path(sys.argv[1])
-try:
-    d = json.loads(p.read_text()) if p.is_file() else {}
-    if not isinstance(d, dict):
-        raise ValueError("not an object")
-except (ValueError, OSError):
-    sys.exit(3)
-e = d.get("lead") or {}
-if not isinstance(e, dict) or not e.get("tmux"):
-    sys.exit(0)
-print("|".join(str(e.get(k, "") or "").replace("|", "") for k in ("tmux", "pane", "session")))
-PY
+# live_windows: every "<session>:<window id>" of the tmux server, one per line.
+live_windows() {
+  tmux list-windows -a -F '#{session_name}:#{window_id}' 2>/dev/null || true
 }
 
-# poll: compares the store with the state file, adds each new note as a cleaned line
-# "NUDGE <source>: <text>" to the held list in the state, and prints every held line as
-# "new\t<line>" or "held\t<line>". First run (no state file) initialises and prints nothing.
+# poll <live windows>: compares the store with the state file, adds each new note as a cleaned
+# line "NUDGE <source>: <text>" to the held list in the state, and prints one line per held note,
+# fields split by the unit separator (0x1f, never in a cleaned line):
+#   new|held <US> <target name> <US> <recorded pane> <US> <window> <US> <line>
+#   none <US> <US> <US> <US> <line>     no target pane: dropped from the state (logged by the loop)
+# The target is picked again on each poll (header, D33). Prints "exit" alone when no runner or
+# fork window is live. First run (no state file) initialises and prints nothing. Exit 3, and no
+# change, when the registry cannot be parsed.
 poll() {
-  python3 -I - "$STORE" "$STATE" "$REGISTRY" "$1" <<'PY'
-import json, sys, unicodedata
+  python3 -I - "$STORE" "$STATE" "$REGISTRY" "${EXPEDITION_PROJECTS:-$HOME/.claude/projects}" "$1" <<'PY'
+import glob, json, os, re, sys, unicodedata
 from pathlib import Path
-store, state, registry, lead = (Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3]), sys.argv[4])
+store, state, registry = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3])
+projects, windows = sys.argv[4], set(sys.argv[5].split("\n"))
+US = "\x1f"
 
 def load(p):
     try:
@@ -158,6 +160,53 @@ def clean(s, cap=500):
     s = "".join(ch for ch in s if unicodedata.category(ch)[0] != "C")
     s = " ".join(s.split())
     return s if len(s) <= cap else s[:cap - 3].rstrip() + "..."
+
+try:
+    reg = json.loads(registry.read_text()) if registry.is_file() else {}
+    if not isinstance(reg, dict):
+        raise ValueError("not an object")
+except (ValueError, OSError):
+    sys.exit(3)
+lead_entry = reg.get("lead") if isinstance(reg.get("lead"), dict) else {}
+lead = str(lead_entry.get("session") or "")
+entries = {n: e for n, e in reg.items() if n != "lead" and isinstance(e, dict)}
+names = {e.get("uuid"): n for n, e in entries.items() if e.get("uuid")}
+live = {n: e for n, e in entries.items()
+        if e.get("state") != "stopped" and e.get("tmux") and e["tmux"] in windows}
+runners = sorted(n for n, e in live.items() if e.get("kind", "runner") == "runner")
+if not live:
+    print("exit")
+    sys.exit(0)
+
+def folders(uuid):
+    """The project folders that hold the transcript of a session."""
+    return {Path(p).parent.name for p in glob.glob(os.path.join(projects, "*", uuid + ".jsonl"))}
+
+def target(sid):
+    """The entry name whose pane gets a note of session sid, or None (header, D33)."""
+    entry = entries.get(names.get(sid, ""))
+    if entry is not None and entry.get("release"):
+        mine = [n for n in runners if entries[n].get("release") == entry["release"]]
+        if names[sid] in mine:
+            return names[sid]
+        if mine:
+            return mine[0]
+        if entry.get("kind") == "fork" and names[sid] in live:
+            return names[sid]
+        return None
+    if entry is not None or not sid:
+        return None
+    if len(runners) == 1:
+        return runners[0]
+    held_in = folders(sid)
+    for n in runners:
+        ruuid = entries[n].get("uuid") or ""
+        own = folders(ruuid) | {re.sub(r"[^A-Za-z0-9-]", "-", str(entries[n].get("cwd") or ""))}
+        if held_in & own:
+            return n
+        if ruuid and glob.glob(os.path.join(projects, "*", ruuid, "**", "*" + sid + "*.jsonl"), recursive=True):
+            return n
+    return None
 
 data = load(store)
 data = data if isinstance(data, dict) else {}
@@ -173,14 +222,12 @@ for s in sessions:
 old = load(state)
 old = old if isinstance(old, dict) else None
 held = [h for h in (old or {}).get("pending") or [] if isinstance(h, str)]
+sources = (old or {}).get("sources")
+sources = {k: str(v) for k, v in sources.items()} if isinstance(sources, dict) else {}
 new = []
 # A state in the old form ("seen" a number, no "lines") is read like a first run: it keeps the
 # current line of each session and forwards nothing old. Its held notes are kept.
 if old is not None and isinstance(old.get("lines"), dict) and isinstance(old.get("seen"), list):
-    reg = load(registry)
-    reg = reg if isinstance(reg, dict) else {}
-    names = {e.get("uuid"): name for name, e in reg.items()
-             if name != "lead" and isinstance(e, dict) and e.get("uuid")}
     old_lines = old["lines"]
     new_ids = [i for k, i in offered.items() if k not in set(old.get("offered") or [])]
     # 1. A session whose shown line changed: forward that line, with that session's name. The
@@ -190,22 +237,37 @@ if old is not None and isinstance(old.get("lines"), dict) and isinstance(old.get
         if line and line != old_lines.get(sid):
             shown.append(line)
             if sid != lead:  # the lead sees its own note
-                new.append(f"NUDGE {clean(names.get(sid, 'unknown'), 100)}: {clean(line)}")
+                text = f"NUDGE {clean(names.get(sid, 'unknown'), 100)}: {clean(line)}"
+                new.append(text)
+                sources[text] = sid
     # 2. A newly offered session with no shown line (a plugin that writes no "view"): forward each
     # text of "seen" that the last poll did not see and no shown line already covers.
     blind = [i for i in new_ids if not lines.get(str(i))]
-    others = [i for i in blind if i != lead]
+    others = [str(i) for i in blind if str(i) != lead]
     if others:
         before = set(old["seen"])
         texts = [t for t in seen if t not in before and t not in shown]
         source = ", ".join(dict.fromkeys(names.get(i, "unknown") for i in others))
-        new += [f"NUDGE {clean(source, 100)}: {clean(t)}" for t in texts]
+        for t in texts:
+            text = f"NUDGE {clean(source, 100)}: {clean(t)}"
+            new.append(text)
+            sources[text] = others[0]
+out, keep = [], []
+for kind, line in [("held", h) for h in held] + [("new", n) for n in new]:
+    sid = sources.get(line)
+    if sid is None:  # a note held by an older watcher: its session from the name in the line
+        m = re.match(r"NUDGE (.*?): ", line)
+        sid = next((u for u, n in names.items() if m and n == m.group(1)), "")
+    name = target(sid)
+    if name is None:
+        out.append(US.join(["none", "", "", "", line]))
+        continue
+    keep.append(line)
+    out.append(US.join([kind, name, str(live[name].get("pane") or ""), live[name]["tmux"], line]))
+sources = {k: v for k, v in sources.items() if k in keep}
 state.write_text(json.dumps({"seen": seen, "lines": lines, "offered": sorted(offered),
-                             "pending": held + new}) + "\n")
-for line in held:
-    print("held\t" + line)
-for line in new:
-    print("new\t" + line)
+                             "pending": keep, "sources": sources}) + "\n")
+print("\n".join(out))
 PY
 }
 
@@ -220,6 +282,8 @@ pending = d.get("pending") or []
 if line in pending:
     pending.remove(line)
 d["pending"] = pending
+if isinstance(d.get("sources"), dict) and line not in pending:
+    d["sources"].pop(line, None)
 p.write_text(json.dumps(d) + "\n")
 PY
 }
@@ -303,7 +367,7 @@ resume_check() {
   local name rpane rtmux rows pane
   while IFS=$'\t' read -r name rpane rtmux rows; do
     [ -n "$name" ] || continue
-    pane="$(lead_pane "$rpane" "$rtmux")"
+    pane="$(entry_pane "$rpane" "$rtmux")"
     if [ -n "$pane" ] && pane_typable "$pane"; then
       type_line "$pane" "ultracode resume"
       resume_typed "$name"
@@ -312,19 +376,14 @@ resume_check() {
   done < <(resume_targets)
 }
 
-info="$(lead_info)" || info=""
-if [ -z "$info" ]; then
-  log "exit: registry $REGISTRY has no lead"
-  exit 0
-fi
-log "start pid $$ lead $(cut -d"|" -f1,2 <<< "$info" | tr "|" " ") store $STORE"
+log "start pid $$ store $STORE"
 
 unreadable=0
 last_resume=0
 while true; do
-  # The lead can move (a new lead session records itself): re-read it each poll.
+  # Registry and windows are read each poll: runners and forks start and stop.
   rc=0
-  info="$(lead_info)" || rc=$?
+  out="$(poll "$(live_windows)")" || rc=$?
   if [ "$rc" = 3 ]; then
     [ "$unreadable" = 1 ] || log "registry $REGISTRY unreadable: skipped this poll"
     unreadable=1
@@ -332,20 +391,22 @@ while true; do
     continue
   fi
   unreadable=0
-  if [ -z "$info" ]; then log "exit: registry has no lead"; exit 0; fi
-  IFS="|" read -r lead_tmux lead_pane_id lead_session <<< "$info"
-  if ! window_alive "$lead_tmux"; then log "exit: lead window $lead_tmux is gone"; exit 0; fi
-  pane="$(lead_pane "$lead_pane_id" "$lead_tmux")"
-  while IFS=$'\t' read -r kind line; do
+  if [ "$out" = exit ]; then log "exit: no runner or fork window is live"; exit 0; fi
+  while IFS=$'\x1f' read -r kind name rpane rtmux line; do
     [ -n "$line" ] || continue
+    if [ "$kind" = none ]; then
+      log "no target (no live runner or fork pane for its session): $line"
+      continue
+    fi
+    pane="$(entry_pane "$rpane" "$rtmux")"
     if [ -n "$pane" ] && pane_typable "$pane"; then
       type_line "$pane" "$line"
       ack "$line"
-      log "forwarded to $pane: $line"
+      log "forwarded to $name ($pane): $line"
     elif [ "$kind" = new ]; then
-      log "held (lead pane ${pane:-unknown} is not a claude session): $line"
+      log "held ($name pane ${pane:-unknown} is not a claude session): $line"
     fi
-  done < <(poll "$lead_session")
+  done <<< "$out"
   if [ $(( $(date +%s) - last_resume )) -ge "$RESUME_EVERY" ]; then
     last_resume="$(date +%s)"
     resume_check || log "resume check failed"

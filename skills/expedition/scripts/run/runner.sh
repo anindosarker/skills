@@ -46,10 +46,12 @@
 # called from a runner window (EXPEDITION_RUNNER set): a runner never takes the lead entry.
 #
 # start --new called from a runner window, without --model, runs the new runner on the calling
-# runner's model (the last model of its transcript). start also starts the nudge watcher
-# (pid file ~/.claude/expedition-runners/nudge-watch.pid), which types "NUDGE <source>: <text>"
-# into the lead pane for each You Should Know note shown to a runner, a fork or an unknown
-# session; stop stops it once no runner or fork window is live.
+# runner's model (the last model of its transcript). start and fork also start the nudge watcher
+# (pid file ~/.claude/expedition-runners/nudge-watch.pid) when none runs. It types
+# "NUDGE <source>: <text>" for each You Should Know note shown to a runner, a fork or an unknown
+# session into the pane of the live runner of that release, or of the fork when its release has
+# no live runner; never into the lead pane (D33). stop stops it once no runner or fork window is
+# live.
 #
 # Typing: send and resume type into the entry's pane (recorded at start or fork; an older entry
 # without one: the window's pane running claude), literal text then Enter as a separate key, and
@@ -614,6 +616,8 @@ cmd_fork() {
   else
     echo "$name started in $target (session $uuid, fork of $parent, model $model)"
   fi
+  # A spec writer can work before the first runner starts: it needs the note watcher too (D33).
+  watch_start
 }
 
 # resume <release | "<window name>">: the kind of the registry entry picks the path (D30), not the
