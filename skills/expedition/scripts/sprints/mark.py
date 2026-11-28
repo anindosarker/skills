@@ -78,12 +78,9 @@ def mark_status(a, st, root, folder, key, num, name):
             _, e, stored = st.set_status(folder, a.release, key, word, a.reason, a.commit, locked=True,
                                          launched=a.action == "launch")
         if stored is None:
-            late = st.pending(folder) and st.record(root, folder, [], f"docs(plan): {a.release} {key} {a.action}")
-            print(f"{key}: already {e['status']}, nothing changed" + ("; an earlier failed commit is made now" if late else ""))
+            print(f"{key}: already {e['status']}, nothing changed")
             return
-        paths = [*C.load("lib/decisions").commit_paths(folder), *C.load("lib/queue").commit_paths(folder)]
-        paths += sorted((folder / C.EPICS_DIR).glob("E*.md"))
-        made = st.finish(root, folder, paths, f"docs(plan): {a.release} {key} {a.action}",
+        made = st.finish(root, folder, f"docs(plan): {a.release} {key} {a.action}",
                          sync=a.action == "merge", done_before=done_before)
         fcntl.flock(lock, fcntl.LOCK_UN)
     # The line says committed only when a commit was made: launch, wait, resume and stop make

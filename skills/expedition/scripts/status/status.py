@@ -133,12 +133,9 @@ def main():
                                             boxes_in=mine if mine and mine.is_dir() else None)
         if stored is None:
             now = e["status"]
-            late = st.pending(folder) and st.record(root, folder, [], f"docs(plan): {a.release} {kind} {ident} {now}")
-            print(f"{kind} {ident}: already {now}, nothing changed" + ("; an earlier failed commit is made now" if late else ""))
+            print(f"{kind} {ident}: already {now}, nothing changed")
             return
-        paths = [*C.load("lib/decisions").commit_paths(folder), *C.load("lib/queue").commit_paths(folder)]
-        paths += sorted((folder / C.EPICS_DIR).glob("E*.md"))
-        st.finish(root, folder, paths, f"docs(plan): {a.release} {kind} {ident} {stored}", done_before=done_before)
+        st.finish(root, folder, f"docs(plan): {a.release} {kind} {ident} {stored}", done_before=done_before)
         fcntl.flock(lock, fcntl.LOCK_UN)
     print(f"{kind} {ident}: {stored}" + (f" ({e['reason']})" if e["reason"] else ""))
 

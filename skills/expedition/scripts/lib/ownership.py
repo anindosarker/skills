@@ -62,12 +62,12 @@ def _common():
 
 C = _common()
 RELEASE_RE = C.RELEASE_RE
-SPECS_DIR, EPICS_DIR, TRACKERS_DIR, QUEUE_MD = C.SPECS_DIR, C.EPICS_DIR, C.TRACKERS_DIR, C.QUEUE_MD
+SPECS_DIR, EPICS_DIR, TRACKERS_DIR = C.SPECS_DIR, C.EPICS_DIR, C.TRACKERS_DIR
 HANDOFFS_DIR, STATUS_DIR = C.HANDOFFS_DIR, C.STATUS_DIR
 LEGACY_OWNERSHIP_MD, LEGACY_FIX_GLOB = C.LEGACY_OWNERSHIP_MD, C.LEGACY_FIX_GLOB
 die, repo_root, detect_owner, release_folder = C.die, C.repo_root, C.detect_owner, C.release_folder
 ignore_renders, legacy_fixes, num_key, read = C.ignore_renders, C.legacy_fixes, C.num_key, C.read
-outside_fences, table_rows, insert_row = C.outside_fences, C.table_rows, C.insert_row
+outside_fences, insert_row = C.outside_fences, C.insert_row
 
 SPEC_FILE_RE = re.compile(r"^(\d{2}(?:\.\d+)?)-([a-z0-9]+(?:-[a-z0-9]+)*)\.md$")
 SPEC_NUM_RE = re.compile(r"^\d{2}(?:\.\d+)?$")
@@ -659,8 +659,6 @@ def grid_epics(folder):
 OWN_HEAD = "## Ownership"
 NOTES_HEAD = "## Notes"
 TABLE_COLS = ["Decision", "Files", "Spec", "Milestone", "Sprint"]
-DECISIONS_LINE_RE = re.compile(r"^[Dd]ecisions:[ \t]*(.*?)[ \t]*$", re.M)
-SPECS_LINE_RE = re.compile(r"^[Ss]pecs:[ \t]*(.*?)[ \t]*$", re.M)
 ROW_DECISION_RE = re.compile(r"^D(\d+)\b\s*(.*)$")
 
 
@@ -758,20 +756,6 @@ def put_table(text, rows):
             lines = lines[:notes[0]] + block + [""] + lines[notes[0]:]
         else:
             lines = lines + ([""] if lines and lines[-1].strip() else []) + block
-    return "\n".join(lines) + "\n"
-
-
-def set_field(text, key, value):
-    """text with the line "<key>: <value>"; a missing line goes under the last of the
-    Decisions, Specs and Starts lines (else under the title)."""
-    lines = text.rstrip("\n").split("\n")
-    i = next((k for k, l in enumerate(lines) if re.match(rf"^{key}:", l, re.I)), None)
-    low = lines[0] == "---"
-    if i is not None:
-        lines[i] = f"{lines[i].split(':')[0]}: {value}".rstrip()
-    else:
-        at = [k for k, l in enumerate(lines) if re.match(r"^(Decisions|Specs|Starts|Status):", l, re.I)]
-        lines.insert((at[-1] if at else 0) + 1, f"{key.lower() if low else key}: {value}".rstrip())
     return "\n".join(lines) + "\n"
 
 

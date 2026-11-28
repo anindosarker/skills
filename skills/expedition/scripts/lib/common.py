@@ -381,24 +381,6 @@ def outside_fences(text):
             yield i, line
 
 
-def table_rows(text, first_col):
-    """Header and data rows of the first pipe table whose header starts with first_col."""
-    lines = [l.strip() for l in text.splitlines()]
-    start = next((i for i, l in enumerate(lines)
-                  if re.match(r"^\|\s*" + re.escape(first_col) + r"\s*\|", l)), None)
-    if start is None:
-        return None, []
-    split = lambda l: [c.strip() for c in l.strip().strip("|").split("|")]
-    block = []
-    for l in lines[start:]:
-        if not l.startswith("|"):
-            break
-        block.append(l)
-    head = split(block[0])
-    data = [split(l) for l in block[1:] if not re.fullmatch(r"\|[\s:|-]+\|?", l)]
-    return head, data
-
-
 def slugify(name):
     return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
 
@@ -493,22 +475,12 @@ def commit_tree(root, folder, message):
 
 
 def template(name):
-    """templates/<name> as a script writes it into a release: without its "<!-- ... -->" note,
-    and for a board without the placeholder cards ("**D[n]**", "**Q[n]**") and their bullets."""
+    """templates/<name> as a script writes it into a release: without its "<!-- ... -->" note."""
     path = TEMPLATES / name
     if not path.is_file():
         die(f"bundled template missing: {path}")
     text = re.sub(r"<!--.*?-->\n?", "", path.read_text(encoding="utf-8"), flags=re.S)
-    out, card = [], False
-    for line in text.splitlines():
-        if re.match(r"^- \[[ x]\] \*\*[DQ]\[n\]\*\*", line):
-            card = True
-            continue
-        if card and line.startswith("\t"):
-            continue
-        card = False
-        out.append(line)
-    return re.sub(r"\n{3,}", "\n\n", "\n".join(out)).rstrip("\n") + "\n"
+    return re.sub(r"\n{3,}", "\n\n", text).rstrip("\n") + "\n"
 
 
 def tracker_text(num, title):

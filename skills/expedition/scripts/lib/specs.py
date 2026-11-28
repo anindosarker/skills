@@ -29,7 +29,6 @@ def _common():
 
 C = _common()
 SECTION_RE = re.compile(r"^(#{2,4})\s+(\d+(?:\.\d+)*)\s+(Modules|Tasks|Milestones)\s*$")
-TASK_TYPES = ("feat", "bug")
 
 
 def own():

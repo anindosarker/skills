@@ -77,7 +77,6 @@ C = _common()
 DECISIONS_MD = "decisions.md"
 TODO, PROGRESS, DONE = "To do", "In progress", "Done"  # the lanes of a card (file_cards)
 LANES = (TODO, PROGRESS, DONE)
-SUPERSEDES_RE = re.compile(r"^\s*-\s*Supersedes D(\d+)\b")
 D_CITE_RE = re.compile(r"\((D\d+[^)]*)\)")
 # Tracker states that end a milestone (lib/ownership.py tracker_status).
 MERGED = ("done", "stopped")
@@ -199,11 +198,6 @@ def rows_done(n, rows, facts):
 def cited_merged(n, facts):
     """True when a spec that cites decision n has merged (for n)."""
     return any(n in f[1] and f[3].get(n, f[2]) for f in facts.values())
-
-
-def rule_lanes(folder, cards):
-    """{D: lane} of every card, the lane of its status by the status rule."""
-    return {n: LANE_OF[w] for n, w in rule_status(folder, cards).items()}
 
 
 def sync_file(folder, lock_path=None):

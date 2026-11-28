@@ -437,26 +437,15 @@ def commit(root, folder, extra, message):
     return done
 
 
-def pending(folder):
-    """True when a commit failed before: its paths wait in status/data/.pending."""
-    return (folder / PENDING).is_file()
-
-
-def record(root, folder, extra, message):
-    """The commit of one status change (D22): none. The files stay written and uncommitted until
-    the next sync (sync_commit). Returns False: no commit was made."""
-    CHANGED.clear()
-    return False
-
-
-def finish(root, folder, extra, message, sync=False, done_before=()):
+def finish(root, folder, message, sync=False, done_before=()):
     """The end of a status command that changed something, under the lock: the sync
     (sync_commit) with message when sync is true (sprints/mark.py merge) or an epic became done
-    (its id is in done_epics now and not in done_before); else no commit (record). Returns True
-    when a commit was made."""
+    (its id is in done_epics now and not in done_before); else no commit (D22): the files stay
+    written and uncommitted until the next sync. Returns True when a commit was made."""
     if sync or done_epics(folder) - set(done_before):
         return sync_commit(root, folder, message)
-    return record(root, folder, extra, message)
+    CHANGED.clear()
+    return False
 
 
 def done_epics(folder):

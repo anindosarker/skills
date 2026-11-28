@@ -48,7 +48,6 @@ def _common():
 C = _common()
 RUN_MARKS = ("[ ]", "[~]", "[x]", "[!]")
 FINISHED = ("[x]", "[!]")
-STARTED = ("[ ]", "[~]")
 PLANNED = "·"
 
 
@@ -184,7 +183,6 @@ def refresh(folder, release, quiet=False, locked=False):
 
 MARKS = {"launch": "[ ]", "wait": "[~]", "merge": "[x]", "stop": "[!]"}
 ACTIONS = sorted(MARKS) + ["resume"]
-WAITABLE = STARTED + (PLANNED,)
 
 
 def resume_mark(folder, key):
