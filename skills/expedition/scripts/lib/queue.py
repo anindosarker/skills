@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-"""The queue of a release of format 2.1 and higher: one file per item, queue/Q<n>-<slug>.md, and
-queue.md, a plain list of the item files that the scripts write. Library, no CLI. A release of a
-lower format keeps queue.md as a kanban board (lib/board.py); item_form() tells the two apart.
+"""The queue of a release: one file per item, queue/Q<n>-<slug>.md, and queue.md, a plain list
+of the item files that the scripts write. Library, no CLI.
 
-Item file (templates/queue-item.md), format 2.1:
+Item file (templates/queue-item.md):
 
     ---
-    status: open                  open, decided, later, dropped or autofix
-    decision: D<n>                a decided item only
+    status: to-do                 to-do, blocked, done, backlog or archived
+    decision: D<n>                an item closed by a decision only
     option: <n>                   the picked option, when one was given
+    decider: you|lead|agent       a closed item only
+    depends_on: Q14, Q15          the items it waits for, when there are any
     ---
     # Q<n>. <title>
 
@@ -20,22 +21,20 @@ Item file (templates/queue-item.md), format 2.1:
 
     ## Options:                   written by the lead: "1. Recommended: ...", "2. ..."
 
-A release of format 2.2 and higher (status_form()) stores the words of format 2.2 in the same
-line: to-do, blocked, done, backlog or archived. The map: open is to-do, decided is
-done with a decision line, autofix is done with none, later is backlog, dropped is archived;
-blocked has no word in format 2.1. A command takes the words of both formats and stores the word
-of the release's format (move_status(), select()). A 2.2 file with no status line counts as to-do.
-A closed item of format 2.2 (done or archived) also has "decider: you|lead|agent", the one who
-made the call (DECIDERS); it is removed when the item is opened again. A done item closed by a
-decision has the decision line and decider you or lead (DECISION_DECIDERS); a done item with no
-decision has decider agent; an archived item has you or lead (CLOSERS).
+A command takes a status word or a lane word (move_status(), select()): Open is to-do, Decided is
+done with a decision line, Autofix is done with none, Later is backlog, Dropped is archived. A file
+with no status line counts as to-do. A closed item (done or archived) also has "decider:
+you|lead|agent", the one who made the call (DECIDERS); it is removed when the item is opened
+again. A done item closed by a decision has the decision line and decider you or lead
+(DECISION_DECIDERS); a done item with no decision has decider agent; an archived item has you or
+lead (CLOSERS).
 
-"depends_on: Q14, Q15" (format 2.2) names the items an item waits for; the line is absent when
-there are none. blocked is never set by hand: the blocked check (settle()) makes an item that is
-to-do or blocked "blocked" while an item it names is not done, and "to-do" when every named item
-is done; an item in another status keeps it. It runs on every write of an item, of queue.md and
-of the page data (write_data(), which lib/status.py runs on every save, so sprints/refresh.py
-also runs it after a hand edit).
+"depends_on: Q14, Q15" names the items an item waits for; the line is absent when there are none.
+blocked is never set by hand: the blocked check (settle()) makes an item that is to-do or blocked
+"blocked" while an item it names is not done, and "to-do" when every named item is done; an item
+in another status keeps it. It runs on every write of an item, of queue.md and of the page data
+(write_data(), which lib/status.py runs on every save, so sprints/refresh.py also runs it after a
+hand edit).
 
 This library writes the front matter, the title and the Notes bullets only. It reads Details and
 Options and never writes or reorders them: a status change rewrites the front matter block and
@@ -46,25 +45,15 @@ queue.md (templates/queue-list.md): "# Queue, <release>", then one line per item
 order, "- [Q<n>](queue/Q<n>-<slug>.md): <title>". write_list() writes the whole file after each
 change of an item; nobody edits it by hand.
 
-status/data/queue.data.js, "window.QUEUE_DATA = {...};", is the data of the Queue view of the
-task board (board/task-board.html): release, format, updated, root, and items with id, number,
-title, status, decision, option, file, changed, notes, details and options (key, title, body,
-recommended). Format 2.2 adds decider ("" when none) and depends_on (a list of ids, [] when
-none) after file. changed is the time of the last commit that changed the "status:" line of the
-file, left out while the file is not committed. It is a render, git-ignored with the rest of
-status/data/, written only for a release of format 2.1. A release of format 2.2 has the
-dashboard page (D15), which reads the queue rows from status/data/dashboard.data.js: there
-write_data() writes status/data/dashboard.data.js and status/data/dashboard.json (lib/dashboard.py,
-D14) and no queue.data.js (sprints/swimlanes.py removes one that is left over).
+The dashboard page (D15) reads the queue rows from status/data/dashboard.data.js: write_data()
+writes status/data/dashboard.data.js and status/data/dashboard.json (lib/dashboard.py, D14).
+DATA is the queue data file of an earlier page; sprints/swimlanes.py removes one that is left
+over.
 
-The callers hold the .ids.lock lock (lib/common.py lock_file) around every write, as the board
-writes are.
+The callers hold the .ids.lock lock (lib/common.py lock_file) around every write.
 """
-import datetime
 import importlib.util
-import json
 import re
-import subprocess
 import sys
 from pathlib import Path
 
@@ -80,17 +69,13 @@ def _common():
 
 
 C = _common()
-ITEM_FORMAT = (2, 1)
-STATUS_FORMAT = (2, 2)  # the first format that stores the status words to-do, blocked, done, backlog, archived
 QUEUE_DIR = C.QUEUE_DIR
-DATA = "status/data/queue.data.js"
-STATUSES = ("open", "decided", "later", "dropped", "autofix")  # format 2.1
-# A word of a command of either format: (the status of format 2.1, the status of format 2.2).
-MOVES = {"open": ("open", "to-do"), "to-do": ("open", "to-do"), "later": ("later", "backlog"),
-         "backlog": ("later", "backlog"), "dropped": ("dropped", "archived"), "archived": ("dropped", "archived"),
-         "autofix": ("autofix", "done"), "done": ("autofix", "done")}
+DATA = "status/data/queue.data.js"  # the queue data of an earlier page, removed when left over
+# A word of a command: the status it stores.
+MOVES = {"open": "to-do", "to-do": "to-do", "later": "backlog", "backlog": "backlog",
+         "dropped": "archived", "archived": "archived", "autofix": "done", "done": "done"}
 # The words queue/list.py takes besides LANES: the six status words; in progress is no queue status.
-WORDS_22 = ("to-do", "in progress", "blocked", "done", "backlog", "archived")
+WORDS = ("to-do", "in progress", "blocked", "done", "backlog", "archived")
 LANES = ("Open", "Decided", "Later", "Dropped", "Autofix")  # the lane words of the commands, in this order
 FRONT_KEYS = ("status", "decision", "option", "decider", "depends_on")
 DECIDERS = ("you", "lead", "agent")
@@ -104,72 +89,39 @@ OPTION_RE = re.compile(r"^(\d+)\.\s+(.*)$")
 FRONT_RE = re.compile(r"\A---\r?\n(.*?\r?\n)?---\r?\n", re.S)
 
 
-def version(text):
-    return tuple(int(x) for x in re.findall(r"\d+", text or "")) or (1, 0)
-
-
-def item_form(folder):
-    """True when the release keeps its queue in item files: its "format" (status/data/status.json)
-    is 2.1 or higher. The skill's own version plays no part."""
-    return version(C.load("lib/status").release_format(folder)) >= ITEM_FORMAT
-
-
-def status_form(folder):
-    """True when the release stores the status words of format 2.2: its "format" is 2.2 or
-    higher, whatever version the skill's own SKILL.md states."""
-    return version(C.load("lib/status").release_format(folder)) >= STATUS_FORMAT
-
-
 def commit_paths(folder):
-    """The queue paths a commit of the release names: queue.md, and the queue/ folder in the
-    item form."""
+    """The queue paths a commit of the release names: queue.md and the queue/ folder."""
     folder = Path(folder)
-    return [folder / C.QUEUE_MD] + ([folder / QUEUE_DIR] if item_form(folder) else [])
+    return [folder / C.QUEUE_MD, folder / QUEUE_DIR]
 
 
-def status_of(it, new=False):
+def status_of(it):
     """The status an item counts with on the page, in queue/list.py and in queue/next.py: its
-    "status" line, or "open" ("to-do" in format 2.2, new=True) when the file has none
-    (status/report.py still reports the file)."""
-    return it["status"] or ("to-do" if new else "open")
+    "status" line, or "to-do" when the file has none (status/report.py still reports the file)."""
+    return it["status"] or "to-do"
 
 
-def lane_status(lane):
-    """The status word of a lane word of the commands ("Later" -> "later"); None when unknown."""
-    return lane.lower() if lane.lower() in STATUSES else None
-
-
-def move_status(word, new=False):
+def move_status(word):
     """The status queue/item.py --move stores for word, a lane word (Open, Later, Dropped,
-    Autofix) or a word of format 2.2 (to-do, backlog, archived, done), in any case: the word of
-    format 2.1, or of format 2.2 when new. None for any other word."""
-    pair = MOVES.get(word.lower())
-    return pair[1 if new else 0] if pair else None
+    Autofix) or a status word (to-do, backlog, archived, done), in any case. None for any other
+    word."""
+    return MOVES.get(word.lower())
 
 
-def select(its, word, new=False, status=None):
+def select(its, word, status=None):
     """The items of its that the word of queue/list.py names, in their order; None for an unknown
     word. word: a lane word (Open, Decided, Later, Dropped, Autofix) or one of the six status
-    words, in any case. Format 2.1: each word names the status it maps to (done: decided and
-    autofix; blocked and in progress: none). Format 2.2 (new): Open is to-do and blocked, Decided
-    is done with a decision line, Autofix is done without one, Later is backlog, Dropped is
-    archived; the six words select by status alone. status(it) gives the status an item counts
-    with (default status_of)."""
+    words, in any case. Open is to-do and blocked, Decided is done with a decision line, Autofix
+    is done without one, Later is backlog, Dropped is archived; the six words select by status
+    alone. status(it) gives the status an item counts with (default status_of)."""
     w = word.lower()
-    st = status or (lambda it: status_of(it, new))
-    if new:
-        want = {"open": lambda it: st(it) in ("to-do", "blocked"),
-                "decided": lambda it: st(it) == "done" and bool(it["decision"]),
-                "autofix": lambda it: st(it) == "done" and not it["decision"],
-                "later": lambda it: st(it) == "backlog", "dropped": lambda it: st(it) == "archived"}.get(w)
-        if want is None and w in WORDS_22:
-            want = lambda it: st(it) == w
-    else:
-        words = {"to-do": ("open",), "backlog": ("later",), "archived": ("dropped",),
-                 "done": ("decided", "autofix"), "blocked": (), "in progress": ()}.get(w)
-        if words is None and w in STATUSES:
-            words = (w,)
-        want = None if words is None else (lambda it: st(it) in words)
+    st = status or status_of
+    want = {"open": lambda it: st(it) in ("to-do", "blocked"),
+            "decided": lambda it: st(it) == "done" and bool(it["decision"]),
+            "autofix": lambda it: st(it) == "done" and not it["decision"],
+            "later": lambda it: st(it) == "backlog", "dropped": lambda it: st(it) == "archived"}.get(w)
+    if want is None and w in WORDS:
+        want = lambda it: st(it) == w
     return None if want is None else [it for it in its if want(it)]
 
 
@@ -271,35 +223,33 @@ def split_ids(text):
     return list(dict.fromkeys(t.strip() for t in (text or "").split(",") if t.strip()))
 
 
-# --- depends_on and the blocked check (format 2.2) ---
+# --- depends_on and the blocked check ---
 
 def waits_for(it, its):
     """The ids of the depends_on line of it that are not done (an id with no item file counts as
     not done), in the order of the line."""
-    done = {f"Q{x['file_num']}" for x in its if status_of(x, True) == "done"}
+    done = {f"Q{x['file_num']}" for x in its if status_of(x) == "done"}
     return [d for d in it["depends_on"] if d not in done]
 
 
 def effective(it, its):
-    """The status an item of format 2.2 has by the blocked check: blocked or to-do for an item
-    that is to-do or blocked (or has no status line), from what it waits for; else its status."""
-    st = status_of(it, True)
+    """The status an item has by the blocked check: blocked or to-do for an item that is to-do or
+    blocked (or has no status line), from what it waits for; else its status."""
+    st = status_of(it)
     if st not in ("to-do", "blocked"):
         return st
     return "blocked" if waits_for(it, its) else "to-do"
 
 
 def settle(folder):
-    """The blocked check: write the status of each item of a release of format 2.2 whose stored
-    status differs from effective(); a file with no status line that is to-do stays as it is.
-    Returns the paths written; [] below format 2.2."""
-    if not status_form(folder):
-        return []
+    """The blocked check: write the status of each item whose stored status differs from
+    effective(); a file with no status line that is to-do stays as it is. Returns the paths
+    written."""
     its = items(folder)
     out = []
     for it in its:
         want = effective(it, its)
-        if want != status_of(it, True):
+        if want != status_of(it):
             write_item(it["path"], set_front(it["text"], status=want))
             out.append(it["path"])
     return out
@@ -339,10 +289,10 @@ def check_depends(folder, num, ids):
     return None
 
 
-def new_item(num, title, bullet=None, new=False):
-    """The text of a new item file: front matter, title and Notes. new: format 2.2 (to-do)."""
+def new_item(num, title, bullet=None):
+    """The text of a new item file: front matter, title and Notes."""
     notes = f"\n{note_line(bullet)}\n" if bullet else ""
-    return f"---\nstatus: {'to-do' if new else 'open'}\n---\n# Q{num}. {title}\n\n## Notes\n{notes}"
+    return f"---\nstatus: to-do\n---\n# Q{num}. {title}\n\n## Notes\n{notes}"
 
 
 def note_line(text):
@@ -458,50 +408,10 @@ def write_item(path, text):
 
 # --- the page data ---
 
-def changed(folder, path):
-    """Time of the last commit that changed the "status:" line of the file; "" when none."""
-    r = subprocess.run(["git", "-C", str(folder), "log", "-1", "-G", "^status:", "--format=%ad",
-                        "--date=format:%Y-%m-%d %H:%M", "--", str(Path(path).relative_to(folder))],
-                       capture_output=True, text=True)
-    return r.stdout.strip() if r.returncode == 0 else ""
-
-
-def data(folder):
-    """The queue data of the page, with root."""
-    folder = Path(folder)
-    new = status_form(folder)
-    its = items(folder)
-    out = []
-    for it in its:
-        e = {"id": f"Q{it['file_num']}", "number": it["file_num"], "title": it["title"],
-             "status": effective(it, its) if new else status_of(it), "decision": it["decision"], "option": it["option"],
-             "file": it["path"].relative_to(folder).as_posix()}
-        if new:
-            e["decider"] = it["decider"]
-            e["depends_on"] = it["depends_on"]
-        when = changed(folder, it["path"])
-        if when:
-            e["changed"] = when
-        s = sections(it["text"])
-        e.update(notes=s.get("notes", ""), details=s.get("details", ""), options=options(it["text"]))
-        out.append(e)
-    return {"release": release_of(folder), "format": C.load("lib/status").release_format(folder),
-            "updated": datetime.datetime.now().strftime("%Y-%m-%d %H:%M"), "root": str(folder), "items": out}
-
-
 def write_data(folder):
-    """status/data/queue.data.js of a release of format 2.1; nothing for a lower format.
-    Format 2.2: the blocked check (settle), queue.md when it is not in step, and the dashboard
-    data (lib/dashboard.py write) in place of queue.data.js (D15). Returns the path of
-    queue.data.js, or None."""
-    if not item_form(folder):
-        return None
-    if status_form(folder):
-        settle(folder)
-        if not list_in_step(folder):
-            write_list(folder)
-        C.load("lib/dashboard").write(folder)
-        return None
-    p = Path(folder) / DATA
-    C.load("lib/status").write_json(p, f"window.QUEUE_DATA = {json.dumps(data(folder), ensure_ascii=False)};\n")
-    return p
+    """The page data of the queue: the blocked check (settle), queue.md when it is not in step,
+    and the dashboard data (lib/dashboard.py write, D15)."""
+    settle(folder)
+    if not list_in_step(folder):
+        write_list(folder)
+    C.load("lib/dashboard").write(folder)

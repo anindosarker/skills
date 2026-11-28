@@ -10,22 +10,18 @@ Usage: python3 -I status/status.py <release> set <id> "<status>" [--reason "<tex
 
 <id>: a task is "<spec>-<number>" (27-03), a milestone its tracker file name without
 "-tracker.md" (27-collapse-shortcut), a spec its number (27), an epic E11.
-<status>: not started, in progress, blocked, done or skipped. blocked and skipped need
---reason, a few words; the full text goes under "## Attention" of the milestone's tracker. A
-release of format 2.2 says to-do for not started and archived for skipped: every command takes
-both sets of words in every format (to-do and not started mean the same, so do archived and
-skipped), stores the word of the release's format and prints it (lib/status.py).
+<status>: to-do, in progress, blocked, done or archived. blocked and archived need --reason, a
+few words; the full text goes under "## Attention" of the milestone's tracker (lib/status.py).
 
 set works on a task or a milestone; the status of a spec and an epic is counted. It writes the
 JSON file, rolls a task change up into its milestone, counts the spec, the epic and the sprint,
-writes the same word into the "status:" front matter line of the task, spec and epic files,
-draws status/sprints.md again (below format 2.2; a release of format 2.2 has no grid file),
-writes the page data and commits what changed; in a release of format 2.2 it commits nothing
-(D22): the files stay written and status/sync.py <release> commits them; a set that makes an
-epic done ends with that sync, with the message of the set. A task set to
+writes the same word into the "status:" front matter line of the task, spec and epic files and
+writes the page data. It commits nothing (D22): the files stay written and status/sync.py
+<release> commits them; a set that makes an epic done ends with that sync, with the message of
+the set. A task set to
 done with an open "Owner:" box becomes blocked, "waits for the owner's look"; with another open
 Verification box the change is refused. A milestone's done is its merge: it needs --commit, a
-commit hash, and is refused while one of its tasks is not done, skipped or waiting for the
+commit hash, and is refused while one of its tasks is not done, archived or waiting for the
 owner's look (sprints/mark.py <release> <milestone> merge --commit <sha> calls the same code).
 A set that changes nothing writes nothing and makes no commit.
 
@@ -41,8 +37,8 @@ builder ticked them.
 get prints "<id>: <status>", with the reason in brackets. list prints one line per item,
 "<kind> <id>: <status> (<reason>) <name>", filtered by --status and --kind.
 
-Refuses: a release with no status.json (made before this format: its statuses are the grid
-marks and the tracker Status lines); an unknown id; a word that is not one of the five.
+Refuses: a release of a format lower than 2.2 (lib/common.py release_folder names the migration
+guide); an unknown id; a word that is not one of the five.
 """
 import argparse
 import contextlib
@@ -70,7 +66,7 @@ KINDS = ("epic", "spec", "milestone", "task")
 
 def line(st, folder, kind, e):
     why = f" ({e['reason']})" if e.get("reason") else ""
-    return f"{kind} {e['id']}: {st.say(folder, e['status'])}{why} {e.get('name') or e.get('title') or ''}".rstrip()
+    return f"{kind} {e['id']}: {e['status']}{why} {e.get('name') or e.get('title') or ''}".rstrip()
 
 
 def main():
@@ -96,13 +92,10 @@ def main():
     # Verification boxes there. Every write goes to the one folder find_folder gives.
     top = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True).stdout.strip()
     mine = Path(top) / folder.relative_to(root) if top and not a.root else None
-    if not st.active(folder):
-        C.die(f"{folder} has no {st.FILE}: a release made before this format keeps its statuses "
-              "in the grid and the trackers (sprints/mark.py)")
     if a.action == "list":
-        want = st.canon(a.status) if a.status else None
+        want = a.status or None
         if a.rest or (want and want not in st.STATUSES):
-            C.die(f"list takes --status (one of {', '.join(st.words(folder))}) and --kind")
+            C.die(f"list takes --status (one of {', '.join(st.STATUSES)}) and --kind")
         data = st.load(folder)
         for kind in KINDS:
             for e in data[kind + "s"] if a.kind in (None, kind) else []:
@@ -115,7 +108,7 @@ def main():
         kind, e = st.find(st.load(folder), a.rest[0])
         if kind is None:
             C.die(f"nothing has the id {a.rest[0]}")
-        print(f"{e['id']}: {st.say(folder, e['status'])}" + (f" ({e['reason']})" if e.get("reason") else ""))
+        print(f"{e['id']}: {e['status']}" + (f" ({e['reason']})" if e.get("reason") else ""))
         return
     if a.action == "drop":
         if len(a.rest) != 1:
@@ -139,12 +132,11 @@ def main():
             kind, e, stored = st.set_status(folder, a.release, ident, word, a.reason, a.commit, locked=True,
                                             boxes_in=mine if mine and mine.is_dir() else None)
         if stored is None:
-            now = st.say(folder, e["status"])
+            now = e["status"]
             late = st.pending(folder) and st.record(root, folder, [], f"docs(plan): {a.release} {kind} {ident} {now}")
             print(f"{kind} {ident}: already {now}, nothing changed" + ("; an earlier failed commit is made now" if late else ""))
             return
-        paths = [*C.load("lib/grid").grid_files(folder), *C.load("lib/decisions").commit_paths(folder),
-                 *C.load("lib/queue").commit_paths(folder)]
+        paths = [*C.load("lib/decisions").commit_paths(folder), *C.load("lib/queue").commit_paths(folder)]
         paths += sorted((folder / C.EPICS_DIR).glob("E*.md"))
         st.finish(root, folder, paths, f"docs(plan): {a.release} {kind} {ident} {stored}", done_before=done_before)
         fcntl.flock(lock, fcntl.LOCK_UN)

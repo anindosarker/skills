@@ -3,7 +3,7 @@
 
 Usage: python3 -I run/check.py <release> [--stale MINUTES] [--tsv] [--owner X] [--root PATH]
 
-For every "[ ]" row of status/sprints.md: the milestone (its tracker file name without
+For every milestone in progress in status/data/status.json: the milestone (its tracker file name without
 "-tracker.md"), the run id recorded by run/runs.py, the session that owns the run, the time of
 the run's last activity and one state word:
 - alive: activity within the threshold (--stale, default 20 minutes);
@@ -11,14 +11,12 @@ the run's last activity and one state word:
   no "Usage limit reset" after it;
 - silent: no activity past the threshold, or the run ended without finishing (its final state
   file says killed or failed and nothing ran after it);
-- finished: the run's final state file says completed, but the row is still "[ ]";
+- finished: the run's final state file says completed, but the milestone is still in progress;
 - no run: no id recorded, or the id is in no session folder.
-Every "[~]" row is listed as "waiting" and never counted as silent. A last line gives the counts.
-In a release of format 2.2 there is no status/sprints.md: the rows are read from
-status/data/status.json, a milestone in progress for a "[ ]" row and a blocked one for a "[~]"
-row; the output lines are the same.
+Every blocked milestone is listed as "waiting" and never counted as silent. A last line gives the
+counts.
 
-Where a run lives (Claude Code internals, read defensively; anything unreadable is skipped):
+Where a run lives (Claude Code internals, read defensively; anything unreadable is left out):
 <projects>/<project folder>/<session uuid>/subagents/workflows/<run id>/ holds journal.jsonl and
 one transcript per agent while the run goes on (activity is the newest mtime in that folder; the
 journal lines carry no time), and <session uuid>/workflows/<run id>.json is the final state,
@@ -56,7 +54,6 @@ def _common():
 
 
 C = _common()
-GRID_ROW_RE = re.compile(r"^E(\d+)\s+(\d{2}(?:\.\d+)?)\s+(.*)$")
 PAUSE, RESET = "Workflow paused", "Usage limit reset"
 STATES = ("alive", "paused", "silent", "finished", "no run", "waiting")
 
@@ -83,30 +80,11 @@ def registry():
 
 
 def rows(folder):
-    """[(milestone key, cell)] of the "[ ]" and "[~]" rows of status/sprints.md. In a release of
-    format 2.2, which has no grid file, from status/data/status.json: "[ ]" for each milestone
-    that is in progress, "[~]" for each that is blocked, in the order of the file."""
+    """[(milestone key, cell)] from status/data/status.json: "[ ]" for each milestone that is in
+    progress, "[~]" for each that is blocked, in the order of the file."""
     st = C.load("lib/status")
-    if st.new_form(folder):
-        cell = {"in progress": "[ ]", "blocked": "[~]"}
-        return [(m["id"], cell[m["status"]]) for m in st.load(folder)["milestones"] if m.get("status") in cell]
-    grid = folder / C.SPRINTS_MD
-    head, data = C.table_rows(C.read(grid), "Milestone") if grid.is_file() else (None, [])
-    keys = {}
-    try:
-        own = C.load("lib/ownership")
-        for num, bl in own.new_collect(folder, folder / f"{folder.parent.name}-plan.md")["blocks"].items():
-            for b in bl:
-                keys[(num, b["name"])] = b["tracker"].name.removesuffix("-tracker.md")
-    except Exception:  # the plan does not parse: fall back to the row text
-        pass
-    out = []
-    for r in data if head else []:
-        m = GRID_ROW_RE.match(r[0]) if r else None
-        cell = next((c for c in r[1:] if c in ("[ ]", "[~]", "[x]", "[!]")), "") if r else ""
-        if m and cell in ("[ ]", "[~]"):
-            out.append((keys.get((m.group(2), m.group(3)), f"{m.group(2)} {m.group(3)}"), cell))
-    return out
+    cell = {"in progress": "[ ]", "blocked": "[~]"}
+    return [(m["id"], cell[m["status"]]) for m in st.load(folder)["milestones"] if m.get("status") in cell]
 
 
 def newest_mtime(d):

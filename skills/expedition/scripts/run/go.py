@@ -3,27 +3,26 @@
 
 Usage: python3 -I run/go.py <release> E<n> --from <lead session name> [--owner X] [--root PATH]
 
-Steps, each skipped when already done, so a rerun after a failure picks up where it stopped:
+Steps, each passed over when already done, so a rerun after a failure picks up where it stopped
+(the summary line lists them after "skipped:"):
 
-1. tag: epics/tag.py <release> E<n> <specs>: "- Epic: E<n>" in each spec, "#E<n>" on each
-   decision card (moved to In progress), E<n> in the Deliverables rows, "Starts:" in the epic file, the epic's queue
-   cards ticked and tagged #E<n>. The epic's specs: its tagged specs, the Spec column of its
-   table, and (before the Starts line exists) every untagged spec citing one of its decisions.
-   Fails when a decision of the "Decisions:" line is cited by none of them. Done when every
-   spec and decision carries E<n> and Starts has a value. In a release of format 2.2 the
-   epic file has no "Decisions:" and no "Specs:" line: the decisions are the Decision column
-   of its table, and the go fails when one of them is cited by no spec of the epic.
-2. commit: the epic's spec files and their trackers, decisions.md, queue.md, <release>-plan.md
-   and the epic file, when any of them changed.
-3. grid: sprints/refresh.py (the grid, the epic files' Sprint column, the decisions lanes, the
-   queue sync, the swimlane data). Done when every milestone of the epic's specs has a row in status/sprints.md
-   (in a release of format 2.2, which has no grid file: a "sprint" in status/data/status.json, and
-   the step recorded in status/data/go.log, because the tag step already stores the sprints).
-4. epic file: the "Specs:" line (none in format 2.2) and the final table (the epics/table.py fill, the Sprint column
-   from the grid); commits the epic files (plan/epics/E<n>.md by number, nothing else in that
-   folder), status/sprints.md (none in format 2.2), decisions.md and queue.md when any of them changed.
-5. close writer: runner.sh stop "<release> specs E<n>". Skipped when runner.sh list shows that
-   window stopped; a window runner.sh does not list at all leaves nothing to close.
+1. tag: epics/tag.py <release> E<n> <specs>: "- Epic: E<n>" in each spec, "epic: E<n>" in each
+   decision file (the decision in progress), E<n> in the Deliverables rows, "starts:" in the epic
+   file. The epic's specs: its tagged specs, the Spec column of its table, and (before the starts
+   line has a value) every untagged spec citing one of its decisions. The decisions are the
+   Decision column of its table; the go fails when one of them is cited by no spec of the epic.
+   Done when every spec and decision carries E<n> and starts has a value.
+2. commit: the epic's spec files and their trackers, decisions.md, decisions/, queue.md, queue/,
+   <release>-plan.md and the epic file, when any of them changed.
+3. grid: sprints/refresh.py (the placement in status/data/status.json, the epic files' Sprint
+   column, the decision files, the page data). Done when every milestone of the epic's specs has
+   a "sprint" in status/data/status.json and the step is recorded in status/data/go.log: the tag
+   step already stores the sprints.
+4. epic file: the final table (the epics/table.py fill, the Sprint column from the grid); commits
+   the epic files (plan/epics/E<n>.md by number, nothing else in that folder), status.json,
+   decisions.md, decisions/, queue.md and queue/ when any of them changed.
+5. close writer: runner.sh stop "<release> specs E<n>". Passed over when runner.sh list shows
+   that window stopped; a window runner.sh does not list at all leaves nothing to close.
 6. run: runner.sh start <release> --from <lead> when runner.sh list shows no live runner of the
    release, then runner.sh send --confirm <release> "RUN E<n> <release folder> epic <release
    folder>/plan/epics/E<n>.md from <lead>" (<release folder> relative to the repository). The
@@ -32,8 +31,8 @@ Steps, each skipped when already done, so a rerun after a failure picks up where
    step recorded. A send that fails stops the go at step 6, and the next call does it again.
 7. next epic: epics/new.py <release> E<n+1>, when that file does not exist.
 
-Steps 5 and 6 (and step 3 in format 2.2) have no trace in the plan files: each is recorded in status/data/go.log (a
-git-ignored script output, like the swimlane data) once it succeeds, and a rerun skips a step
+Steps 3, 5 and 6 have no trace in the plan files: each is recorded in status/data/go.log (a
+git-ignored script output, like the page data) once it succeeds, and a rerun passes over a step
 recorded there. On the first failure it prints one line naming the step, runs nothing after it
 and exits 1. On success it prints one summary line.
 
@@ -85,7 +84,7 @@ class Go:
         self.own = C.load("lib/ownership")
         self.path = self.own.epic_path(folder, n)
         self.runner = os.environ.get("EXPEDITION_RUNNER_SH") or str(HERE / "runner.sh")
-        self.ran, self.skipped = [], []
+        self.ran, self.passed = [], []
 
     # helpers
     def script(self, name, *args):
@@ -168,8 +167,7 @@ class Go:
         own = self.own
         specs, decisions = self.specs()
         if not decisions:
-            where = "in its Ownership table" if own.table_form(self.folder) else "on its Decisions line"
-            raise StepFailed(f"{self.path.name} has no decision {where}")
+            raise StepFailed(f"{self.path.name} has no decision in its Ownership table")
         if not specs:
             raise StepFailed("no spec cites a decision of the epic")
         files = dict(own.spec_files(self.folder))
@@ -200,26 +198,17 @@ class Go:
         specs, _ = self.specs()
         have = self.own.grid_columns(self.folder)
         placed = all(m["name"] in have for m in self.milestones_of(specs))
-        if C.load("lib/status").new_form(self.folder):
-            # Format 2.2: the status chain of the tag step already stores a sprint for each
-            # milestone, so a sprint does not show that the refresh chain ran; go.log does.
-            if placed and self.logged("grid"):
-                return False
-            self.script("sprints/refresh.py")
-            self.log("grid")
-            return True
-        if placed:
+        # The status chain of the tag step already stores a sprint for each milestone, so a
+        # sprint does not show that the refresh chain ran; go.log does.
+        if placed and self.logged("grid"):
             return False
         self.script("sprints/refresh.py")
+        self.log("grid")
         return True
 
     def step_epic_file(self):
         own = self.own
         specs, _ = self.specs()
-        text = self.text()
-        new = text if own.table_form(self.folder) else own.set_field(text, "Specs", ", ".join(specs))
-        if new != text:
-            self.path.write_text(new, encoding="utf-8")
         try:
             own.fill_epic(self.folder, self.n, quiet=True)
         except SystemExit:
@@ -230,7 +219,6 @@ class Go:
         # status.json and the "status:" lines the refresh mirrored into this epic's spec folders.
         mirrored = [p for s in specs for p in sorted((self.folder / own.SPECS_DIR).glob(f"{s}-*"))]
         return self.commit([*epics, *mirrored, self.folder / C.load("lib/status").FILE,
-                            *C.load("lib/grid").grid_files(self.folder),
                             *C.load("lib/decisions").commit_paths(self.folder), *C.load("lib/queue").commit_paths(self.folder)],
                            f"docs(plan): {self.release} E{self.n} go: grid and epic file")
 
@@ -285,7 +273,7 @@ class Go:
             except StepFailed as e:
                 print(f"go E{self.n} stopped at step {i} ({name}): {e}", file=sys.stderr)
                 sys.exit(1)
-            (self.ran if did else self.skipped).append(name)
+            (self.ran if did else self.passed).append(name)
         specs, _ = self.specs()
         rows, _ = self.own.read_table(self.text())
         cols = [int(c) for r in rows or [] for c in re.findall(r"S(\d+)", r["sprint"])]
@@ -293,7 +281,7 @@ class Go:
         starts = self.own.epic_starts(self.folder).get(self.n)
         print(f"E{self.n} go: specs {', '.join(specs)}; Starts {starts}; sprints {span}; "
               f"RUN sent; next epic file E{self.n + 1}.md; ran: {', '.join(self.ran) or 'none'}; "
-              f"skipped: {', '.join(self.skipped) or 'none'}")
+              f"skipped: {', '.join(self.passed) or 'none'}")
 
 
 def main():

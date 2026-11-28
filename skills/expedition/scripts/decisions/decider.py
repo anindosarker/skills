@@ -14,8 +14,7 @@ dashboard data written again (lib/dashboard.py). Prints one line.
 Refused, before anything is written: a word that is not you, lead or agent; an id with no file;
 without --change, a file that has a "decider" line ("D<n> has decider <word>"); with --change, a
 file whose "decider" line already holds the word ("D<n> has decider <word> already"). --change on
-a file with no "decider" line writes it, as without the flag. A release whose decisions are on
-the decisions.md board is refused with one line that names scripts/migrate/v2.1-v2.2.
+a file with no "decider" line writes it, as without the flag.
 """
 import argparse
 import fcntl
@@ -59,8 +58,6 @@ def main():
     if a.word not in dc.DECIDERS:
         die(f"bad decider '{a.word}': you, lead or agent")
     root, folder = C.find_folder(a.release, a.owner, a.root)
-    if not dc.file_form(folder):
-        dc.board_refusal(folder, "decisions/decider.py")
     with open(C.lock_file(folder), "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         card = next((c for c in dc.file_cards(folder) if c["num"] == num), None)

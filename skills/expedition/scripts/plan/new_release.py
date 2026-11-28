@@ -7,27 +7,17 @@ earlier release (else the skill template), and the sub-folders:
   run/trackers/  run/handoffs/   written during the run
   status/index.html  status/src/  status/data/   generated; nothing under status/ is edited by hand
 
-The page follows the skill's version, which is the format of the new release: from 2.2 on
-status/index.html is board/dashboard.html (D15) with status/src/, the files of board/src/
-(sprints/swimlanes.py install_dashboard), and the script prints both paths; below 2.2 it is
-board/task-board.html. status/index.html, status/src/ and status/data/ are renders, never
-committed: the .ai/plans/*/*/status/ lines are appended to the repo's .gitignore when missing,
-the status/src/ line only from 2.2 on. status/data/ (and status/sprints.md, below format 2.2) are
-written later by sprints/refresh.py.
+The new release is in format 2.2, the version of the skill (SKILL.md), which is the one format
+the scripts read. status/index.html is board/dashboard.html (D15) with status/src/, the files of
+board/src/ (sprints/swimlanes.py install_dashboard), and the script prints both paths.
+status/index.html, status/src/ and status/data/ are renders, never committed: the
+.ai/plans/*/*/status/ lines are appended to the repo's .gitignore when missing. status/data/ is
+written later by sprints/refresh.py, apart from status/data/status.json, written here.
 
-The plan file follows the skill's version too: templates/plan.md holds the form of 2.2, with no
-link to status/sprints.md; below 2.2 the script adds the link (PLAN_LINK), as releases of that
-format have the file.
-
-The queue takes the form of the skill's version (SKILL.md), which is also the new release's
-format: below 2.1 the board stub from templates/queue.md; from 2.1 on queue.md from
-templates/queue-list.md, an empty list, and an empty queue/ folder for the item files
-(lib/queue.py).
-
-The decisions take the form of the skill's version too: from 2.2 on decisions.md is the list of
-templates/decisions-list.md with no decision line (lib/decisions.py render_list) and an empty
-decisions/ folder for the decision files (templates/decision.md); below 2.2 the board of
-templates/decisions.md.
+The plan file is templates/plan.md. queue.md is templates/queue-list.md, an empty list, with an
+empty queue/ folder for the item files (lib/queue.py). decisions.md is the list of
+templates/decisions-list.md with no decision line (lib/decisions.py render_list), with an empty
+decisions/ folder for the decision files (templates/decision.md).
 
 Usage: python3 -I plan/new_release.py <release> [--owner X] [--root PATH]
 """
@@ -35,7 +25,6 @@ import argparse
 import datetime
 import importlib.util
 import re
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -53,10 +42,6 @@ def _common():
 
 C = _common()
 die, detect_owner = C.die, C.detect_owner
-# Below format 2.2 the plan file links the grid file (spec 04, D13); templates/plan.md has the 2.2 form.
-PLAN_DECISIONS = "Decisions: [decisions.md](decisions.md)."
-PLAN_LINK = " Sprints: [status/sprints.md](status/sprints.md)."
-NO_GRID_FILE = (2, 2)
 
 
 def write_new(path, text):
@@ -118,47 +103,28 @@ def main():
     for sub in ("plan/specs", "plan/epics", "run/trackers", "run/handoffs", "status/data"):
         (folder / sub).mkdir(parents=True)
         print(folder / sub)
-    sw = C.load("sprints/swimlanes")
-    dashboard = C.load("lib/status").version(C.skill_version()) >= sw.DASHBOARD_FORMAT
-    if dashboard:
-        sw.install_dashboard(folder)
-    else:
-        tpl = C.BOARD / "task-board.html"
-        if not tpl.is_file():
-            die(f"template missing: {tpl}")
-        shutil.copyfile(tpl, folder / "status" / "index.html")
-    C.ensure_gitignore(folder, page_src=dashboard)
+    C.load("sprints/swimlanes").install_dashboard(folder)
+    C.ensure_gitignore(folder, page_src=True)
     print(folder / "status" / "index.html")
-    if dashboard:
-        print(folder / "status" / "src")
-    C.ignore_renders(folder, page_src=dashboard)
+    print(folder / "status" / "src")
+    C.ignore_renders(folder, page_src=True)
     write_new(folder / "process.md", process_text(root, owner, a.release))
     c = a.release
     plan = "".join(l + "\n" for l in from_template("plan.md", c, None).splitlines() if not l.startswith("| [NN]"))
-    if C.load("lib/status").version(C.skill_version()) < NO_GRID_FILE:
-        if PLAN_DECISIONS not in plan:
-            die(f"templates/plan.md has no line starting {PLAN_DECISIONS!r}: restore it from git")
-        plan = plan.replace(PLAN_DECISIONS, PLAN_DECISIONS + PLAN_LINK, 1)
     write_new(folder / f"{c}-plan.md", plan)
     today = datetime.date.today().isoformat()
     dc = C.load("lib/decisions")
-    if C.load("lib/status").version(C.skill_version()) >= dc.FILE_FORMAT:
-        if not (C.TEMPLATES / "decisions-list.md").is_file():
-            die(f"bundled template missing: {C.TEMPLATES / 'decisions-list.md'}")
-        write_new(dc.path_of(folder), dc.render_list(c, []))
-        dc.dir_of(folder).mkdir()
-        print(dc.dir_of(folder))
-    else:
-        write_new(dc.path_of(folder), from_template("decisions.md", c, today))
+    if not (C.TEMPLATES / "decisions-list.md").is_file():
+        die(f"bundled template missing: {C.TEMPLATES / 'decisions-list.md'}")
+    write_new(dc.path_of(folder), dc.render_list(c, []))
+    dc.dir_of(folder).mkdir()
+    print(dc.dir_of(folder))
     Q = C.load("lib/queue")
-    if Q.version(C.skill_version()) >= Q.ITEM_FORMAT:
-        text = "".join(l + "\n" for l in from_template("queue-list.md", c, today).splitlines()
-                       if not l.startswith("- [Q[n]]"))
-        write_new(folder / "queue.md", text.rstrip("\n") + "\n")
-        (folder / Q.QUEUE_DIR).mkdir()
-        print(folder / Q.QUEUE_DIR)
-    else:
-        write_new(folder / "queue.md", from_template("queue.md", c, today))
+    text = "".join(l + "\n" for l in from_template("queue-list.md", c, today).splitlines()
+                   if not l.startswith("- [Q[n]]"))
+    write_new(folder / "queue.md", text.rstrip("\n") + "\n")
+    (folder / Q.QUEUE_DIR).mkdir()
+    print(folder / Q.QUEUE_DIR)
     st = C.load("lib/status")
     st.save(folder, st.build(folder, c, ({}, {})))
     print(st.path(folder))

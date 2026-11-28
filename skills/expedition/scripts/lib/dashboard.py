@@ -1,24 +1,23 @@
 #!/usr/bin/env python3
-"""The data of the dashboard page of a release of format 2.2 (D14): status/data/dashboard.data.js
+"""The data of the dashboard page of a release (D14): status/data/dashboard.data.js
 and status/data/dashboard.json. Library, no CLI. The contract is the page README, section Data
 (board/README.md).
 
 lib/queue.py write_data() calls write() after its blocked check, so the two files are written in
-every step that writes status.data.js (lib/status.py write_page_data runs write_data) or
-queue.data.js (the queue commands run write_data alone, after their commit). sprints/refresh.py
-rebuilds them through the same step after a hand edit. A release below format 2.2 gets neither
-file and no other change.
+every step that writes status.data.js (lib/status.py write_page_data runs write_data), and the
+queue commands run write_data alone, after their commit. sprints/refresh.py rebuilds them through
+the same step after a hand edit.
 
 Both files are renders, git-ignored with the rest of status/data/; nobody edits them by hand.
 dashboard.data.js is one line, "window.DASHBOARD_DATA = {...};", with release, updated, roots,
 sources and rows. dashboard.json is the same data, indented, without roots: the file an agent
 reads. roots.plan and roots.status are both the release folder on this machine.
 
-One row per queue item (by number), per decision (with the board: per card of decisions.md, in
-file order; in the file form: per decision file, in the order of the numbers), then per epic,
+One row per queue item (by number), per decision (per decision file, in the order of the
+numbers), then per epic,
 milestone and task (in the order of status/data/status.json). The fields of a row are FIELDS, in
 that order; "decision", "notes", "options" and "option_list" are on queue rows only, "progress" on epic rows only,
-"hold" on the decision rows of the file form only. A text field with no
+"hold" on the decision rows only. A text field with no
 value is "", ready is true or false. Where the values come from:
 - queue: the item file (lib/queue.py). status and decider are the stored lines (the blocked check
   has stored "blocked" already); reason "Waits for <ids>" on a blocked item, the depends_on ids
@@ -26,7 +25,7 @@ value is "", ready is true or false. Where the values come from:
   the text under "## Notes", "## Details" and "## Options:" ("" for a section the file does not
   have; D21); option_list the same options as a list of option cards (option_list(), Q30), the
   list the card code of board/src/views.js reads.
-- decision, the file form (lib/decisions.py file_form, D9 and D16): the decision file. status
+- decision (D9 and D16): the decision file. status
   and decider are its stored lines (decider "" when the file has none); reason on a blocked
   decision the words of lib/decisions.py blocked_reason ("Waits for E11, same file"), on every
   other its "epic" line ("E<n>", "" when none); file "decisions/D<n>-<slug>.md"; details the body
@@ -34,10 +33,6 @@ value is "", ready is true or false. Where the values come from:
   10, D17), a field of these rows only. ready by the ready rule of lib/decisions.py (is_ready);
   turn "you" when ready, "" while a hold is not over and the decision is to-do or blocked, else
   turn() ("lead" for a to-do decision an epic file names).
-- decision, the board (a release of format 2.2 not yet moved by scripts/migrate/v2.1-v2.2): the
-  card. status from its lane and tag (DECISION_STATUS; #deferred is backlog and #superseded
-  archived in the lane Done); never blocked, decider ""; reason its epic "E<n>"; file
-  decisions.md; details the lines of the card under its title.
 - epic, milestone, task: status, reason and decider as stored in the status file; nothing is
   mapped and no decider is worked out again. An epic with no spec and no row in the Ownership
   table of its file gives no row (stub_epic): the go writes such a file for the next epic.
@@ -69,18 +64,12 @@ FIELDS = ("kind", "id", "label", "title", "status", "turn", "ready", "command", 
 ONLY_GIVEN = ("hold", "decision", "progress", "notes", "options", "option_list")  # fields a row has only when the builder gives them
 CLOSED = ("done", "archived", "backlog")  # no turn: nothing is left to move
 FINISHED = ("done", "archived")  # the tasks an epic's progress counts as done
-DECISION_STATUS = {"To do": "to-do", "In progress": "in progress", "Done": "done"}
 OWNER_PREFIX = "owner:"  # a milestone reason that names the owner as the one to move
 LEAD_PREFIX = "lead:"  # a milestone reason that names the lead as the one to move
 
 
 def lib(name):
     return C.load(f"lib/{name}")
-
-
-def applies(folder):
-    """True for a release of format 2.2 or higher, the only one with dashboard data."""
-    return lib("status").new_form(Path(folder))
 
 
 def row(**values):
@@ -134,7 +123,7 @@ def queue_rows(folder):
     its = Q.items(folder)
     out = []
     for it in its:
-        st = Q.status_of(it, True)
+        st = Q.status_of(it)
         waits = Q.waits_for(it, its) if st == "blocked" else []
         s = Q.sections(it["text"])
         who = turn("queue", st)
@@ -150,24 +139,7 @@ def queue_rows(folder):
 
 
 def decision_rows(folder):
-    D = lib("decisions")
-    if D.file_form(folder):
-        return file_decision_rows(folder)
-    out = []
-    for c in D.read_cards(folder)["cards"]:
-        st = DECISION_STATUS.get(c["lane"])
-        if st is None:
-            continue  # a lane that is not one of the three: status/report.py names it
-        if st == "done" and "superseded" in c["tags"]:
-            st = "archived"
-        elif st == "done" and "deferred" in c["tags"]:
-            st = "backlog"
-        epic = f"E{c['epic']}" if c["epic"] else ""
-        ready = st == "to-do" and not epic
-        out.append(row(kind="decision", id=f"D{c['num']}", label=f"D{c['num']}", title=c["title"], status=st,
-                       turn=turn("decision", st), ready=ready, command="compose" if ready else "",
-                       reason=epic, root="plan", file=D.DECISIONS_MD, details="\n".join(c["body"]).strip()))
-    return out
+    return file_decision_rows(folder)
 
 
 def file_decision_rows(folder):
@@ -234,16 +206,13 @@ def plan_rows(folder, data):
 
 
 def decision_source(folder):
-    """The source of the decision rows: the folder "decisions/" in the file form, else decisions.md."""
-    D = lib("decisions")
-    return f"{D.DECISIONS_DIR}/" if D.file_form(folder) else D.DECISIONS_MD
+    """The source of the decision rows: the folder "decisions/"."""
+    return f"{lib('decisions').DECISIONS_DIR}/"
 
 
 def build(folder):
-    """The data of the two files, with roots, for a release of format 2.2; None below it."""
+    """The data of the two files, with roots."""
     folder = Path(folder)
-    if not applies(folder):
-        return None
     st = lib("status")
     data = st.stored(st.load(folder))
     items = sorted(p.relative_to(folder).as_posix() for p in lib("queue").item_files(folder).values())
@@ -255,13 +224,10 @@ def build(folder):
 
 
 def write(folder):
-    """Write the two files for a release of format 2.2; nothing below it. Returns the paths
-    written ([] below 2.2). Each file is read back: a file that does not hold every row ends the
-    script with one line."""
+    """Write the two files. Returns the paths written. Each file is read back: a file that does
+    not hold every row ends the script with one line."""
     folder = Path(folder)
     data = build(folder)
-    if data is None:
-        return []
     st = lib("status")
     plain = {k: v for k, v in data.items() if k != "roots"}
     js, jf = folder / SCRIPT, folder / JSON_FILE

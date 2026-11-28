@@ -3,16 +3,13 @@
 citing it) that a milestone of a running epic also owns.
 
 Usage: python3 -I epics/overlap.py <release> <spec numbers or D ids> [--owner X] [--root PATH]
-       python3 -I epics/overlap.py <release> D<n> --files "a, b"   (decisions in files only)
-       python3 -I epics/overlap.py <release>                       (decisions in files only)
+       python3 -I epics/overlap.py <release> D<n> --files "a, b"
+       python3 -I epics/overlap.py <release>
 
-A running epic is the #E<n> tag of a decisions.md card not in the Done lane; a spec's epic is
-its own "- Epic: E<n>" line (epics/tag.py). Exit code 1 when a file is shared, 0 otherwise.
-
-In a release whose decisions are files (lib/decisions.py file_form, spec 07 module 1.6.2) a
-running epic is the "epic" line of a decision that is in progress, and a D id that no spec cites
-is checked with the files the lead gave for it. Two more forms, both refused or a usage error on
-a decisions.md board:
+A running epic is the "epic" line of a decision that is in progress (lib/decisions.py, spec 07
+module 1.6.2); a spec's epic is its own "- Epic: E<n>" line (epics/tag.py). A D id that no spec
+cites is checked with the files the lead gave for it. Exit code 1 when a file is shared, 0
+otherwise. Two more forms:
 - D<n> --files "a, b": stores the files of a decision that no spec cites yet (it replaces the
   list; "" removes it) in status/data/status.json, runs the status rule, commits, writes the
   dashboard data, and prints "D14: blocked. Waits for E2, same file: <files>" or
@@ -39,28 +36,23 @@ def _common():
 
 
 C = _common()
-# The usage line of a board release, as it was before the file form: its usage error stays the same.
-BOARD_USAGE = "epics/overlap.py <release> <spec numbers or D ids> [--owner X] [--root PATH]"
+# The usage line of the error for a bad release with no id.
+SHORT_USAGE = "epics/overlap.py <release> <spec numbers or D ids> [--owner X] [--root PATH]"
 USAGE = ('epics/overlap.py <release> [<spec numbers or D ids>] [--files "a, b"] [--owner X] '
          '[--root PATH]')
 TODO = "to-do"
 
 
-def running_epics(tags):
-    """Epics with at least one decision not in Done."""
-    return sorted({t["epic"] for t in tags.values() if t["epic"] and not t["done"]})
-
-
-def overlap(own, folder, items, dc=None):
+def overlap(own, folder, items, dc):
     """Print files the named specs (or the specs citing the named D ids) share with
-    milestones of running epics. Returns the number of shared files. dc (lib/decisions) is
-    given for a release in the file form: the running epics from the decision files, and a D id
-    no spec cites checked with its given files."""
+    milestones of running epics. Returns the number of shared files. The running epics come from
+    the decision files (dc, lib/decisions.py), and a D id no spec cites is checked with its given
+    files."""
     epics = own.spec_epics(folder)
     files = dict(own.spec_files(folder))
     targets = set()
     given = {}
-    entries = C.load("lib/status").decision_entries(folder) if dc else {}
+    entries = C.load("lib/status").decision_entries(folder)
     for item in items:
         d = own.D_ID_RE.match(item)
         if d:
@@ -75,7 +67,7 @@ def overlap(own, folder, items, dc=None):
             targets.add(item)
         else:
             own.die(f"'{item}' is neither a spec number with a file nor a D id")
-    running = set(dc.running_epics(folder) if dc else running_epics(own.read_tags(folder)))
+    running = set(dc.running_epics(folder))
     owned = {}
     for num, (epic, _) in epics.items():
         if num in targets or epic not in running:
@@ -168,14 +160,14 @@ def main():
     ap = argparse.ArgumentParser(usage=USAGE)
     ap.add_argument("release")
     ap.add_argument("items", nargs="*", metavar="ID")
-    ap.add_argument("--files", help='file form: the files of one decision no spec cites yet, "a, b"; "" removes them')
+    ap.add_argument("--files", help='the files of one decision no spec cites yet, "a, b"; "" removes them')
     ap.add_argument("--owner")
     ap.add_argument("--root", help="repository root (default: found from the cwd)")
     a = ap.parse_args()
     items = [s.strip() for x in a.items for s in x.split(",") if s.strip()]
 
     def usage_error():
-        ap.usage = BOARD_USAGE
+        ap.usage = SHORT_USAGE
         ap.error("the following arguments are required: ID")
 
     if not C.RELEASE_RE.match(a.release):
@@ -186,18 +178,13 @@ def main():
     root = own.repo_root(a.root, a.release)
     folder = own.release_folder(root, own.detect_owner(root, a.owner), a.release)
     dc = C.load("lib/decisions")
-    form = dc.file_form(folder)
     if a.files is not None:
-        if not form:
-            dc.board_refusal(folder, "epics/overlap.py --files")
         give_files(own, dc, root, folder, a.release, items, a.files)
         return
     if not a.items:
-        if not form:
-            usage_error()
         ready_list(dc, folder)
         return
-    sys.exit(1 if overlap(own, folder, items, dc if form else None) else 0)
+    sys.exit(1 if overlap(own, folder, items, dc) else 0)
 
 
 if __name__ == "__main__":
