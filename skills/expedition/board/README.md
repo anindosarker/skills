@@ -1,8 +1,8 @@
 # Dashboard page
 
-The task board with a Dashboard view: one page that opens from disk (`file://`), no framework, no build step. The expedition skill keeps this README; it is not copied into releases.
+The dashboard page of a release: one page that opens from disk (`file://`), no framework, no build step. The expedition skill keeps this README; it is not copied into releases.
 
-A release of format 2.2 gets the page as `status/index.html` and the files of `src/` as `status/src/` (`scripts/sprints/swimlanes.py`, `scripts/plan/new_release.py`). Its data is in `status/data/`. Script paths in this README are relative to the skill folder; the paths of release files are relative to the release folder.
+A release gets the page as `status/index.html` and the files of `src/` as `status/src/` (`scripts/sprints/swimlanes.py`, `scripts/plan/new_release.py`). Its data is in `status/data/`. Script paths in this README are relative to the skill folder; the paths of release files are relative to the release folder.
 
 ## Files
 
@@ -16,9 +16,6 @@ board/
                    shared foldable list sections, swimlanes (Epics and Milestones), sprint folding
   src/views.js     the six views built from the parts: Dashboard, Epics and Milestones (swimlanes), Tasks, Sprints, Queue,
                    with the Queue and Dashboard side panels
-  task-board.html  the page of a release of format 2.0 and 2.1
-  swimlanes.html   the page of a release of format 1.0
-  swimlanes.tw.css the styles of swimlanes.html
 ```
 
 ## Id chips
@@ -42,7 +39,7 @@ Scripts are classic `<script src>` files that share one global scope, loaded in 
 
 ## Data
 
-`dashboard.html` is the task board with one more view, Dashboard, picked from the view menu with the other five (keys 1 to 6). Dashboard shows one card per item of every kind, in every status, in six columns: a board, or a list grouped the same way (list / board toggle). Nothing is left out by a rule: the filter menu (Status, Kind, Turn, each multi-select) is the only way to hide cards, and by default every card shows. The title shows "N need you" (items with `turn: you`).
+`dashboard.html` has six views, picked from the view menu (keys 1 to 6); the first is Dashboard. Dashboard shows one card per item of every kind, in every status, in six columns: a board, or a list grouped the same way (list / board toggle). Nothing is left out by a rule: the filter menu (Status, Kind, Turn, each multi-select) is the only way to hide cards, and by default every card shows. The title shows "N need you" (items with `turn: you`).
 
 `data/dashboard.json` and `data/dashboard.data.js` are generated output of `scripts/lib/dashboard.py`: never edit them by hand. `turn` and `ready` are computed at build time from the sources (rules below), never set by hand. An agent can read `dashboard.json` to find the items with `turn: "you"`. All data files are in `data/` (`DATA_DIR = "data/"` in `src/core.js`): Dashboard and Queue read `dashboard.data.js` (sets `window.DASHBOARD_DATA`), the other views read `status.data.js`; without `dashboard.data.js` the two views show an empty state. `dashboard.json` is the same data, indented, without `roots`. The release badge shows the dashboard data's `release` in this view.
 
@@ -56,13 +53,11 @@ Scripts are classic `<script src>` files that share one global scope, loaded in 
 }
 ```
 
-The skill's Python scripts write both files from this section, in the step that writes `status.data.js`. The Queue view reads its rows (`kind: queue`) from the same file, so the page needs no `queue.data.js`. Every item of every kind is one row. The one exception: an epic with no spec and no row in the Ownership table of its file gives no row, because the go writes such a file for the next epic and it is not work yet. The builder maps no status word: it copies the stored one. It never reads `status/sprints.md`. The writer is `scripts/lib/dashboard.py`; `scripts/lib/status.py` writes `status.data.js`. `scripts/sprints/refresh.py` writes both again after a hand edit.
+The skill's Python scripts write both files from this section, in the step that writes `status.data.js`. The Queue view reads its rows (`kind: queue`) from the same file. Every item of every kind is one row. The one exception: an epic with no spec and no row in the Ownership table of its file gives no row, because the go writes such a file for the next epic and it is not work yet. The builder maps no status word: it copies the stored one. The writer is `scripts/lib/dashboard.py`; `scripts/lib/status.py` writes `status.data.js`. `scripts/sprints/refresh.py` writes both again after a hand edit.
 
-A decision row copies the `status` line and the `decider` line of its decision file `decisions/D<n>-<slug>.md`; a file with no `decider` line gives `decider: ""` (a decision moved from a board has none until `scripts/decisions/decider.py` sets it). The rows are in the order of the numbers, and `sources` names the folder `decisions/`.
+A decision row copies the `status` line and the `decider` line of its decision file `decisions/D<n>-<slug>.md`; a file with no `decider` line gives `decider: ""` (a decision file written by a migration has none until `scripts/decisions/decider.py` sets it). The rows are in the order of the numbers, and `sources` names the folder `decisions/`.
 
-Format 2.2 releases with the board: a release whose `decisions.md` is still a board (not yet moved by `scripts/migrate/v2.1-v2.2/`) takes a decision row's `status` from the lane of its card (To do `to-do`, In progress `in progress`, Done `done`; Done with the tag `#deferred` `backlog`, with `#superseded` `archived`). Such a row is never `blocked`, has `decider: ""`, and its file is `decisions.md`. It has no `hold` field (a hold needs decision files); `ready` is `true` for a decision that is `to-do` with no epic tag, and its `turn` is `lead` while it is `to-do`.
-
-Fields of every row. A text field with no value is `""`; `ready` is always `true` or `false`; `progress` is present on epics only, `decision`, `notes`, `options` and `option_list` on queue rows only, `hold` on the decision rows of a release whose decisions are files only.
+Fields of every row. A text field with no value is `""`; `ready` is always `true` or `false`; `progress` is present on epics only, `decision`, `notes`, `options` and `option_list` on queue rows only, `hold` on decision rows only.
 
 | Field | Stored or worked out | Meaning |
 |---|---|---|
@@ -99,8 +94,8 @@ Status: one list for every kind. The stored word is copied.
 
 Rules that are worked out, in this order:
 
-1. Queue item, `blocked`: an item that is `to-do` and has a `depends_on` id that is not `done` is `blocked`, with `reason: "Waits for <the ids that are not done>"`. An id that is not in the queue counts as not done. When every id is `done` the item is `to-do` again. (In the new format the script `scripts/queue/item.py --depends` stores this status; the builder then only copies it and writes the reason.)
-2. Epic, `blocked` (a planned epic): the epic's stored status is `to-do`, its file `plan/epics/E<n>.md` has an Ownership table with at least one row, every row has a value in the Spec column ("the specs are ready"), and the front matter has no `starts:` value (the owner has not said `delegate`). Then `status: blocked`. In a release of format 2.2 the status file stores this status with the reason `waits for delegate`, and the row copies that reason. The lines `decisions:` and `specs:` of the front matter are not read.
+1. Queue item, `blocked`: an item that is `to-do` and has a `depends_on` id that is not `done` is `blocked`, with `reason: "Waits for <the ids that are not done>"`. An id that is not in the queue counts as not done. When every id is `done` the item is `to-do` again. The script `scripts/queue/item.py --depends` stores this status; the builder only copies it and writes the reason.
+2. Epic, `blocked` (a planned epic): the epic's stored status is `to-do`, its file `plan/epics/E<n>.md` has an Ownership table with at least one row, every row has a value in the Spec column ("the specs are ready"), and the front matter has no `starts:` value (the owner has not said `delegate`). Then `status: blocked`. The status file stores this status with the reason `waits for delegate`, and the row copies that reason.
 3. Decision, `blocked`: stored in the `status` line of the decision file by the status rule of `scripts/lib/decisions.py`, which every refresh runs. `reason` is "Waits for E<n>, same file" (`blocked_reason` of `scripts/lib/decisions.py`), the words `scripts/epics/overlap.py` prints for it and the `Blocked:` block of the `Epic ready` message.
 
 Turn. An item that is `done`, `archived` or `backlog` has `turn: ""`. For every other item, the first rule that fits:
@@ -136,4 +131,4 @@ Decider:
 
 Reason: a queue item's comes from rule 1, an epic's from rule 2, a decision's from rule 3; a milestone's and a task's blocked reason is stored. No other item has a reason, except the epic id on a decision that is not `blocked`.
 
-Item files: a queue item's file is `<plan>/queue/Q<n>-*.md` (`root: plan`); a decision's is its decision file `decisions/D<n>-<slug>.md` (`root: plan`; `decisions.md` with the board); an epic's is `plan/epics/E<n>.md` and a task's is its task file (`root: status`); a milestone has none.
+Item files: a queue item's file is `<plan>/queue/Q<n>-*.md` (`root: plan`); a decision's is its decision file `decisions/D<n>-<slug>.md` (`root: plan`); an epic's is `plan/epics/E<n>.md` and a task's is its task file (`root: status`); a milestone has none.

@@ -14,10 +14,10 @@
 ```
 .ai/plans/v0.<n>.x/<owner>/
 ├── <release>-plan.md       ← authored: ## Goals, ## Deliverables
-├── decisions.md            ← the list of the accepted decisions, one linked line per decision file; written by the scripts only (in a release of format 2.1 or lower a kanban board of D<n> cards: old-form/format-2.1.md, Decision board)
+├── decisions.md            ← the list of the accepted decisions, one linked line per decision file; written by the scripts only
 ├── decisions/D<n>-<slug>.md ← one decision file per decision: front matter (status, decider, source, epic, replaced_by), # D<n>. title, a free body (formats.md, Decision file)
-├── queue.md                ← the list of every item filed in the release, one linked line per item file; written by the scripts only (in a release of format 2.0 or 1.0 a kanban board of Q<n> cards: old-form/queue-board.md)
-├── queue/Q<n>-<slug>.md    ← one item file per item: front matter (status, decision, option, decider, depends_on), # Q<n>. title, ## Notes (scripts), ## Details and ## Options: (the lead, when the item settles); format 2.1 and higher
+├── queue.md                ← the list of every item filed in the release, one linked line per item file; written by the scripts only
+├── queue/Q<n>-<slug>.md    ← one item file per item: front matter (status, decision, option, decider, depends_on), # Q<n>. title, ## Notes (scripts), ## Details and ## Options: (the lead, when the item settles)
 ├── process.md              ← this project's facts for the release, about ten P<n> rules, two to five explicit bullets each (branches, milestone branch and worktree, merge, release, checks on the shared machine, agent sandbox, public surface, commits, shared files, plans); copied from the previous release by plan/new_release.py, audited and rewritten rule by rule with the owner before the run (SKILL.md, Process notes)
 ├── plan/specs/NN-<slug>/   ← authored: one spec, NN-<slug>.md: modules in 1.6, task pointers in 2.1, one #### 2.2.N Milestone: <name> block per milestone in 2.2; tasks/NN-<slug>.md its task files
 ├── plan/epics/E<n>.md     ← one per epic, started by epics/new.py: front matter status and starts, the Ownership table (the one copy of its decisions and specs), Notes only when the specs cannot hold something, acked by the runner
@@ -39,7 +39,7 @@ Where the root folder, the project repo, the worktrees folder and `.ai/plans/` s
 
 A release folder in an older layout is refused by the scripts with one line naming a `migrate/` script: [migrate.md](migrate.md).
 
-Formats of each file: [formats.md](formats.md). A release of format 2.1, 2.0 or 1.0 has `status/sprints.md` and the page and data files of its format: [old-form/format-2.1.md](old-form/format-2.1.md).
+Formats of each file: [formats.md](formats.md).
 
 ## <release>-plan.md sections
 
@@ -47,7 +47,7 @@ Exactly two, in order: `## Goals`, `## Deliverables`. No other `## ` section. Pr
 
 Deliverables table: columns `#`, `Spec` (linked to the spec file), `Epic` (filled at go), `Scope`. Scope is one outcome sentence under 120 characters: no file lists, no mechanics; the spec file holds them.
 
-Milestones live in the spec files, not in `<release>-plan.md`: each spec holds one `#### 2.2.N Milestone: <name>` block per milestone (a format 1.0 spec: `### Milestone: <name>`), with the lines of the contract ([plan.md](plan.md), The contract). Branch and worktree are assigned at launch and recorded in the milestone's tracker, never in the spec.
+Milestones live in the spec files, not in `<release>-plan.md`: each spec holds one `#### 2.2.N Milestone: <name>` block per milestone, with the lines of the contract ([plan.md](plan.md), The contract). Branch and worktree are assigned at launch and recorded in the milestone's tracker, never in the spec.
 
 Checks live in each task's Verification list and the release's `process.md`; Acceptance in each spec's `Acceptance:` line (programmatic or judged); the release in the release spec; sandbox rules in `process.md`.
 
@@ -64,7 +64,7 @@ Checks live in each task's Verification list and the release's `process.md`; Acc
 - The status file stores the sprint of each milestone. A milestone that is `in progress`, `done` or `archived`, or `blocked` after its launch, keeps the sprint the status file holds, and a finished one never collides on a shared file. Every other milestone is placed again on each refresh.
 - The current sprint is the lowest sprint that holds a milestone of an epic that is `to-do`, `in progress` or `blocked`; when there is none, the sprint after the highest one in use (S1 for a release with no sprint).
 - For an epic's own start its own rows are ignored.
-- An epic's critical path is the longest chain over that epic's milestones and the edges between them, ties by lower spec number; it is computed where it is shown (the `sprints/check.py` printout, `status/report.py`, the swimlane data), never stored.
+- An epic's critical path is the longest chain over that epic's milestones and the edges between them, ties by lower spec number; it is computed where it is shown (the `sprints/check.py` printout, `status/report.py`), never stored.
 - Each epic file's Ownership table shows the epic's share of these facts: the files per decision, the spec and milestones that own them and their sprint ([formats.md](formats.md), Epic file).
 - A file shared by two milestones of the same sprint, or a dependency cycle, is a script error naming the file and the two milestones, fixed in the spec.
 
@@ -79,8 +79,7 @@ A release of format 2.2 has no grid file. `sprints/grid.py <release>` prints the
 
 - `sprints/refresh.py` places the milestones and stores each sprint in the status file, on go (`run/go.py`) and after every change to the specs or the epics; `sprints/mark.py` sets a milestone's status at a boundary (`launch`, `wait`, `resume`, `merge`, `stop`) and runs the same chain, so nothing under `status/` is edited by hand.
 - Then the Sprint column of every unfinished epic's table that has a `starts` value follows the status file; nothing else in those files changes, and finished epics' files are left alone.
-- `status/report.py` flags a left-over `status/sprints.md` (delete it) and a milestone of an epic with no sprint in the status file (run `sprints/refresh.py`).
-- A release of format 2.1, 2.0 or 1.0 keeps the file `status/sprints.md`: [old-form/format-2.1.md](old-form/format-2.1.md), The grid file.
+- `status/report.py` flags a milestone of an epic with no sprint in the status file (run `sprints/refresh.py`).
 
 ## Scripts
 

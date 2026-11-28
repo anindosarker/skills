@@ -24,7 +24,7 @@
   },
   {
     "skills": ["expedition"],
-    "query": "(builder in a milestone worktree of a format 2.0 release) Task 27-06 is built. Its Verification list has three ticked boxes and one open box: \"- [ ] Owner: the blur strength looks right against the page.\" Finish the task.",
+    "query": "(builder in a milestone worktree) Task 27-06 is built. Its Verification list has three ticked boxes and one open box: \"- [ ] Owner: the blur strength looks right against the page.\" Finish the task.",
     "expected_behavior": [
       "Runs status/status.py <release> set 27-06 done and does not edit the status line of the task file by hand",
       "Does not tick the Owner: box and does not open a browser for it",
@@ -35,7 +35,7 @@
   },
   {
     "skills": ["expedition"],
-    "query": "(runner of a format 2.0 release, ultracode on) RUN arrives for an epic with one milestone: a fix from plan/new_fix.py with one task, one file set, no `Review: fable` line and no judged check in its Acceptance. No word from the lead or the owner about how to run it. Launch it.",
+    "query": "(runner, ultracode on) RUN arrives for an epic with one milestone: a fix from plan/milestone.py add with one task, one file set, no `Review: fable` line and no judged check in its Acceptance. No word from the lead or the owner about how to run it. Launch it.",
     "expected_behavior": [
       "Judges the milestone before launch and says in one line why no Workflow is needed",
       "Starts one opus agent in the milestone worktree to build, run the checks, fill the tracker and commit",

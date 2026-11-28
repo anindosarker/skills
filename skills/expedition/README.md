@@ -23,23 +23,29 @@ Expedition is a skill for long work that does not fit one session. It keeps the 
 ## The skill folder
 
 ```
-SKILL.md          the rules for the agent, and the skill's version
-CHANGELOG.md      what each version changed
-reference/        one file per stage (discuss, plan, run, triage), then files, formats, scripts, migrations
-templates/        the shape of each file the agent writes
-board/            the status pages
-example/          one small release with every kind of file filled in
-scripts/          the commands that do the mechanical steps
-  lib/            the code the scripts share
-  plan/           new release, new spec, new milestone, new task
-  epics/          start an epic, tag its specs, show its table
-  sprints/        the sprints, the grid and the milestone statuses
-  status/         the status command, the report, the progress reply, the Waits for you line
-  queue/          queue items and decisions
-  decisions/      close, replace or hold a decision, or set who made it
-  run/            the runner session and the go
-  migrate/        one folder per version step, each with a guide
+expedition/
+  SKILL.md  README.md  CHANGELOG.md  evals.json
+  reference/    11: discuss, plan, planning-guidelines, run, tick, triage, files, formats, scripts, first-run, migrate
+  templates/    14: plan, spec, task, epic, epic-messages, queue-item, queue-list, decision, decisions-list,
+                process, tracker, runner-brief, runner-settings.json, workflow.js
+  board/        6: README.md, dashboard.html, src/ (core.js, parts.js, views.js, style.css)
+  example/      31: README.md, epic-messages.md, v1.0.x/owner/ (29)
+  scripts/
+    lib/        8: common, status, ownership, grid, queue, decisions, specs, dashboard
+    plan/       6: new_release, new_spec, milestone, task, process, find_rules
+    queue/      3: item, next, list
+    decisions/  4: close, supersede, hold, decider
+    epics/      4: new, overlap, table, tag
+    sprints/    6: check, refresh, grid, mark, swimlanes, sync_epic_sprints
+    status/     5: status, sync, report, progress, waits
+    run/        7: runner.sh, go, name, nudge-watch.sh, guard, check, runs
+    migrate/    lib/board.py; v1.0-v2.0/, v2.0-v2.1/, v2.1-v2.2/ (README.md, format.py each)
 ```
+
+- `SKILL.md` holds the rules for the agent and the skill's version; `CHANGELOG.md` says what each version changed; `evals.json` holds the test scenes of the skill.
+- `reference/` has one file per stage (discuss, plan, run, triage), then files, formats, scripts, the first run and the migrations.
+- `templates/` has the shape of each file the agent writes; `example/` is one small release with every kind of file filled in.
+- `board/` is the dashboard page; `scripts/` holds the commands that do the mechanical steps, and `scripts/migrate/` one folder per version step, each with a guide.
 
 ## A release folder
 
@@ -69,22 +75,14 @@ There are six status words: to-do, in progress, blocked, done, backlog, archived
 - A decision uses all six. It is to-do when decided and in no epic, in progress in an epic, and done when its work has merged or there is nothing to run. It is blocked when it is in no epic and needs a file that a running epic changes; it is to-do again when that epic has merged. It is backlog when it moves to another release, and archived when a later decision replaces it. A decision file also says who made the call. The scripts set every status.
 - `scripts/sprints/grid.py <release>` prints the grid: the milestones by sprint, with one mark for each status.
 
-A release in format 2.1 or lower keeps the five words of that format (not started and skipped, and open, decided, later, dropped, autofix for a queue item), the grid file `status/sprints.md`, and its decisions as a board of cards in `decisions.md`, in three lanes: To do, In progress, Done.
-
 ## Starting in a new project
 
 Run `/expedition discuss` in the project. On the first run the lead shows a suggested folder layout and asks one question about where the plans should be. After that it creates the first release folder and the conversation starts. `example/` shows what a release looks like once it is in work.
 
 ## After a skill update
 
-Read `CHANGELOG.md` first: it says what is new and what a release in work has to do. When a release is in an older format, `scripts/status/report.py <release>` says so in its last line and names the migration folder. Each migration folder under `scripts/migrate/` has a guide with the commands, a way to check the result, a way to undo it, and a prompt to paste into the lead session.
-
-A release in format 2.0 keeps its queue as a kanban board of cards in `queue.md`; `scripts/migrate/v2.0-v2.1/README.md` moves it to item files.
-
-A release in format 2.1 keeps its five status words, the `decisions:` and `specs:` lines of its epic files and its `status/sprints.md`; `scripts/migrate/v2.1-v2.2/README.md` moves it to format 2.2.
+Read `CHANGELOG.md` first: it says what is new and what a release in work has to do. The scripts read a release of format 2.2 only: every command refuses a release in an older format with one line that names the guide of the next migration step. Each migration folder under `scripts/migrate/` has a guide with the commands, a way to check the result, a way to undo it, and a prompt to paste into the lead session.
 
 ## The dashboard page
 
-A release in format 2.2 has the dashboard page at `status/index.html`: open that file in a browser. It has six views: Dashboard, Queue, Epics, Milestones, Tasks and Sprints. Dashboard shows what waits for whom; Queue shows every queue item with its notes, details and options. Its scripts are in `status/src/`. Its data is in `status/data/`, written from the item files, the decision files and `status/data/status.json` on every change: `status.data.js` for the four plan views, and `dashboard.data.js` for Dashboard and Queue. `dashboard.json` holds the same rows for an agent to read. The page loads its data again every 2 seconds, so a status change shows at once; a status change makes no commit, and `scripts/status/sync.py <release>` commits the release folder. `reference/formats.md`, section Status, lists what the files hold.
-
-A release in format 2.0 or 2.1 has the task board at `status/index.html`. It shows the epics, sprints, milestones and tasks with their statuses and reloads its data every 30 seconds. Its data is `status/data/status.data.js`. In format 2.1 its Queue view shows every queue item with its notes, details and options, from `status/data/queue.data.js`.
+A release has the dashboard page at `status/index.html`: open that file in a browser. It has six views: Dashboard, Queue, Epics, Milestones, Tasks and Sprints. Dashboard shows what waits for whom; Queue shows every queue item with its notes, details and options. Its scripts are in `status/src/`. Its data is in `status/data/`, written from the item files, the decision files and `status/data/status.json` on every change: `status.data.js` for the four plan views, and `dashboard.data.js` for Dashboard and Queue. `dashboard.json` holds the same rows for an agent to read. The page loads its data again every 2 seconds, so a status change shows at once; a status change makes no commit, and `scripts/status/sync.py <release>` commits the release folder. `reference/formats.md`, section Status, lists what the files hold.
