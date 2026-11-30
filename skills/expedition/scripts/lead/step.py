@@ -125,7 +125,7 @@ def one_line(value, what):
     """value when it is one line with no em dash, else die before anything is written."""
     if "\n" in value:
         die(f"{what} must be one line; nothing written")
-    if "—" in value:
+    if "\u2014" in value:
         die(f"{what} contains an em dash; nothing written")
     return value
 
@@ -355,7 +355,7 @@ def record(s, a):
     if not title.strip():
         die(f"record {a.item} needs --title \"<title>\" or --option <n>; nothing written")
     one_line(title, "the title")
-    if "—" in body:
+    if "\u2014" in body:
         die("the body contains an em dash; nothing written")
     for f in a.fact:
         s.script("fact", "queue/item.py", "--fact", a.item, f, wrote=f"a note of {a.item}")
