@@ -111,10 +111,14 @@ function fitUpdated() {
   if (bar.offsetHeight > 64) u.hidden = true;
 }
 addEventListener("resize", () => { if (D) fitUpdated(); });
+// The label shows when the page data was last written: the newer "updated" of status.data.js
+// (the last status change) and of dashboard.data.js (each write of the page data, D44).
+// Both are "YYYY-MM-DD HH:MM", so the newer one is the larger string.
+const lastWrite = () => [D?.updated, DD?.updated].filter(Boolean).sort().pop();
 function showUpdated() {
-  const el = $("#upd");
-  el.textContent = `updated ${relTime(D.updated)}`;
-  el.title = `Updated ${D.updated ?? "?"}`;
+  const el = $("#upd"), when = lastWrite();
+  el.textContent = `updated ${relTime(when)}`;
+  el.title = `Updated ${when ?? "?"}`;
   $("#reload").dataset.tip = `Reload data (also every ${RELOAD_MS / 1000} seconds) · ${el.textContent}`;
   fitUpdated();
 }
@@ -737,6 +741,7 @@ function loadDashScript(bust) {
     loadDash(window.DASHBOARD_DATA);
     if (!D) return;
     render();
+    showUpdated();
     if (!first && (DV() || state.view === "queue")) fxClass($("#upd"), "fresh", 900);
   };
   s.onerror = () => { s.remove(); if (dashText === null && D) render(); };

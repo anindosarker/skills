@@ -17,7 +17,7 @@
 ├── decisions.md            ← the list of the accepted decisions, one linked line per decision file; written by the scripts only
 ├── decisions/D<n>-<slug>.md ← one decision file per decision: front matter (status, decider, source, epic, replaced_by), # D<n>. title, a free body (formats.md, Decision file)
 ├── queue.md                ← the list of every item filed in the release, one linked line per item file; written by the scripts only
-├── queue/Q<n>-<slug>.md    ← one item file per item: front matter (status, decision, option, decider, depends_on), # Q<n>. title, ## Notes (scripts), ## Details and ## Options: (the lead, when the item settles)
+├── queue/Q<n>-<slug>.md    ← one item file per item: front matter (status, decision, option, decider, depends_on), # Q<n>. title, ## Notes (scripts), ## Details and ## Options: (the lead, at each post of the item)
 ├── process.md              ← this project's facts for the release, about ten P<n> rules, two to five explicit bullets each (branches, milestone branch and worktree, merge, release, checks on the shared machine, agent sandbox, public surface, commits, shared files, plans); copied from the previous release by plan/new_release.py, audited and rewritten rule by rule with the owner before the run (SKILL.md, Process notes)
 ├── plan/specs/NN-<slug>/   ← authored: one spec, NN-<slug>.md: modules in 1.6, task pointers in 2.1, one #### 2.2.N Milestone: <name> block per milestone in 2.2; tasks/NN-<slug>.md its task files
 ├── plan/epics/E<n>.md     ← one per epic, started by epics/new.py: front matter status and starts, the Ownership table (the one copy of its decisions and specs), Notes only when the specs cannot hold something, acked by the runner
