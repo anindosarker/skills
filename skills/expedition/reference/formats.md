@@ -123,12 +123,13 @@ decider: you
 
 ## Settled list
 
-What the lead settled or closed without the owner (SKILL.md, Weight test; discuss.md, Screen and Lead-side close), one plain line per item: its id, what it is in words anyone gets, what was done. No paths or commit ids.
+What the lead settled or closed without the owner (SKILL.md, Weight test; discuss.md, Screen and Lead-side close), one plain line per item: its id, what it is in words anyone gets, what was done. No paths or commit ids. The line of a decision the lead started ends with `started` ([discuss.md](discuss.md), Epics, Lead starts).
 
 ```
 Settled without you:
 - D133 Filter chips keep their order after a reset: kept as built.
 - Q118 Select all with pinned rows drops virtualization: fix sent to the runner.
+- D134 The column menu closes on Escape: decided, started.
 - Q120 Same as Q84: dropped.
 Name one to reopen it.
 ```
@@ -165,13 +166,14 @@ Waits for you: E3 planned: delegate · D14 ready: compose · 05-04: your look ·
   | Row | Entry |
   |---|---|
   | epic, `blocked`, turn `you` (planned, waits for `delegate`) | `E3 planned: delegate` |
-  | decision, ready, no hold | `D14 ready: compose` |
-  | decision, ready, a hold that is over | `D14: hold over, ready: compose` |
+  | decision of the owner, ready, no hold | `D14 ready: compose` |
+  | decision of the owner, ready, a hold that is over | `D14: hold over, ready: compose` |
   | task, turn `you` (waits for the owner's look) | `05-04: your look` |
   | milestone, turn `you`, and none of its tasks has an entry | `<label>: <the reason>`, without a leading `owner: ` |
   | queue item, turn `you` (its options are written, it waits for the owner's word) | `Q18: record it` |
 
 - Ready: the decision is `to-do`, has no `epic` line and no row in the table of an epic file, and has no hold or a hold that is over ([../board/README.md](../board/README.md), the field `ready`).
+- A ready decision has an entry only when the owner made it (`decider: you`, or a file with no `decider` line). A ready decision with `decider: lead` or `decider: agent` has none: the lead starts it ([discuss.md](discuss.md), Epics, Lead starts).
 - The last part is `Held: D9, D14`: each decision with a hold that is not over, ids only, in the order of the numbers. Absent when no decision is held. A held decision has no entry of its own.
 - No entry and nothing held: the command prints nothing, and the message has no line.
 - `--skip Q19` leaves out the entries of that id: the item the same message posts.

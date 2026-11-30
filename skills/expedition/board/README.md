@@ -66,9 +66,9 @@ Fields of every row. A text field with no value is `""`; `ready` is always `true
 | `label` | worked out | the text of the id chip without a letter: the id; a milestone's ref (`93.3`); a task's `<spec>-<number>`. The page puts the letter of the kind on a milestone chip and a task chip (`M93.3`, `T93-01`, D27); the data keeps `label` without it |
 | `title` | stored | the item's title |
 | `status` | stored | the column: `to-do`, `in progress`, `blocked`, `done`, `backlog`, `archived` (Status, below); cards have no status pill |
-| `turn` | worked out | whose move: `you` (person icon, marker color), `lead` (compass, muted), `agent` (bot, muted); `""` on an item that is `done`, `archived` or `backlog`, and on a held decision |
-| `ready` | worked out | `true` only for a decision that is `to-do`, has no `epic` line, has no row in the Ownership table of an epic file, and has no hold or a hold that is over: it waits for the owner's go. The rule is `is_ready` of `scripts/lib/decisions.py`, the same rule as the `Ready:` list of `scripts/epics/overlap.py`. The side panel shows "Ready: waits for your go (compose D<n>)" |
-| `command` | worked out | `compose` when `ready`, else `""` |
+| `turn` | worked out | whose move: `you` (person icon, marker color), `lead` (compass, muted), `agent` (bot, muted); `""` on an item that is `done`, `archived` or `backlog`, and on a held decision; the rules: Turn, below |
+| `ready` | worked out | `true` only for a decision that is `to-do`, has no `epic` line, has no row in the Ownership table of an epic file, and has no hold or a hold that is over. The rule is `is_ready` of `scripts/lib/decisions.py`, the same rule as the `Ready:` and `Lead starts:` lists of `scripts/epics/overlap.py`. A ready decision of the owner (`decider: you`, or no `decider` line) waits for the owner's go, and the side panel shows "Ready: waits for your go (compose D<n>)"; a ready decision with `decider: lead` or `decider: agent` is started by the lead (D47), and the side panel shows "Ready: the lead starts it" |
+| `command` | worked out | `compose` when `ready` and the owner made the decision, else `""` |
 | `hold` | stored | decisions only: the owner's hold, `yes` or `until <id>` (a queue item, a decision or an epic), from `decisions.D<n>.hold` of `data/status.json` (`scripts/decisions/hold.py`); `""` when there is none. A hold `until <id>` is over when `<id>` is `done` or `archived`. The page does not show it |
 | `depends_on` | stored | queue items: the ids the item waits for, as written (`Q14, Q15`); shown in the side panel |
 | `decider` | stored or worked out | `you`, `lead` or `agent`: who made the call (Decider, below). Shown as "decided by ..." on a closed queue card and on a decision card, and in the side panel of every kind |
@@ -109,7 +109,8 @@ Turn. An item that is `done`, `archived` or `backlog` has `turn: ""`. For every 
 | queue | `to-do`, its item file has an `## Options:` section | `you` |
 | queue | `to-do`, no `## Options:` section, or no item file | `lead` |
 | queue | `blocked` | `lead` |
-| decision | `ready: true` (`command: compose`) | `you` |
+| decision | `ready: true`, decider `you` or no `decider` line (`command: compose`) | `you` |
+| decision | `ready: true`, decider `lead` or `agent` (`command: ""`) | `lead` |
 | decision | `to-do` or `blocked`, with a hold that is not over | `""`: the owner chose to wait, so it is not in "N need you" |
 | decision | `to-do`, not ready and not held (an epic file names it and the owner has not said `delegate`) | `lead` |
 | decision | `in progress`, or `blocked` and not held | `agent` |

@@ -27,7 +27,7 @@ For any session that is about to run a command of the skill: how to run them, th
 - `plan/new_spec.py <release> NN <slug> "<Title>" "<scope>"`: a new spec folder, with its plan row.
 - `sprints/check.py <release>`: the ownership check, after each spec is written; writes nothing.
 - `epics/table.py <release> E<n> [<spec numbers>]`: the epic table, the pre-go preview; commits nothing.
-- `epics/overlap.py <release> <spec numbers or D ids>`: overlap with running epics; writes nothing. `epics/overlap.py <release>`: the ready and the blocked decisions, in the lines of the Epic ready message. `epics/overlap.py <release> D<n> --files "<files>"`: the files of a decision that no spec cites.
+- `epics/overlap.py <release> <spec numbers or D ids>`: overlap with running epics; writes nothing. `epics/overlap.py <release>`: the ready decisions of the owner (the lines of the Epic ready message), the ready decisions the lead starts, and the blocked decisions. `epics/overlap.py <release> D<n> --files "<files>"`: the files of a decision that no spec cites.
 - `epics/new.py <release> E<n> <D ids> [--go]`: starts the epic file; `--go` stores the go given in advance; `--note "<text>"` appends a Notes bullet.
 - `run/go.py <release> E<n> --from <lead>`: every go step in order (discuss.md, Epics, On `go`), `epics/tag.py` among them.
 - `sprints/refresh.py <release>`: the refresh chain (sprints, epic tables, decision statuses, the blocked check, the page data); run by `run/go.py` and `sprints/mark.py`, by hand in Changing a decision, after a hand edit of an item file and after a migration.
@@ -132,8 +132,8 @@ For any session that is about to run a command of the skill: how to run them, th
 - Command: `python3 -I <skill>/scripts/epics/overlap.py v0.<n>.x <spec numbers or D ids>`, `... v0.<n>.x D<n> --files "<files>"`, `... v0.<n>.x`
 - Does, with spec numbers or D ids: check mode, writes nothing, reports each file shared with a milestone of a running epic, exit 1 on a shared file. A D id that no spec cites is checked with the files given for it (`D14 given files: ... shared with <milestone> (E<n>)`), or prints `no spec cites it yet, files unknown`.
 - Does, with `D<n> --files "a, b"`: stores the files of a decision that no spec cites yet in the status file (it replaces the list; `""` removes it), runs the status rule, writes the dashboard data, makes no commit, and prints `D14: blocked. Waits for E2, same file: <files>` or `D14: to-do, no shared file`. The files are dropped once a spec cites the decision, it has a row in an epic file, or it is no longer `to-do` or `blocked`.
-- Does, with no id: writes nothing and prints `Ready:` (or `Ready: none`) with a line `- D<n>: <title>` per decision that is `to-do` with no `epic` line and no row in an epic file, then, only when a decision is blocked, `Blocked:` with a line `- D<n>: <title>. Waits for E<n>, same file.` per blocked decision.
-- When: with no id after each recorded decision (the Epic hint); `--files` when the lead records a decision whose files it knows and that no spec cites
+- Does, with no id: writes nothing and prints `Ready:` (or `Ready: none`) with a line `- D<n>: <title>` per decision of the owner (`decider: you`, or no `decider` line) that is `to-do` with no `epic` line, no row in an epic file and no hold that is not over; then, only when such a decision has `decider: lead` or `decider: agent`, `Lead starts:` with a line in the same shape per decision the lead starts itself ([discuss.md](discuss.md), Epics, Lead starts); then, only when a decision is blocked, `Blocked:` with a line `- D<n>: <title>. Waits for E<n>, same file.` per blocked decision.
+- When: with no id after each recorded decision (the Epic hint) and in each turn on a `DONE`, `BLOCKED` or `NOTE` of the runner; `--files` when the lead records a decision whose files it knows and that no spec cites
 
 ### sprints/swimlanes.py
 
@@ -338,7 +338,7 @@ For any session that is about to run a command of the skill: how to run them, th
 
 - Command: `python3 -I <skill>/scripts/decisions/hold.py v0.<n>.x D<n> [--until <id> | --reason "<text>"]`, `... D<n> --off`
 - Does: under the `.ids.lock` lock, stores the owner's hold in the entry of the decision in the status file: `hold: yes` with no flag; `hold: until <id>` with `--until` (a queue item, a decision or an epic; the hold is over when `<id>` is `done` or `archived`); `hold: yes` and `hold_reason` with `--reason`. A second call replaces both keys; `--off` removes both. No other key of the entry and no line of the decision file changes. Then the status rule and the page data; no commit. Prints `D14: held`, `D14: held until Q8`, `D9: held, <text>` or `D14: hold off`; `--off` on a decision with no hold prints `D14: hold off` and changes nothing.
-- Refuses, with one line and nothing written: an id with no decision file, a hold on a decision that is not `to-do` or `blocked`, an `--until` id that no queue item, decision or epic has, `--until` with the decision's own id, `--until` and `--reason` in one call, an empty `--reason`, `--off` with `--until` or `--reason`.
+- Refuses, with one line and nothing written: an id with no decision file, a hold on a decision that is not `to-do` or `blocked` (for a decision that is `in progress` the line names its epic and the `HOLD` line to type into the runner for each spec that cites it: `D47 is in progress in E12: hold its work with "HOLD 25" typed into the runner (run/runner.sh send)`), an `--until` id that no queue item, decision or epic has, `--until` with the decision's own id, `--until` and `--reason` in one call, an empty `--reason`, `--off` with `--until` or `--reason`.
 - When: the owner's `hold D<n>`, `hold D<n> until <id>`, and the owner's word that lifts a hold ([discuss.md](discuss.md), Epics, Hold)
 
 ### plan/find_rules.py
@@ -422,7 +422,7 @@ For any session that is about to run a command of the skill: how to run them, th
 ### status/waits.py
 
 - Command: `python3 -I <skill>/scripts/status/waits.py v0.<n>.x [--skip <id>]`, `... --new [--skip <id>]`, `... --held`
-- Does: builds the rows of the dashboard data at each call and prints the Waits for you line, or nothing when nothing waits and nothing is held ([formats.md](formats.md), Waits for you line). `--skip <id>` leaves out the entries of one id. `--new` adds one line `new: <entry>` for each entry the call before did not print. The first two forms record the keys of what they printed in `status/data/waits.json` (git-ignored). `--held` prints the held block and reads and writes no key.
+- Does: builds the rows of the dashboard data at each call and prints the Waits for you line, or nothing when nothing waits and nothing is held ([formats.md](formats.md), Waits for you line). A ready decision with `decider: lead` or `decider: agent` has no entry: the lead starts it. `--skip <id>` leaves out the entries of one id. `--new` adds one line `new: <entry>` for each entry the call before did not print. The first two forms record the keys of what they printed in `status/data/waits.json` (git-ignored). `--held` prints the held block and reads and writes no key.
 - Refuses `--held` with `--skip`.
 - When: once for each message of the lead to the owner, with no flag in a turn the owner started and with `--new` in every other turn; `--held` in the first message of a session and in the message that reports `DONE E<n>` ([discuss.md](discuss.md), Discussing items, Waits for you line)
 
