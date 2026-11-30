@@ -245,7 +245,7 @@ Where the sections above name a tracker `Status:` line, the status goes into the
   - `stop --reason "D<n> ..."` (a SKIP, the superseding decision first): `archived`.
   - `step build|checks|review|merge`, on a milestone that is `in progress` only: the step the page shows on it (D44). `launch` sets `build`, and `resume` does when it gives `in progress`; `merge`, `wait` and `stop` clear it. Who sets the other steps:
     - a milestone that one agent builds: the agent runs `step checks` when it starts the checks of its task files (the line of its build prompt, Orchestration); the runner runs `step merge` when it starts the merge, only on a milestone that is `in progress`: a milestone that is `blocked` for the owner's look gets no step (the refusal is expected), and the runner goes on to the merge;
-    - a milestone that runs as a Workflow: its stages set `review`, `checks` and `merge` (the template [../templates/workflow.js](../templates/workflow.js)).
+    - a milestone that runs as a Workflow: its stages set `review`, `checks` and `merge` (the template [../templates/workflow.js](../templates/workflow.js)), from the version of the template that milestone 2.2.4 merges; until then such a milestone shows `step: build` from the launch to the merge.
     - A step makes no commit and writes the page data; a repeat of the same step changes nothing.
   - The reason is a few words; its full text goes under `## Attention` of the tracker.
   - No tracker has a `Status:` line.
