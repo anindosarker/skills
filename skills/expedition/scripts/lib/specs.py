@@ -131,15 +131,11 @@ def add_pointer(text, number, title, module, rel):
 
 
 def task_file_text(title, kind, status="to-do"):
-    """templates/task.md for a new task: its title and type, "status: <status>" ("to-do" by
-    default), no quote (an agent never writes the owner's words) and no Instructions section
-    (added when needed)."""
-    out, skip = [], False
+    """templates/task.md for a new task, as it is: its title and type, "status: <status>" ("to-do"
+    by default). The optional parts (the quote, Instructions, Browser: and Owner: lines) are added
+    by hand when a task needs them (example/README.md, Optional parts)."""
+    out = []
     for line in C.template("task.md").splitlines():
-        if line.startswith("## "):
-            skip = line.strip() == "## Instructions"
-        if skip or line.startswith("> "):
-            continue
         if line.startswith("type:"):
             line = f"type: {kind}"
         elif line.startswith("status:"):
