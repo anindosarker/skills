@@ -100,7 +100,7 @@ No question at the end: the item ends with its `Say:` block, and the options are
   4. End the line of each such decision in the settled list with `started` ([formats.md](formats.md), Settled list).
 
   - Never put a decision of the owner (a line under `Ready:`) into that epic without the owner's word.
-  - Not started: a decision closed with nothing to run, a `blocked` decision (the next hint lists it again when the epic it waits for has merged), a held decision.
+  - Not started: a decision closed with nothing to run, a `blocked` decision (the next hint lists it again when the epic it waits for has merged), a held decision, a decision whose dependency on another decision is not in an epic that runs or is done (it is started when the dependency is).
   - The owner's `hold D<n>` on such a decision, before or after the go: Hold, below.
 - The files of a new decision: when the lead records a decision that no spec cites and knows the files it changes, it gives them in the same turn, `epics/overlap.py <release> D<n> --files "<files>"` (paths as the project writes them, separated by `, `; `""` removes them). The scripts then set the decision `blocked` while a running epic owns one of those files. The files are dropped once a spec cites the decision.
 - **Hold.** Only the owner holds. The lead never holds a decision on its own judgment; a decision that does not exist yet is not a dependency. The hold is stored in the status file by `decisions/hold.py`, and a held decision is not in the `Epic ready` message:
@@ -111,7 +111,7 @@ No question at the end: the item ends with its `Say:` block, and the options are
   | `hold D14 until Q8` | `decisions/hold.py <release> D14 --until Q8` (a queue item, a decision or an epic) |
   | `hold D9`, with a reason in words | `decisions/hold.py <release> D9 --reason "<the owner's words>"` |
   | `compose with D14`, `iterate D14` | the regular steps; `epics/new.py` removes the hold |
-  | the reason is gone (Q8 is closed) | nothing to run: the line says `D14: hold over, ready: compose`, and the lead says that sentence one time, in the message where it first shows |
+  | the reason is gone (Q8 is closed) | nothing to run: the line says `D14: hold over, ready: compose`, and the lead says that sentence one time, in the message where it first shows. A decision with `decider: lead` or `decider: agent` gets no such line: it is under `Lead starts:` again, and the lead starts it in that turn and says so in one line |
 
   - A hold with a reason in words, or with none, ends only on the owner's word: `decisions/hold.py <release> D<n> --off` when the owner lifts it. Only a hold `until <id>` ends by itself, when `<id>` is `done` or `archived`.
   - `hold D<n>` on a decision the lead starts or has started (Lead starts):
@@ -138,7 +138,7 @@ No question at the end: the item ends with its `Say:` block, and the options are
   6. `run/runner.sh start <release>` when `run/runner.sh list` shows no runner, then the RUN line `run/runner.sh send --confirm <release> "RUN E<n> <release folder> epic <release folder>/plan/epics/E<n>.md from <lead>"`; the go confirms that the runner has the line: it goes on only when the line is in the runner's transcript.
   7. The next epic's stub. It and its entry in `status/data/status.json` stay uncommitted until the next sync.
   A failed step stops it with one line naming the step: fix the cause and run `run/go.py` again. An epic never gains a decision after go, with one exception: a decision for a spec of the epic, in progress or done, joins that spec's epic (`plan/milestone.py add --decision`).
-- On `DONE` or `BLOCKED` from the runner: read the grid with `sprints/grid.py <release>`, the tracker and `queue/next.py <release>`, and set no status by hand; the run's items are queue items like any other. The lead runs `sprints/refresh.py` only through `run/go.py`, or in Changing a decision. In a release of format 2.2 the message that reports `DONE E<n>` holds the held block (`status/waits.py <release> --held`, unchanged), and the lead makes its one call with `--new` and sends the push (Push).
+- On `DONE` or `BLOCKED` from the runner: read the grid with `sprints/grid.py <release>`, the tracker and `queue/next.py <release>`, then `epics/overlap.py <release>` (Epics, Lead starts), and set no status by hand; the run's items are queue items like any other. The lead runs `sprints/refresh.py` only through `run/go.py`, or in Changing a decision. In a release of format 2.2 the message that reports `DONE E<n>` holds the held block (`status/waits.py <release> --held`, unchanged), and the lead makes its one call with `--new` and sends the push (Push).
 - **Push.** In a turn the owner did not start (a `SPECS`, `DONE`, `BLOCKED` or `NOTE` message of another session, a task notification), the lead makes its one call of `status/waits.py <release> --new` and sends at most one push for the turn, with the tool `PushNotification`:
 
   | The turn is on | The push names |
