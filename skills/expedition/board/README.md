@@ -135,6 +135,7 @@ Live work (D44). The page shows what runs now:
   | `specs` | `spec writer works`, when a fork session with this epic is live | no such session is live |
   | `run starts` | `runner works`, when a runner of the release is live | no runner is live |
   | `build` | `<n> builders work` (`1 builder works`), n the milestones of the epic that are `in progress`, when a runner of the release is live | no runner is live |
+  | `build`, no milestone of the epic `in progress` | `runner works`, when a runner of the release is live (it is between two milestones) | no runner is live |
 
 - A `live.data.js` that is missing, or whose `written` time is older than three of its periods, counts as no live session: the watcher runs while a window is live, so an old file means that none is.
 - "no one works on it" is shown in the color of `blocked`. It is a sign on an epic that is `in progress`, not a status word: no filter, no sort and no count reads it.

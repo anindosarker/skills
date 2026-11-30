@@ -63,7 +63,8 @@ function whoWorks(e) {
   if (e.step === "run starts") return runner() ? ["runner works", true] : ["no one works on it", false];
   if (e.step === "build") {
     const n = (epicMs?.get(e.id) || []).filter((m) => m.status === "in progress").length;
-    return runner() ? [`${n} builder${n === 1 ? " works" : "s work"}`, true] : ["no one works on it", false];
+    if (!runner()) return ["no one works on it", false];
+    return n ? [`${n} builder${n === 1 ? " works" : "s work"}`, true] : ["runner works", true];
   }
   return null;
 }
