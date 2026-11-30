@@ -8,11 +8,11 @@ Usage: python3 -I lead/step.py <release> post [Q<n> | --title "<title>" [--bulle
            [--fact "<text>"]... [--new] < the two sections
        python3 -I lead/step.py <release> record Q<n> --decider you|lead [--option <n>]
            [--title "<title>"] [--fact "<text>"]... [--files "a, b"] [--new-round] [--close | --backlog]
-           [--compose [--go] --from <lead>] [--new] < the body
+           [--compose [--go] --from <lead>] [--new] [--text] < the body
        python3 -I lead/step.py <release> compose <D ids> [--epic E<n>] [--go] --from <lead>
            [--note "<text>"] [--new]
-       python3 -I lead/step.py <release> go E<n> --from <lead> [--new]
-       python3 -I lead/step.py <release> done E<n> [--blocked]
+       python3 -I lead/step.py <release> go E<n> --from <lead> [--new] [--text]
+       python3 -I lead/step.py <release> done E<n> [--blocked] [--text]
        Every verb also takes [--owner X] [--root PATH].
 
 post: files the item with queue/item.py Q when --title is given (post Q<n> stores an item that
@@ -33,8 +33,7 @@ is the bullets of that option, word for word, and the title is the title of the 
 --compose with --close or --backlog, and an item whose "decision:" already is a decision of the
 same title (a second run after a stop); a second decision of an item takes another --title.
 --decider takes you or lead only: queue/item.py D --source refuses agent. Prints the D id, the path
-of the decision file, the blocks of epics/overlap.py, "Next:" with the path and the text of the next item or "Next:
-none", the Waits for you line.
+of the decision file, the blocks of epics/overlap.py, the Next line, the Waits for you line.
 
 compose: epics/new.py E<n> <D ids> (--go when given); epics/new.py E<n> --note with --note;
 run/runner.sh fork <release> E<n> "<D ids>" --from <lead>; status/waits.py. With no --epic the
@@ -53,6 +52,11 @@ the tracker lines, "Next:", the blocks of epics/overlap.py, the held block, the 
 and its "new:" lines, and one "Push:" line: "<release>: E<n> done" (or blocked) and each "new:"
 entry joined by " · ", under 200 characters (the text after "Push: "), ending with "· more in
 chat" when a part does not fit. The lead sends the push with its own tool; the script sends nothing.
+
+The Next line (D50), the same for record, go and done: "Next: none" when no item is to-do; "Next:
+<path>" and the text of the item below it when its file has no "## Details" (the item was never
+posted, and the lead needs its notes to post it); else one line "Next: <path> <title> (posted, in
+discussion)", with the text of the item below it only with --text (a lead that starts fresh).
 
 --new is given to status/waits.py in a turn the owner did not start; done always uses it. The
 Waits for you line is what status/waits.py prints, unchanged, at the end of the output; when it
@@ -95,6 +99,7 @@ E_RE = re.compile(r"^E(\d+)$")
 PUSH_MAX = 200
 MORE = " · more in chat"
 DETAILS, OPTIONS = "## Details", "## Options:"
+TEXT_HELP = "print the text of a posted next item under Next: too (a lead that starts fresh)"
 
 EXAMPLES = {
     "post": 'lead/step.py v0.9.x post --title "The sidebar has no shortcut" --bullet "Owner: add one." < Q12-post.md',
@@ -107,11 +112,11 @@ USAGES = {
     "post": 'lead/step.py <release> post [Q<n> | --title "<title>" [--bullet "<remark>"]] [--fact "<text>"]... [--new] '
             '[--owner X] [--root PATH] < the two sections',
     "record": 'lead/step.py <release> record Q<n> --decider you|lead [--option <n>] [--title "<title>"] [--fact "<text>"]... '
-              '[--files "a, b"] [--new-round] [--close | --backlog] [--compose [--go] --from <lead>] [--new] [--owner X] [--root PATH] < the body',
+              '[--files "a, b"] [--new-round] [--close | --backlog] [--compose [--go] --from <lead>] [--new] [--text] [--owner X] [--root PATH] < the body',
     "compose": 'lead/step.py <release> compose <D ids> [--epic E<n>] [--go] --from <lead> [--note "<text>"] [--new] '
                '[--owner X] [--root PATH]',
-    "go": "lead/step.py <release> go E<n> --from <lead> [--new] [--owner X] [--root PATH]",
-    "done": "lead/step.py <release> done E<n> [--blocked] [--owner X] [--root PATH]",
+    "go": "lead/step.py <release> go E<n> --from <lead> [--new] [--text] [--owner X] [--root PATH]",
+    "done": "lead/step.py <release> done E<n> [--blocked] [--text] [--owner X] [--root PATH]",
 }
 
 
@@ -297,10 +302,26 @@ def write_locked(folder, path, change):
         fcntl.flock(lock, fcntl.LOCK_UN)
 
 
-def next_line(out):
-    """The "Next:" lines from the output of queue/next.py."""
+def posted(text):
+    """True when the item text has a "## Details" section: the lead posted the item already (D50)."""
+    return any(not inside and line.strip() in (DETAILS, "## Details:") for line, inside in C.fence_flags(text))
+
+
+def next_line(out, text=False):
+    """The "Next:" lines from the output of queue/next.py (D50): "Next: none"; for an item never
+    posted (no "## Details"), the path and the text below it, as queue/next.py prints them; for a
+    posted item, one line "Next: <path> <title> (posted, in discussion)", and its text below it
+    only with text (--text, a lead that starts fresh)."""
     out = out.rstrip("\n")
-    return "Next: none" if out.strip() == "none" else f"Next: {out}"
+    if out.strip() == "none":
+        return "Next: none"
+    path, _, body = out.partition("\n")
+    if not posted(body):
+        return f"Next: {out}"
+    Q = C.load("lib/queue")
+    title = next((m.group(2) for m in map(Q.TITLE_RE.match, Q.body(body).split("\n")) if m), "")
+    line = " ".join(p for p in ("Next:", path.strip(), title, "(posted, in discussion)") if p)
+    return f"{line}\n{body}" if text else line
 
 
 def next_id(out):
@@ -447,7 +468,7 @@ def record(s, a):
     nxt = s.script("next", "queue/next.py")
     skip = next_id(nxt)
     w = s.waits(*(["--skip", skip] if skip else []), *new)
-    emit(ready, next_line(nxt), w)
+    emit(ready, next_line(nxt, a.text), w)
 
 
 def next_stub(own, folder):
@@ -519,7 +540,7 @@ def go(s, a):
     shown = m.group(1) if m else ", ".join(specs)
     nxt = s.script("next", "queue/next.py")
     w = s.waits(*new)
-    emit(line, f"Started: {a.epic}, specs {shown}, {len(ms)} milestones", next_line(nxt), w)
+    emit(line, f"Started: {a.epic}, specs {shown}, {len(ms)} milestones", next_line(nxt, a.text), w)
 
 
 def tracker_lines(folder, mid):
@@ -574,7 +595,7 @@ def done(s, a):
     held = s.waits("--held")
     w = s.waits("--new")
     new = [l[len("new: "):] for l in w.splitlines() if l.startswith("new: ")]
-    emit("\n".join(lines), next_line(nxt), ready, held, w,
+    emit("\n".join(lines), next_line(nxt, a.text), ready, held, w,
          "Push: " + push_line(s.release, f"{a.epic} {word}", new))
 
 
@@ -619,6 +640,7 @@ def build():
     p.add_argument("--go", action="store_true")
     p.add_argument("--from", dest="lead")
     p.add_argument("--new", action="store_true")
+    p.add_argument("--text", action="store_true", help=TEXT_HELP)
 
     p = verb("compose", "start an epic and its spec writer")
     p.add_argument("ids", nargs="+", metavar="D<n>")
@@ -632,10 +654,12 @@ def build():
     p.add_argument("epic", metavar="E<n>")
     p.add_argument("--from", dest="lead", required=True)
     p.add_argument("--new", action="store_true")
+    p.add_argument("--text", action="store_true", help=TEXT_HELP)
 
     p = verb("done", "the report of a done or blocked epic")
     p.add_argument("epic", metavar="E<n>")
     p.add_argument("--blocked", action="store_true")
+    p.add_argument("--text", action="store_true", help=TEXT_HELP)
     return ap, subs
 
 
