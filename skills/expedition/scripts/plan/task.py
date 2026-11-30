@@ -13,8 +13,11 @@ while the milestone is to-do. Without --milestone the task is in no milestone ye
 piece of work with its own module and milestone is plan/milestone.py add; a task's status is
 status/status.py.
 
-Refuses, writing nothing: a spec with no file, without the sections Modules, Tasks and
-Milestones, or done; an unknown module or milestone; a milestone that has started. Commits the spec, the task file and status.json.
+A spec that is done takes the task too and is in progress again (lib/status.py); the
+milestone rule above decides.
+
+Refuses, writing nothing: a spec with no file or without the sections Modules, Tasks and
+Milestones; an unknown module or milestone; a milestone that has started. Commits the spec, the task file and status.json.
 """
 import argparse
 import contextlib
@@ -76,8 +79,6 @@ def main():
             die(f"spec {a.spec} has no sections Modules, Tasks and Milestones in its folder: write its Task line by hand")
         doc = own.read_spec(path)
         data = st.build(folder, a.release)
-        if st.find(data, a.spec)[1]["status"] == "done":
-            die(f"spec {a.spec} is done and takes nothing: the work is a new spec")
         block = None
         if a.milestone:
             block = next((b for b in doc["blocks"] if b["name"] == a.milestone), None)

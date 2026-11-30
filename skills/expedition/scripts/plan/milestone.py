@@ -1,12 +1,17 @@
 #!/usr/bin/env python3
 """Add a piece of work to a spec: the next module, its task files and its milestone. A fix found
-during a run, follow-up work, a feedback item on a spec in progress, and each milestone of a new
-spec go this way.
+during a run, follow-up work, a feedback item on a spec in progress or done, and each milestone of
+a new spec go this way.
 
 Usage: python3 -I plan/milestone.py add <release> <spec> "<Name>" [--decision D<n>]
        [--task "<Task title>"]... [--type feat|bug] [--module 1.6.N] [--cites "Q3, Q4"]
        [--files a,b] [--depends "<milestone names>"] [--checks "<checks>"] [--epic E<n>]
        [--owner X] [--root PATH]
+
+A spec in progress and a spec that is done take work the same way: a done spec is in progress
+again, with its epic and the decision of the new work, until the new milestone has merged (the
+status rule, lib/status.py). New work is always a new milestone; a merged milestone is never
+reopened.
 
 A spec (sections 1.6 Modules, 2.1 Tasks, 2.2 Milestones) gets three additions, and the numbers
 only go up:
@@ -22,18 +27,13 @@ only go up:
 While the spec is in an epic: the block gets "- Starts: S<n>", the current sprint, and the name
 joins the Milestone cell of the spec's rows in the epic file. --decision also adds the decision
 to that epic (an Ownership row, and "epic: E<n>" in the decision file, which makes it in
-progress). A follow-up spec that joins an epic becomes an Ownership row.
+progress). --epic is accepted and not used.
 A spec in no epic yet gets the additions only; the go tags it.
 The tracker is run/trackers/NN-<name slug>-tracker.md.
 
-A spec that is done takes nothing (status.json).
-With --decision that is refused: the work is a new spec. Without, a fix becomes a follow-up
-spec NN.M with that one milestone, in the epic of <spec> while it has an unfinished row, else
-in the one running epic (--epic when several run).
-
 Refuses, writing nothing: a D id among --cites; a Q id with no item file; a decision with no
 decision file, superseded, or in another epic; a spec with no file or without the three
-sections; a done spec with --decision; an unknown --module; a milestone name already taken;
+sections; an unknown --module; a milestone name already taken;
 milestones that no longer schedule. Then each cited item is closed as done by an agent ("status:
 done" and "decider: agent", losing a "decision" and "option" line; the words come from
 lib/queue.py, as queue/item.py --move Autofix writes them), the blocked check runs, so an item
@@ -66,33 +66,7 @@ NUM_RE = re.compile(r"^\d{2}(?:\.\d+)?$")
 CITES_RE = re.compile(r"^Q\d+(\s*,\s*Q\d+)*$")
 D_RE = re.compile(r"^D(\d+)$")
 EPIC_RE = re.compile(r"^E(\d+)$")
-UNFINISHED = ("[ ]", "[~]", "·")
 die, load = C.die, C.load
-
-FOLLOW_UP = """---
-status: {status}
----
-# {num}: {title}
-- Epic: E{epic}
-
-## 1. Architecture
-
-### 1.1 Overview
-
-Follow-up of spec {spec}{cites}.
-
-### 1.2 Goals
-
-- Acceptance: the Verification list of each task holds.
-
-### 1.6 Modules
-
-## 2. Instructions for AI
-
-### 2.1 Tasks
-
-### 2.2 Milestones
-"""
 
 
 def main():
@@ -139,12 +113,10 @@ def main():
         if not m:
             die(f"bad decision '{a.decision}', expected like D58")
         decision = int(m.group(1))
-    want_epic = None
-    if a.epic:
-        m = EPIC_RE.match(a.epic)
-        if not m:
-            die(f"bad epic '{a.epic}', expected like E12")
-        want_epic = int(m.group(1))
+    # --epic stays valid for old callers (a script flag is never removed) and is not used:
+    # the work joins the spec named, done or not, in the spec's own epic.
+    if a.epic and not EPIC_RE.match(a.epic):
+        die(f"bad epic '{a.epic}', expected like E12")
     a.files = [f.strip().strip("`") for f in a.files.split(",") if f.strip()]
     own, sp = load("lib/ownership"), load("lib/specs")
     sp.check_title("name", a.name)
@@ -154,25 +126,10 @@ def main():
         die(f"the name is too long for its tracker file name ({len(C.slugify(a.name))} characters): 150 at most")
     root, folder = C.find_folder(a.release, a.owner, a.root)
     with open(C.lock_file(folder), "a") as lock:
-        run(a, own, root, folder, ids, decision, want_epic, lock)
+        run(a, own, root, folder, ids, decision, lock)
 
 
-def spec_done(own, st, folder, num, rows):
-    """True when the spec is finished: its status in status.json."""
-    return st.find(st.build(folder, folder.parent.name), num)[1]["status"] == "done"
-
-
-def grid_by_spec(own, folder):
-    """{spec number: [(epic, cells)]} of the grid (lib/ownership.py grid, from the status file)."""
-    out = {}
-    for label, cells in own.grid(folder)[1]:
-        m = re.match(r"^E(\d+)\s+(\d{2}(?:\.\d+)?)\s", label)
-        if m:
-            out.setdefault(m.group(2), []).append((int(m.group(1)), cells))
-    return out
-
-
-def run(a, own, root, folder, ids, decision, want_epic, lock):
+def run(a, own, root, folder, ids, decision, lock):
     sp, st = load("lib/specs"), load("lib/status")
     fcntl.flock(lock, fcntl.LOCK_EX)
     Q = load("lib/queue")
@@ -188,7 +145,6 @@ def run(a, own, root, folder, ids, decision, want_epic, lock):
     epic = own.spec_epic(path)
     if decision is not None:
         sp.check_decision(folder, decision, epic)
-    rows = grid_by_spec(own, folder)
     if not sp.new_form(text):
         die(f"spec {a.spec} has no sections Modules, Tasks and Milestones: add the work by hand")
     cites = ([f"D{decision}"] if decision is not None else []) + ids
@@ -205,36 +161,6 @@ def run(a, own, root, folder, ids, decision, want_epic, lock):
     deps += [d for d in extra if d not in deps]
 
     writes = {}
-    follow = spec_done(own, st, folder, a.spec, rows)
-    if follow:
-        if decision is not None:
-            die(f"spec {a.spec} is done and takes nothing: D{decision} is work for a new spec")
-        if not epic:
-            die(f"spec {a.spec} is in no epic")
-        running = sorted({e for lst in rows.values() for e, cells in lst if any(c in UNFINISHED for c in cells)})
-        if not running:
-            die("no epic is running: file a queue card instead (queue/item.py <release> Q \"<title>\")")
-        if want_epic:
-            if want_epic not in running:
-                die(f"E{want_epic} is not running; running: {', '.join(f'E{e}' for e in running)}")
-            epic = want_epic
-        elif epic not in running:
-            if len(running) > 1:
-                die(f"several epics run ({', '.join(f'E{e}' for e in running)}): pass --epic E<n>")
-            epic = running[0]
-        plan = folder / f"{a.release}-plan.md"
-        plan_text = own.read(plan)
-        taken = set(specs) | set(re.findall(r"^\|\s*(\d{2}(?:\.\d+)?)\s*\|", plan_text, re.M))
-        base = a.spec.split(".")[0]
-        last = max((int(n.split(".")[1]) for n in taken if re.fullmatch(re.escape(base) + r"\.\d+", n)), default=0)
-        num = f"{base}.{last + 1}"
-        slug = C.slugify(a.name)
-        tail = f" ({', '.join(ids)})" if ids else ""
-        path = folder / own.SPECS_DIR / f"{num}-{slug}" / f"{num}-{slug}.md"
-        text = FOLLOW_UP.format(num=num, title=a.name, epic=epic, spec=a.spec, cites=tail,
-                                status=st.STATUSES[0])
-        link = f"plan/specs/{num}-{slug}/{num}-{slug}.md"
-        writes[plan] = C.insert_row(plan_text, num, f"| {num} | [{a.name}]({link}) | E{epic} | {a.name} |")
     start = own.current_sprint(folder) if epic else None
 
     doc = own.read_spec(path) if path.is_file() else {"blocks": [], "tasks": {}, "modules": {}}
@@ -255,7 +181,7 @@ def run(a, own, root, folder, ids, decision, want_epic, lock):
     writes[path] = text
     stem = path.stem.split("-", 1)[1]
     tracker = own.milestone_tracker(folder, num, stem, len(doc["blocks"]), a.name)
-    if tracker.exists() and (doc["blocks"] or follow):
+    if tracker.exists() and doc["blocks"]:
         die(f"refusing to overwrite {tracker}")
     if not tracker.exists():
         head = f"# {num}: {a.name}, tracker"
@@ -265,14 +191,7 @@ def run(a, own, root, folder, ids, decision, want_epic, lock):
     if epic_file and epic_file.is_file() and decision is None:
         et = own.read(epic_file)
         table, err = own.read_table(et)
-        if follow:
-            if table is not None and not err:
-                table.append({"decision": None, "title": "", "files": a.files, "spec": num,
-                              "milestone": a.name, "sprint": ""})
-                writes[epic_file] = own.put_table(et, table)
-            else:
-                writes[epic_file] = et
-        elif table and not err and any(r["spec"] == num for r in table):
+        if table and not err and any(r["spec"] == num for r in table):
             for r in table:
                 if r["spec"] == num:
                     r["milestone"] = "; ".join(x for x in (r["milestone"], a.name) if x)
@@ -317,7 +236,7 @@ def run(a, own, root, folder, ids, decision, want_epic, lock):
         Q.write_data(folder)
     fcntl.flock(lock, fcntl.LOCK_UN)
     rel = tracker.relative_to(folder).as_posix()
-    what = f"follow-up spec {num} of spec {a.spec}: milestone" if follow else f"milestone of spec {num}:"
+    what = f"milestone of spec {num}:"
     if epic:
         col = own.compute(folder)["col"].get(a.name)
         print(f"{what} '{a.name}' in E{epic}, S{col}, tracker {rel}")
