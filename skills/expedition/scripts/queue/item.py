@@ -101,11 +101,15 @@ def main():
     if not C.RELEASE_RE.match(a.release):
         die(f"bad release '{a.release}', expected like v0.9.x")
     card_op = a.move or a.fact or a.depends or a.lookup
-    if sum(1 for x in (a.move, a.fact, a.depends, a.lookup) if x) > 1:
-        die("--move, --fact, --depends and --lookup are separate calls")
+    if a.lookup and (a.move or a.fact or a.depends):
+        die("--lookup is a separate call")
+    if sum(1 for x in (a.move, a.fact, a.depends) if x) > 1:
+        die("--move, --fact and --depends are separate calls")
     if card_op:
         if a.kind or a.title or a.source or a.bullet or a.new_round or a.option:
-            die("--move, --fact, --depends and --lookup take only a Q id and a lane, a text or on|off")
+            if a.lookup:
+                die("--lookup takes only a Q id and on or off")
+            die("--move, --fact and --depends take only a Q id and a lane or a text")
         if a.lookup and a.lookup[1] not in ("on", "off"):
             die(f"bad --lookup word '{a.lookup[1]}': on or off")
         if a.lookup and a.decider is not None:
