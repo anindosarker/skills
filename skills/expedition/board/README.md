@@ -46,7 +46,7 @@ Scripts are classic `<script src>` files that share one global scope, loaded in 
 ```
 {
   release: "v2.1.x",
-  updated: "2026-11-28 07:00",                                          local time, YYYY-MM-DD HH:MM
+  updated: "2026-11-28 07:00",                                          local time, YYYY-MM-DD HH:MM: the time of this write
   roots:   { plan: "/abs/plan/folder", status: "/abs/status/root" },   only in dashboard.data.js
   sources: { ... },                                                     for people, not shown
   rows: [{ kind, id, label, title, status, turn, ready, command, hold, depends_on, decider, decision, reason, progress, root, file, notes, details, options, option_list }]
@@ -118,6 +118,10 @@ Turn. An item that is `done`, `archived` or `backlog` has `turn: ""`. For every 
 | task | every other case | `agent` |
 
 The title's "N need you" counts the rows with `turn: you`.
+
+In discussion. A queue row that is `to-do` with `turn: you` (its item file has `## Options:`) is the item open in chat: the lead stores each post of it in the item file ([../reference/discuss.md](../reference/discuss.md), Item format, Storing). The page shows the tag "in discussion" on its row and its card in the Queue view and in the Dashboard view, and in its side panel. The tag is a sign, not a status word: no filter and no sort reads it, and the row counts in "N need you" as before.
+
+The label. The label "updated ..." in the header shows when the page data was last written: the newer of `updated` of `status.data.js` (the last status change, from `data/status.json`) and `updated` of `dashboard.data.js` (the time of each write of the page data). Its tooltip shows the same time. Without `dashboard.data.js` the label shows `updated` of `status.data.js`.
 
 Decider:
 
