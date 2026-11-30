@@ -1,7 +1,7 @@
 # [release] plan
 
 <!--
-The index of a release. A script adds one row per spec; the goals are written by hand.
+The index of a release. A script adds one row per spec; the lead writes the goals.
 Example of a filled file: ../example/v1.0.x/owner/v1.0.x-plan.md.
 -->
 

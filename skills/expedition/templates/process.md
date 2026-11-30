@@ -4,8 +4,7 @@ updated: [YYYY-MM-DD HH:MM]
 # Process, [release]
 
 <!--
-Project facts only. A topic exists only when this project has something to say about it.
-`updated` is the time the facts in this file were last checked or changed. The agent that audits the file or changes a rule sets it in the same edit.
+The project facts of a release, one topic per fact. The lead writes it and sets `updated` in each edit.
 Example of a filled file: ../example/v1.0.x/owner/process.md.
 -->
 
