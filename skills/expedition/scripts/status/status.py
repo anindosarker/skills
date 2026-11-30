@@ -6,6 +6,7 @@ Usage: python3 -I status/status.py <release> set <id> "<status>" [--reason "<tex
        python3 -I status/status.py <release> get <id>
        python3 -I status/status.py <release> list [--status "<status>"] [--kind epic|spec|milestone|task]
        python3 -I status/status.py <release> drop <id>
+       python3 -I status/status.py <release> render
        [--owner X] [--root PATH]
 
 <id>: a task is "<spec>-<number>" (27-03), a milestone its tracker file name without
@@ -33,6 +34,13 @@ It writes in the one release folder every script writes in (lib/common.py one_co
 checkout's copy), also when it is run from a milestone worktree that holds its own copy of the
 plan folder; the Verification boxes of a task are read from the caller's copy, where the
 builder ticked them.
+
+render writes the page again from the files: it installs the page (sprints/swimlanes.py
+install_dashboard) and writes status.data.js, dashboard.data.js and dashboard.json (lib/status.py
+write_page_data, lib/dashboard.py write). It changes no status and no plan file, makes no commit,
+and prints one line, "<release>: page written". The lead runs it after a targeted edit of a plan
+file, and the watcher (run/nudge-watch.sh) runs it for a release whose plan files are newer than
+its page data (D44).
 
 get prints "<id>: <status>", with the reason in brackets. list prints one line per item,
 "<kind> <id>: <status> (<reason>) <name>", filtered by --status and --kind.
@@ -69,13 +77,30 @@ def line(st, folder, kind, e):
     return f"{kind} {e['id']}: {e['status']}{why} {e.get('name') or e.get('title') or ''}".rstrip()
 
 
+def render(folder):
+    """The page and its data from the files, and nothing else (D44). lib/status.py write_page_data
+    writes status.data.js and then calls lib/queue.py write_data, which also runs the blocked check
+    of the items and writes queue.md when it is not in step: plan files. Here that call writes the
+    dashboard data only (lib/dashboard.py write), so a render changes no plan file."""
+    C.load("sprints/swimlanes").install_dashboard(folder)
+    q, dash = C.load("lib/queue"), C.load("lib/dashboard")
+    full = q.write_data
+    q.write_data = dash.write
+    try:
+        C.load("lib/status").write_page_data(folder)
+    finally:
+        q.write_data = full
+
+
 def main():
     ap = argparse.ArgumentParser(
         usage='status/status.py <release> set <id> "<status>" [--reason "<text>"] [--commit <sha>]\n'
               "       status/status.py <release> get <id>\n"
-              '       status/status.py <release> list [--status "<status>"] [--kind epic|spec|milestone|task]')
+              '       status/status.py <release> list [--status "<status>"] [--kind epic|spec|milestone|task]\n'
+              "       status/status.py <release> drop <id>\n"
+              "       status/status.py <release> render")
     ap.add_argument("release")
-    ap.add_argument("action", choices=("set", "get", "list", "drop"))
+    ap.add_argument("action", choices=("set", "get", "list", "drop", "render"))
     ap.add_argument("rest", nargs="*")
     ap.add_argument("--reason", default="")
     ap.add_argument("--commit", default="")
@@ -92,6 +117,18 @@ def main():
     # Verification boxes there. Every write goes to the one folder find_folder gives.
     top = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True).stdout.strip()
     mine = Path(top) / folder.relative_to(root) if top and not a.root else None
+    if a.action == "render":
+        if a.rest:
+            C.die("render takes no id")
+        with open(C.lock_file(folder), "a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            try:
+                render(folder)
+            except OSError as e:
+                C.die(f"page not written ({e}): make {folder / 'status'} writable, then run render again")
+            fcntl.flock(lock, fcntl.LOCK_UN)
+        print(f"{a.release}: page written")
+        return
     if a.action == "list":
         want = a.status or None
         if a.rest or (want and want not in st.STATUSES):
