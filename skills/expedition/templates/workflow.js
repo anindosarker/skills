@@ -13,6 +13,9 @@
 // The runner runs sprints/mark.py <release> <tracker stem> wait whenever a result leaves the tracker waiting.
 // A blocked result is a stop: the runner runs sprints/mark.py <release> <tracker stem> stop. The merger marks the
 // merge itself (sprints/mark.py ... merge, right after the merge commit in ROOT); the runner repeats it as the fallback.
+// The step the dashboard page shows on the milestone (sprints/mark.py <release> <tracker stem> step <step>, see stepMark):
+// launch sets build; the first agent of the review stage (the files checker, or the reviewer when the files check is off)
+// runs step review, the verifier step checks, and the merger step merge before it merges.
 // Copy, then edit meta, INTEGRATION, RELEASE_LABEL, RELEASE_PREFIX, RELEASE_EPIC, GATE_JUDGED, MIRROR,
 // the RUN_* switches, SERIAL_GATES, SHIP_PARTIAL, RELEASE_MILESTONE, MERGED_MILESTONES, STOPPED_MILESTONES, MILESTONES, BASE_SHA
 // and SPECIFICS. Keep the rest.
@@ -34,6 +37,9 @@ const RELEASE = PLANS.split('/')[2] // the release folder name, e.g. v0.9.x
 const MARK = '~/.claude/skills/expedition/scripts/sprints/mark.py' // the milestone's status, by the run's verbs
 const STATUS = '~/.claude/skills/expedition/scripts/status/status.py' // task statuses, in a release with status/data/status.json
 const stems = (p) => [].concat(p.tracker).map(t => t.split('/').pop().replace(/-tracker\.md$/, '')) // mark.py names a milestone by its tracker stem
+// stepMark(p, step): the first line of a stage prompt; it sets the step of every tracker stem of the entry, as the merge mark does.
+const stepMark = (p, step) => `First run ${stems(p).map(s => `\`python3 -I ${MARK} ${RELEASE} ${s} step ${step}\``).join(' and ')} from ${ROOT}: it sets the step the dashboard page shows on the milestone and makes no commit. A refusal (one line: the milestone is not in progress) is expected and does not stop you.
+`
 const INTEGRATION = '<integration branch>'
 const MIRROR = 'dev' // the staging branch: untouched during the sprints, fast-forwarded to INTEGRATION once after the last feature column (process.md P1)
 const RELEASE_LABEL = '<release label>'
@@ -120,7 +126,7 @@ How to work:
 - Push after each task; no PR: a milestone merges into ${INTEGRATION} on its recorded local checks (process.md P1). Do not wait for CI.
 Return: blocked, blockedReason (when blocked), head (short sha after your last push), commits (sha and subject, in order), notes (facts the reviewer and verifier need), attention (what needs the owner; usually empty).`
 
-const reviewPrompt = (p, round, prior) => `You are the reviewer for milestone ${p.id}, round ${round}. Review the branch ${p.branch} on worktree ${p.wt}: \`git diff ${BASE_SHA}..HEAD\` plus \`git log --oneline ${BASE_SHA}..HEAD\`, against the epic ${list(p.plan)} (its milestone block, and, when the block has a "- Tasks:" line, the task files it lists with their modules in section 1.6), ${PLANS}/decisions.md and the project standards (cite the section for each finding).
+const reviewPrompt = (p, round, prior) => `${round === 1 && !RUN_FILES_CHECK ? stepMark(p, 'review') : ''}You are the reviewer for milestone ${p.id}, round ${round}. Review the branch ${p.branch} on worktree ${p.wt}: \`git diff ${BASE_SHA}..HEAD\` plus \`git log --oneline ${BASE_SHA}..HEAD\`, against the epic ${list(p.plan)} (its milestone block, and, when the block has a "- Tasks:" line, the task files it lists with their modules in section 1.6), ${PLANS}/decisions.md and the project standards (cite the section for each finding).
 ${RULES(p)}
 Review for: correctness against the epic (every "does" done, every "does NOT" respected), a finding that contradicts an accepted decision (set contradictsDecision=true and say which), dead code, docs and changelog accuracy, tracker completeness, the project's forbidden patterns, missing commit trailer. Read the actual files; do not trust commit messages. Run the cheap checks yourself.
 ${round > 1 && prior ? `Round ${round} is incremental: review only \`git diff ${prior.head}..HEAD\` (the fixer's commits), not the whole branch. Confirm each previous finding was fixed or re-raise it. ${quoted('The previous round findings and the fixer\'s notes follow.', prior)}` : ''}
@@ -131,7 +137,7 @@ ${quoted('The review findings follow.', findings, `Your edits stay within the fi
 ${RULES(p)}
 One commit per concern, pushed. Re-record in ${list(p.tracker)} every check you reran after a code change (command, commit, result). Return blocked (true only when a finding cannot be fixed without contradicting an accepted decision), blockedReason, head, commits, notes (per finding: fixed or declined, and why), attention.`
 
-const verifyPrompt = (p) => `You are the verifier for milestone ${p.id} on worktree ${p.wt}, branch ${p.branch}. Read the Checks section of ${list(p.tracker)} first. Do NOT rerun a check recorded there whose commit is HEAD, or whose \`git diff --name-only <recorded commit>..HEAD\` touches only plan files and the changelog. Run only the checks of the Checks section of ${list(p.plan)} ("2.3 Checks", or "2.2 Checks" in a spec with "### Milestone:" blocks) that are missing, from a clean tree, in parallel where independent, and record them. The long checks (pages check, Storybook build, browser tests per base) run here once, every base concurrently, never per task. CI is the second run for tsc, lint, tests and builds; do not repeat those locally when recorded green.
+const verifyPrompt = (p) => `${stepMark(p, 'checks')}You are the verifier for milestone ${p.id} on worktree ${p.wt}, branch ${p.branch}. Read the Checks section of ${list(p.tracker)} first. Do NOT rerun a check recorded there whose commit is HEAD, or whose \`git diff --name-only <recorded commit>..HEAD\` touches only plan files and the changelog. Run only the checks of the Checks section of ${list(p.plan)} ("2.3 Checks", or "2.2 Checks" in a spec with "### Milestone:" blocks) that are missing, from a clean tree, in parallel where independent, and record them. The long checks (pages check, Storybook build, browser tests per base) run here once, every base concurrently, never per task. CI is the second run for tsc, lint, tests and builds; do not repeat those locally when recorded green.
 ${RULES(p)}
 Rerun the epic's "Acceptance:" check (section 1.2) once and record it. No PR exists for a milestone (process.md P1): the main session merges on the recorded checks.
 Append or extend the Checks section in ${list(p.tracker)} with one line per check and who ran it, commit ("docs(plan): milestone ${p.id} checks"), push.${RUN_MERGE ? '' : ` This run stops before the merge: when every check passes, say what the lead checks or does before the merge, in a few words, in the same commit: as the "Status:" line of ${list(p.tracker)}, "waiting (lead: <what>)", when the release folder has no status/data/status.json; as one bullet under "## Attention" of that tracker when it has the file.`}
@@ -158,7 +164,7 @@ Rules that bind you: read ${PROCESS_FILE} first (the project facts: branches, me
 ${DATA_RULE}
 - Your final text is a return value for a script, not a message to a human.`
 
-const filesCheckPrompt = (p, b) => `You are the files checker for milestone ${p.id} on worktree ${p.wt}, branch ${p.branch} (head ${b.head}). Run \`git diff ${BASE_SHA}..HEAD --stat\` and compare the touched files with the Files owned line of the milestone's block and the file list in sections 1.4 and 1.6 of ${list(p.plan)} (when the block has no Files owned line, use the files its task files and section 1.4 name). Plan files under ${PLANS}, the changelog and generated copies the epic names count as listed.
+const filesCheckPrompt = (p, b, tag = '') => `${tag ? '' : stepMark(p, 'review')}You are the files checker for milestone ${p.id} on worktree ${p.wt}, branch ${p.branch} (head ${b.head}). Run \`git diff ${BASE_SHA}..HEAD --stat\` and compare the touched files with the Files owned line of the milestone's block and the file list in sections 1.4 and 1.6 of ${list(p.plan)} (when the block has no Files owned line, use the files its task files and section 1.4 name). Plan files under ${PLANS}, the changelog and generated copies the epic names count as listed.
 ${RULES(p)}
 Do not edit files. Return filesMatch (true when no file is extra or missing), extra (touched, not listed), missing (listed, not touched), notes.`
 
@@ -171,7 +177,7 @@ Do not edit files. Your final text is a return value for a script. Return pass a
 
 const mergePrompt = (p, v) => `You are the merger for milestone ${p.id}. Verify is green on ${p.branch} (head ${v.head}).
 ${ROOT_RULES}
-Steps, from ${ROOT}: fetch; check out ${INTEGRATION} and fast-forward it to origin; \`git merge --no-ff origin/${p.branch}\` with the subject \`merge: ${p.title} (${p.epic})\`; push; delete ${p.branch} local and remote. When the release folder has no status/data/status.json, set the "Status:" line of ${list(p.tracker)} to "done (<merge sha>)" and commit those paths only ("docs(plan): milestone ${p.id} merged"); when it has the file there is no such line. Then run ${stems(p).map(s => `\`python3 -I ${MARK} ${RELEASE} ${s} merge --commit <merge sha>\``).join(' and ')} from ${ROOT} (it stores the merge, draws the grid and commits; it never pushes), push. Never touch ${MIRROR}: it is fast-forwarded once, after the last feature column (process.md P1). A conflict: abort the merge, return mergeSha "" and the conflicting files in attention.
+Steps, from ${ROOT}: first run ${stems(p).map(s => `\`python3 -I ${MARK} ${RELEASE} ${s} step merge\``).join(' and ')} (it sets the step the dashboard page shows and makes no commit; a refusal of one line, the milestone is not in progress, is expected and does not stop you); fetch; check out ${INTEGRATION} and fast-forward it to origin; \`git merge --no-ff origin/${p.branch}\` with the subject \`merge: ${p.title} (${p.epic})\`; push; delete ${p.branch} local and remote. When the release folder has no status/data/status.json, set the "Status:" line of ${list(p.tracker)} to "done (<merge sha>)" and commit those paths only ("docs(plan): milestone ${p.id} merged"); when it has the file there is no such line. Then run ${stems(p).map(s => `\`python3 -I ${MARK} ${RELEASE} ${s} merge --commit <merge sha>\``).join(' and ')} from ${ROOT} (it stores the merge, draws the grid and commits; it never pushes), push. Never touch ${MIRROR}: it is fast-forwarded once, after the last feature column (process.md P1). A conflict: abort the merge, return mergeSha "" and the conflicting files in attention.
 Return mergeSha, notes, attention.`
 
 const gatePrompt = (sprint) => `You are the release check for this release: milestones ${sprint.merged.join(', ')} merged into ${INTEGRATION}. Run the check of ${RELEASE_EPIC} on ${INTEGRATION} in ${ROOT}, every base it names, ${SERIAL_GATES ? 'one base after another' : 'bases concurrently on separate ports'}. Captures go to the scratchpad the release epic names, never the repo.
@@ -210,7 +216,7 @@ async function build(p) {
 }
 
 async function filesCheck(p, build, tag = '') {
-  const check = await agent(filesCheckPrompt(p, build), { label: `files-check:${p.id}${tag}`, phase: `Milestone ${p.id} review`, schema: FILES_CHECK_SCHEMA, model: 'opus' })
+  const check = await agent(filesCheckPrompt(p, build, tag), { label: `files-check:${p.id}${tag}`, phase: `Milestone ${p.id} review`, schema: FILES_CHECK_SCHEMA, model: 'opus' })
   if (!check) return blocked(p, 'files check returned no result', { build })
   if (!check.filesMatch) return { milestone: p.id, status: 'files-mismatch', build, check, attention: [...check.extra.map(f => `extra: ${f}`), ...check.missing.map(f => `missing: ${f}`)] }
   return { check }
