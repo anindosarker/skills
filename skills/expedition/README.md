@@ -25,7 +25,8 @@ Expedition is a skill for long work that does not fit one session. It keeps the 
 ```
 expedition/
   SKILL.md  README.md  CHANGELOG.md  evals.json
-  reference/    11: discuss, plan, planning-guidelines, run, tick, triage, files, formats, scripts, first-run, migrate
+  reference/    12: discuss, plan, planning-guidelines, run, tick, triage, files, formats, scripts, first-run, migrate, playbooks
+                playbooks/ (2): long-work, quick-iteration
   templates/    14: plan, spec, task, epic, epic-messages, queue-item, queue-list, decision, decisions-list,
                 process, tracker, runner-brief, runner-settings.json, workflow.js
   board/        6: README.md, dashboard.html, src/ (core.js, parts.js, views.js, style.css)
@@ -43,7 +44,7 @@ expedition/
 ```
 
 - `SKILL.md` holds the rules for the agent and the skill's version; `CHANGELOG.md` says what each version changed; `evals.json` holds the test scenes of the skill.
-- `reference/` has one file per stage (discuss, plan, run, triage), then files, formats, scripts, the first run and the migrations.
+- `reference/` has one file per stage (discuss, plan, run, triage), then files, formats, scripts, the first run, the migrations, and the playbooks: the list `playbooks.md` and one file per playbook in `playbooks/`.
 - `templates/` has the shape of each file the agent writes; `example/` is one small release with every kind of file filled in.
 - `board/` is the dashboard page; `scripts/` holds the commands that do the mechanical steps, and `scripts/migrate/` one folder per version step, each with a guide.
 
