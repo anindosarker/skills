@@ -9,8 +9,10 @@ archived item carries a short reason. The key "statuses" of the file is STORED, 
 time and merge commit of each milestone, and the status, reason and changed time of each task.
 Counted on every write (rollup): the status of a spec, an epic and a sprint, from the milestones
 inside. An epic is counted so only once it has gone (a "starts:" value); before that it is
-to-do, and blocked with the reason DELEGATE_REASON while every row of its Ownership table has a
-Spec cell (epic_state). Its entry has "reason" there.
+in progress from the owner's compose (D44), and blocked with the reason DELEGATE_REASON while
+every row of its Ownership table has a Spec cell and its file has no "go: given" line (D43).
+epic_state has the whole rule. An epic entry also has "step" (EPIC_STEPS or "") and "changed",
+the time its status or step last changed (a build that changes neither keeps the stored time).
 This file is also the store of each milestone's "sprint" (spec 04, D13: kept for a started
 milestone, placed again for the others by lib/ownership.py compute, which reads the started
 columns from here) and of "launched", true from its first sprints/mark.py launch on;
@@ -79,6 +81,10 @@ CLOSED = ("done", "archived")
 MARKS = {"to-do": "·", "in progress": "[ ]", "blocked": "[~]", "done": "[x]", "archived": "[!]"}
 OWNER_REASON = "waits for the owner's look"
 DELEGATE_REASON = "waits for delegate"
+# The step of an epic (D44): its specs are written, the go ran and no builder has started, a
+# builder works. An epic in no step has "".
+EPIC_STEPS = ("specs", "run starts", "build")
+GO_KEY, GO_VALUE = "go", "given"  # the front matter line of a go given in advance (D43)
 KINDS = ("sprints", "epics", "specs", "milestones", "tasks")
 PENDING = "status/data/.pending"  # the list of a failed commit of an older script; the sync removes it
 COMMIT_RE = re.compile(r"^[0-9a-f]{7,40}$")
@@ -273,6 +279,7 @@ def build(folder, release, stored=None):
         cite = next((c for c in o.read_spec(p)["modules"].values() if c), None)
         specs[-1]["decider"] = decider(f"D{cite[0]}" if cite else "")
     epics = []
+    old_e = {e.get("id"): e for e in (load(folder) or {}).get("epics", []) if isinstance(e, dict)}
     for n in o.epic_numbers(folder):
         mine = [s for s in specs if s["epic"] == f"E{n}"]
         head = re.search(rf"^# E{n}:?[ \t]+(\S.*?)[ \t]*$", C.read(o.epic_path(folder, n)), re.M)
@@ -280,9 +287,12 @@ def build(folder, release, stored=None):
                       "status": rollup(s["status"] for s in mine),
                       "specs": [s["id"] for s in mine]})
     for e in epics:
-        word, why = epic_state(o, folder, int(e["id"][1:]), e["status"], milestones, tasks)
+        word, why, step = epic_state(o, folder, int(e["id"][1:]), e["status"], milestones, tasks)
         specs_ = e.pop("specs")
-        e.update(status=word, reason=why, decider="you", specs=specs_)
+        was = old_e.get(e["id"])
+        same = was is not None and was.get("status") == word and was.get("step", "") == step
+        e.update(status=word, reason=why, step=step, changed=was.get("changed", "") if same else now(),
+                 decider="you", specs=specs_)
     sprints = []
     for c in sorted({int(m["sprint"][1:]) for m in milestones if m["sprint"]}):
         inside = [m["status"] for m in milestones if m["sprint"] == f"S{c}"]
@@ -337,23 +347,33 @@ def deciders(folder):
 
 
 def epic_state(o, folder, n, counted, milestones, tasks):
-    """(status, reason) of epic n, from its file: with a "starts:"
-    value (the owner said delegate) the status counted from its specs, blocked with the reason
-    of its first blocked milestone (else task); without one, blocked with DELEGATE_REASON when
-    its Ownership table has a row and every row has a Spec cell (the specs are ready), else
-    to-do (the specs are being written)."""
+    """(status, reason, step) of epic n, from its file (spec 22, module 1.6.2; D43, D44):
+    - no row in its Ownership table (the stub of the next epic): to-do;
+    - with a "starts:" value (the go ran) the status counted from its specs: to-do counts as in
+      progress with the step "run starts", in progress has the step "build", blocked has the
+      reason of its first blocked milestone (else task), done and archived stay;
+    - else a row with no Spec cell (the specs are being written): in progress, step "specs";
+    - else (the specs are ready) blocked with DELEGATE_REASON, or in progress with the step
+      "specs" when the file has the line "go: given" (the go given in advance)."""
+    text = C.read(o.epic_path(folder, n))
+    rows, _ = o.read_table(text)
     if o.SPRINT_VALUE_RE.match(o.epic_starts(folder).get(n) or ""):
+        if counted == STATUSES[0]:
+            return "in progress", "", EPIC_STEPS[1]
+        if counted == "in progress":
+            return counted, "", EPIC_STEPS[2]
         if counted != "blocked":
-            return counted, ""
+            return counted, "", ""
         mine = [m for m in milestones if m["epic"] == f"E{n}"]
         ids = {m["id"] for m in mine}
         held = [m for m in mine if m["status"] == "blocked"]
         held += [t for t in tasks if t["milestone"] in ids and t["status"] == "blocked"]
-        return counted, next((x["reason"] for x in held if x["reason"]), "")
-    rows, _ = o.read_table(C.read(o.epic_path(folder, n)))
-    if rows and all(r["spec"] for r in rows):
-        return "blocked", DELEGATE_REASON
-    return STATUSES[0], ""
+        return counted, next((x["reason"] for x in held if x["reason"]), ""), ""
+    if not rows:
+        return STATUSES[0], "", ""
+    if all(r["spec"] for r in rows) and o.front_matter(text).get(GO_KEY) != GO_VALUE:
+        return "blocked", DELEGATE_REASON, ""
+    return "in progress", "", EPIC_STEPS[0]
 
 
 def save(folder, data):
