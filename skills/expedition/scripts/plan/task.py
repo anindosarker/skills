@@ -9,12 +9,18 @@ feat; NN is the next task number of the spec) and the line
 "- NN <Title> · module 1.6.N · tasks/NN-<slug>.md" at the end of 2.1 Tasks. --module names the
 task's module: default the module of the milestone's first task, else the spec's last module.
 --milestone adds the number to that milestone's "- Tasks:" line; a task joins a milestone only
-while the milestone is to-do. Without --milestone the task is in no milestone yet. A new
+while the milestone is to-do. Without --milestone the task is in no milestone yet, which a
+spec allows only while one of its milestones is to-do (the next one takes the task). A new
 piece of work with its own module and milestone is plan/milestone.py add; a task's status is
 status/status.py.
 
-Refuses, writing nothing: a spec with no file, without the sections Modules, Tasks and
-Milestones, or done; an unknown module or milestone; a milestone that has started. Commits the spec, the task file and status.json.
+A spec is not refused because it is done; it has no to-do milestone, so the rules above refuse
+the task. New work on a spec whose milestones have all started or merged is always a new
+milestone (plan/milestone.py add), on a done spec too.
+
+Refuses, writing nothing: a spec with no file or without the sections Modules, Tasks and
+Milestones; an unknown module or milestone; a milestone that has started; no --milestone on a
+spec that has no to-do milestone. Commits the spec, the task file and status.json.
 """
 import argparse
 import contextlib
@@ -76,8 +82,6 @@ def main():
             die(f"spec {a.spec} has no sections Modules, Tasks and Milestones in its folder: write its Task line by hand")
         doc = own.read_spec(path)
         data = st.build(folder, a.release)
-        if st.find(data, a.spec)[1]["status"] == "done":
-            die(f"spec {a.spec} is done and takes nothing: the work is a new spec")
         block = None
         if a.milestone:
             block = next((b for b in doc["blocks"] if b["name"] == a.milestone), None)
@@ -88,6 +92,13 @@ def main():
             if state != st.STATUSES[0]:
                 die(f"milestone '{a.milestone}' is {state}: a task joins a milestone only while it is "
                     "to-do; add the work as its own milestone (plan/milestone.py add)")
+        else:
+            # A task in no milestone is run only by a later to-do milestone. Without one, nothing
+            # would run or close it, and a done spec would stay in progress for good.
+            states = {m["name"]: m["status"] for m in data["milestones"] if m["spec"] == a.spec}
+            if not any(states.get(b["name"], st.STATUSES[0]) == st.STATUSES[0] for b in doc["blocks"]):
+                die(f"spec {a.spec} has no to-do milestone, so a task in no milestone would never run: "
+                    f"add the work as its own milestone, plan/milestone.py add {a.release} {a.spec} \"<Name>\"")
         module = a.module or (block["tasks"][0]["module"] if block and block["tasks"] else None) \
             or (list(doc["modules"])[-1] if doc["modules"] else None)
         if module not in doc["modules"]:

@@ -88,6 +88,17 @@ Each stage has one file. Read it whole when the stage starts, and again after a 
 - **Stage 4, triage.** The lead reads [reference/triage.md](reference/triage.md) when the run's queue items come back. The short form is below.
 - File layout and conventions: [reference/files.md](reference/files.md). File formats (decisions, queue, epic file, tracker, status, handoff): [reference/formats.md](reference/formats.md). The shape of each authored file: [templates/](templates/). One small release with every kind of file filled in, to read before writing a file of that kind: [example/](example/README.md).
 
+## Playbooks
+
+A playbook is a guide for one mode of work, not a rule. The list: [reference/playbooks.md](reference/playbooks.md). The playbooks: [long work](reference/playbooks/long-work.md), [quick iteration](reference/playbooks/quick-iteration.md).
+
+- Long work is the default. It needs no word and no line in `process.md`.
+- The lead reads the list at the start of a release and when the work changes its shape. It reads a playbook file only when the playbook's line fits the work.
+- Switch on: when the work fits a playbook, the lead says so in one line. On the owner's word, or when the owner asks for the playbook, the lead copies the lines of the playbook's `## Process file` into the release's `process.md`, sets its `updated` line, and types `RULES: process.md, <why>` into a live runner.
+- Switch off: on the owner's word, the lead takes those lines out of `process.md`, sets its `updated` line, and sends the same `RULES` line.
+- The runner, the spec writer and the builders read no playbook file. They follow `process.md`.
+- The commands of a project (lint, build, ports, folders) are never in a playbook. They are in `process.md`.
+
 ## Process notes
 
 The P rules printed below bind this session. After a handoff, a compaction or a RUN line, re-read the file with `python3 -I ${CLAUDE_SKILL_DIR}/scripts/plan/process.py <release>` before any other step, and the stage file named under Stages.
@@ -140,7 +151,7 @@ Folded into stage 1: the run's items are queue items and come up through `queue/
 
 - First pass, no owner: the screen ([reference/discuss.md](reference/discuss.md), Screen) on every item; every item that is not a real choice (see Owner input) gets its decision written at once with `--source Q<n> --decider lead` and its follow-up routed, or the Lead-side close. Then the settled list, then the real choices, one per message, among the other items.
 - For a real choice, the explicit word sets the item's `status` (Explicit word): `done` through `queue/item.py D --source Q<n> --option <n> --decider you`, `backlog` through `queue/item.py --move Q<n> Later`, `archived` through `queue/item.py --move Q<n> Dropped --decider you`.
-- Minor follow-up: a new module, task and milestone in the spec it follows while that spec is not done, `plan/milestone.py add <release> <spec> "<Name>" --decision D<n>`; a done spec takes nothing, so its follow-up is a new spec. A fix with no decision during a run: the same command without `--decision`; on a done spec it makes the follow-up spec `NN.M`. Major follow-up: a new release folder.
+- Minor follow-up: a new module, task and milestone in the spec it follows, `plan/milestone.py add <release> <spec> "<Name>" --decision D<n>`. A done spec takes the work too: the spec, its epic and the decision are `in progress` again until the new milestone has merged. A fix with no decision during a run: the same command without `--decision`. Major follow-up: a new release folder.
 - Handoff: only when the owner asks.
 
 ## Scripts

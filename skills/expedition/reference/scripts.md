@@ -248,16 +248,17 @@ For any session that is about to run a command of the skill: how to run them, th
   - the block `#### 2.2.N Milestone: <Name>` (`Tasks`, `Files owned` when `--files`, `Depends on` every other milestone owning one of those files plus `--depends`);
   - the tracker `run/trackers/NN-<name slug>-tracker.md`.
 - For a spec in an epic: `- Starts: S<n>`, the current sprint, and with `--decision` the decision's Ownership row in the epic file and its `epic: E<n>` line.
-- A done spec: refused with `--decision`; without, the follow-up spec `NN.M` with that one milestone in a running epic (`--epic` when several run).
+- A done spec takes the work as a spec in progress does, with and without `--decision`: the spec, its epic and the cited decision are `in progress` again until the new milestone has merged. It never makes a follow-up spec `NN.M`. `--epic` is accepted and not used.
 - Closes each cited item as fixed by a run agent: `status: done` and `decider: agent` in its item file, without its `decision` and `option` lines, then the blocked check and `queue.md` written again. Then it reruns `sprints/refresh.py` and the page data, commits under the `.ids.lock` lock and prints one line naming spec, milestone, sprint and tracker.
 - Refuses, writing nothing: a D id in `--cites`, an unknown item (a Q id with no item file in `queue/`), decision, module or spec, a superseded decision or one in another epic, a taken milestone name, milestones that no longer schedule
-- When: each milestone of a new spec, a feedback item on a spec in progress, a fix found during a run
+- When: each milestone of a new spec, a feedback item on a spec in progress or done, a fix found during a run
 
 ### plan/task.py
 
 - Command: `python3 -I <skill>/scripts/plan/task.py add v0.<n>.x <spec> "<Title>" [--module 1.6.N] [--milestone "<name>"] [--type feat|bug]`
 - Does: writes the task file `tasks/NN-<slug>.md` (`status: to-do`) and its pointer line; with `--milestone` adds the number to that milestone's `Tasks` line.
-- Refuses a done spec, an unknown module or milestone, a milestone that has started
+- A done spec has no `to-do` milestone, so its new work is `plan/milestone.py add`.
+- Refuses an unknown module or milestone, a milestone that has started, and a task without `--milestone` on a spec with no `to-do` milestone (a done spec, or one whose milestones have all started): the work is then `plan/milestone.py add <release> <spec> "<Name>"`
 - When: one more task for a module, or for a milestone not yet started
 
 ### status/status.py

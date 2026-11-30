@@ -63,7 +63,7 @@ Part 1, what the plan file must carry. A plan written by the bundled guidelines 
   - One `- Acceptance:` line per spec.
   - No open question in a plan file. The report flags each line that ends in `?`.
   - A `status:` front matter line that differs from `status/data/status.json`: a status edited by hand.
-- Growth: a spec whose status is not `done` takes a new module, task files and a milestone at any time (`plan/milestone.py add`). Each new piece of work is its own milestone; a task joins an existing milestone only while that milestone is `to-do`. A spec that is `done` takes nothing: work on the same subject is a new spec.
+- Growth: a spec takes a new module, task files and a milestone at any time (`plan/milestone.py add`), also when it is `done`. A done spec that takes work is `in progress` again, with its epic and the decision of the new work, and `done` again when the new milestone has merged. Each new piece of work is its own milestone; a task joins an existing milestone only while that milestone is `to-do`, and a merged milestone is never reopened.
 - Status: five words, `to-do`, `in progress`, `blocked`, `done`, `archived`; `blocked` and `archived` carry a short reason. `backlog`, the sixth status word, is for a queue item only and is never used for an epic, a spec, a milestone or a task. A planned epic is `blocked`, `waits for delegate`, until the go. `status/data/status.json` is the only store, for every epic, spec, milestone and task; `status/status.py` and `sprints/mark.py` are its only writers. A milestone is `done` only by its merge (`sprints/mark.py ... merge --commit <sha>`); a spec is counted from its milestones and its tasks, an epic from its specs. The `status:` line of a task, spec or epic file and the page data are copies it writes; `sprints/grid.py` prints the grid from it. Nobody edits a status by hand. The rules: [formats.md](formats.md), Status.
 
 Part 2, what the spec writer adds on top. No planning guidelines need to mention these:
@@ -98,7 +98,7 @@ One kind of spec, three levels, one home each. The filled shape: [../example/v1.
 - New work is always the same three additions, made by one command, `plan/milestone.py add`: the next module, one or more task files, a milestone. Numbers only go up.
 - Each piece of work is its own milestone and is built at the same time as the others. `Depends on` is written only where two of them touch the same thing.
 - A Verification line is a fact that can be seen when the task is done. A plain line: the builder checks it. `Browser:` the builder checks it in a browser. `Owner:` the owner checks it himself, and no agent opens a browser for it. Lint, type-check and build are never listed.
-- A spec that is not `done` takes new modules, tasks and milestones. A spec that is `done` is finished; later work on the same subject is a new spec.
+- A spec takes new modules, tasks and milestones, also when it is `done`; it is then `in progress` again until the new milestone has merged. Later work on the same subject goes into the same spec.
 
 ## Cutting an epic into specs
 
