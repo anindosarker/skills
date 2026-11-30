@@ -5,7 +5,11 @@ Usage: python3 -I run/name.py <release> lead|runner|E<n> [--cwd PATH] [--apply] 
        python3 -I run/name.py <release> lead --check NAME
 
 Prints the default name of a session of the release:
-- <code>: from the name of the folder (--cwd, else the folder the script is called from). One
+- <code>: from the name of the folder the lead of the release works in (D45), so every session
+  of one release has the same code. The folder, in this order: for the roles runner and E<n>, the
+  "cwd" of the lead entry of the release in the registry (below), else --cwd, else the folder the
+  script is called from; for the role lead, the folder of the calling pane inside tmux
+  ($TMUX_PANE, #{pane_current_path}), else --cwd, else the folder the script is called from. One
   word: its first 3 letters as written ("Expedition": "Exp"; a shorter word whole). Several words,
   split at "-", "_", "." or a space: the first letter of each, lower case ("web-template": "wt",
   "my_app.v2": "mav").
@@ -22,7 +26,8 @@ Prints the default name of a session of the release:
 - Not inside tmux (TMUX not set): prints the line "/rename <name>" for the owner to type; exit 0.
 - Inside tmux: types "/rename <name>" into the calling pane ($TMUX_PANE), records the name as
   the lead of the release under registry key "lead" (as runner.sh records the lead: the entry
-  "releases" -> "<release>" and the top-level fields), and when a runner of the release is live
+  "releases" -> "<release>" and the top-level fields, {"tmux", "pane", "session", "name", "cwd"},
+  "cwd" the folder of the calling pane), and when a runner of the release is live
   sends it "LEAD <name>" with runner.sh send, so its replies go to the new name.
 The session's name is --current, else its title, else the name of the lead of the release in the
 registry (its entry under "releases", else the top-level name of key "lead", the old form). The
@@ -156,6 +161,31 @@ def lead_of(reg, release):
     return mine if isinstance(mine, dict) else lead
 
 
+def lead_folder(reg, release):
+    """The folder the lead of the release works in (D45): "cwd" of its entry under "releases" of
+    key "lead". The top-level fields count only in a registry without "releases" (the old form):
+    with "releases" they are the entry of the release that wrote last, maybe another release.
+    "" when there is none (no lead entry, an entry written before "cwd" existed)."""
+    lead = reg.get("lead") if isinstance(reg.get("lead"), dict) else {}
+    if isinstance(lead.get("releases"), dict):
+        mine = lead["releases"].get(release)
+        lead = mine if isinstance(mine, dict) else {}
+    cwd = lead.get("cwd")
+    return cwd if isinstance(cwd, str) else ""
+
+
+def pane_folder():
+    """The folder of the calling tmux pane ($TMUX_PANE, #{pane_current_path}): the folder its
+    session was started in, whatever folder its shell is in now. "" outside tmux, or when the pane
+    is not found."""
+    pane = os.environ.get("TMUX_PANE", "")
+    if not os.environ.get("TMUX") or not pane:
+        return ""
+    r = tmux("display-message", "-p", "-t", pane, "#{pane_current_path}")
+    folder = r.stdout.strip() if r.returncode == 0 else ""
+    return folder if folder and Path(folder).is_dir() else ""
+
+
 def put_lead(data, release, entry):
     """Write the lead entry of the release under "releases" and as the top-level fields of key
     "lead"; the entries of the other releases stay as they are."""
@@ -164,6 +194,8 @@ def put_lead(data, release, entry):
     rels[release] = dict(entry)
     lead = dict(old)
     lead.update(entry)
+    if "cwd" not in entry:
+        lead.pop("cwd", None)  # a top-level "cwd" of another release must not stay with this entry
     lead["releases"] = rels
     data["lead"] = lead
 
@@ -200,7 +232,7 @@ def live_runner(reg, release):
     return ""
 
 
-def apply(release, name, prefix, current_flag):
+def apply(release, name, prefix, current_flag, folder):
     if os.environ.get("EXPEDITION_RUNNER"):
         die("called from a runner window (EXPEDITION_RUNNER is set); run --apply in the lead session")
     reg = read_json(REGISTRY)
@@ -225,7 +257,8 @@ def apply(release, name, prefix, current_flag):
     tmux("send-keys", "-t", pane_id, "-l", "--", f"/rename {name}", check=True)
     time.sleep(0.3)  # tmux needs a moment to draw the typed text before Enter (as runner.sh type_into)
     tmux("send-keys", "-t", pane_id, "Enter", check=True)
-    write_json(REGISTRY, lambda d: put_lead(d, release, {"tmux": target, "pane": pane_id, "session": sid, "name": name}))
+    write_json(REGISTRY, lambda d: put_lead(d, release, {"tmux": target, "pane": pane_id, "session": sid, "name": name,
+                                                   "cwd": os.path.abspath(folder)}))
     write_json(STATE_DIR / "lead-names.json", lambda d: d.__setitem__(release, {"name": name, "session": sid}))
     if lead_of(read_json(REGISTRY), release).get("name") != name:
         die(f"typed /rename {name}, but registry key lead does not hold that name for {release}; run --apply again")
@@ -263,18 +296,23 @@ def main():
             die("--check is for the role lead only, without --apply", 2)
         check(a.release, a.check)
         return
-    folder = a.cwd or os.getcwd()
-    if not Path(folder).is_dir():
-        die(f"--cwd not a folder: {folder}", 2)
+    if a.cwd and not Path(a.cwd).is_dir():
+        die(f"--cwd not a folder: {a.cwd}", 2)
+    reg = read_json(REGISTRY)
+    # The code of the release (D45): the folder its lead works in, the same for every role.
+    if a.role == "lead":
+        folder = pane_folder() or a.cwd or os.getcwd()
+    else:
+        folder = lead_folder(reg, a.release) or a.cwd or os.getcwd()
     prefix = f"{code_of(folder)}-{m.group(1)}-"
     if a.role == "lead":
         name = prefix + "L"
     elif a.role == "runner":
-        name = next_runner(read_json(REGISTRY), a.release, prefix)
+        name = next_runner(reg, a.release, prefix)
     else:
         name = prefix + a.role
     if a.apply:
-        apply(a.release, name, prefix, a.current)
+        apply(a.release, name, prefix, a.current, folder)
     else:
         print(name)
 

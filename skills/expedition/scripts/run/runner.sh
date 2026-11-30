@@ -30,9 +30,13 @@
 #                                                takes over stopped. Never copy a registry entry by hand
 #
 # Names (D28): a new runner window is "<code>-<release>-R", then "-R2", "-R3"; a new spec writer
-# window "<code>-<release>-E<n>": <code> from the name of the window's folder ("Expedition": "Exp",
-# "web-template": "wt"), <release> without "v" and ".x" (scripts/run/name.py). start --new --name
-# wins. Entries of the older forms ("<release> runner<n>", "<release> specs E<n>") keep their names
+# window "<code>-<release>-E<n>": <code> from the name of the folder the lead of the release works
+# in (D45: the "cwd" of the lead entry below; "Expedition": "Exp", "web-template": "wt"), the same
+# for the lead, every runner and every spec writer of the release, whatever folder a window opens
+# in. A release with no lead folder in the registry yet takes the code of the folder the window
+# opens in.
+# <release> without "v" and ".x" (scripts/run/name.py). adopt registers the name that
+# run/name.py <release> runner prints. start --new --name wins. Entries of the older forms ("<release> runner<n>", "<release> specs E<n>") keep their names
 # and keep working; every command finds a session by its registry entry and pane, so a window
 # renamed by hand in tmux still works.
 #
@@ -44,7 +48,8 @@
 # "lead", unless called from a runner window (EXPEDITION_RUNNER set): a runner never takes the lead
 # entry. The entry is {"tmux": "<session>:<window id>", "pane": "<pane id>", "session":
 # $CLAUDE_CODE_SESSION_ID, "name": --from, the "from <name>" of the sent line, or the name of a
-# "LEAD <name>" line}. It is written twice in the key: under "releases" -> "<release>" for the
+# "LEAD <name>" line, "cwd": the folder of the calling pane (#{pane_current_path}, the folder the
+# lead's session was started in), the folder that gives the code of the release's names}. It is written twice in the key: under "releases" -> "<release>" for the
 # release of the call, and as the top-level fields (the lead that wrote last, the old form). No
 # name given: the name of the release's entry, else the top-level name. A reader of the lead of a
 # release takes its entry under "releases", else the top-level fields.
@@ -174,8 +179,8 @@ elif op == "put":
 elif op == "set":
     write(lambda d: d.__setitem__(sys.argv[3], json.loads(sys.argv[4])))
 elif op == "lead":
-    # lead <release or ""> <name or ""> <json of tmux, pane, session>: write the lead entry of the
-    # release under "releases" and as the top-level fields; the other releases keep their entries.
+    # lead <release or ""> <name or ""> <json of tmux, pane, session, cwd>: write the lead entry of
+    # the release under "releases" and as the top-level fields; the other releases keep their entries.
     rel, name, new = sys.argv[3], sys.argv[4], json.loads(sys.argv[5])
     def change(d):
         old = d.get("lead") if isinstance(d.get("lead"), dict) else {}
@@ -185,8 +190,12 @@ elif op == "lead":
             mine = rels.get(rel) if rel else None
             n = mine.get("name", "") if isinstance(mine, dict) else old.get("name", "")
         entry = {"tmux": new.get("tmux", ""), "pane": new.get("pane", ""), "session": new.get("session", ""), "name": n}
+        if new.get("cwd"):
+            entry["cwd"] = new["cwd"]
         lead = dict(old)
         lead.update(entry)
+        if "cwd" not in entry:
+            lead.pop("cwd", None)  # a top-level "cwd" of another release must not stay with this entry
         if rel:
             rels[rel] = entry
         if rels:
@@ -276,9 +285,10 @@ type_into() {
 }
 
 # Runner names (D28): "<code>-<release>-R<n>" by default (scripts/run/name.py: the code of the
-# window's folder, "Exp-2.1-R", "Exp-2.1-R2"), or the name given to start --new --name. Entries
-# of the older form "<release> runner<n>" and "runner-<release>" stay valid and are resumed,
-# listed, sent to and stopped under their own names.
+# folder the lead of the release works in (D45), else of the folder the window opens in,
+# "Exp-2.1-R", "Exp-2.1-R2"), or the name given to start --new --name. Entries of the older form
+# "<release> runner<n>" and "runner-<release>" stay valid and are resumed, listed, sent to and
+# stopped under their own names.
 # runner_name <release> [folder] returns the newest runner entry of the release that is live or
 # resumable (reg newest; a live entry under the older key "runner-<release>" counts first and
 # keeps its name); nothing live: the next unused name. A number is never reused within a release.
@@ -312,14 +322,16 @@ resolve_name() {
 }
 
 # record_lead [name] [release]: inside tmux, store the calling window as the lead of the release
-# under registry key "lead" (Lead above); an empty name keeps the recorded one of the release.
+# under registry key "lead" (Lead above), with the folder of the calling pane as "cwd"; an empty
+# name keeps the recorded one of the release.
 record_lead() {
   [ -n "${TMUX:-}" ] || return 0
   [ -z "${EXPEDITION_RUNNER:-}" ] || return 0
-  local target pane name="${1:-}" release="${2:-}"
+  local target pane folder name="${1:-}" release="${2:-}"
   target="$(tmux display-message -p -t "${TMUX_PANE:-}" '#{session_name}:#{window_id}')"
   pane="$(tmux display-message -p -t "${TMUX_PANE:-}" '#{pane_id}')"
-  reg lead "$release" "$name" "$(python3 -I -c 'import json,sys; print(json.dumps({"tmux": sys.argv[1], "pane": sys.argv[3], "session": sys.argv[2]}))' "$target" "${CLAUDE_CODE_SESSION_ID:-}" "$pane")"
+  folder="$(tmux display-message -p -t "${TMUX_PANE:-}" '#{pane_current_path}')"
+  reg lead "$release" "$name" "$(python3 -I -c 'import json,sys; print(json.dumps({"tmux": sys.argv[1], "pane": sys.argv[3], "session": sys.argv[2], "cwd": sys.argv[4]}))' "$target" "${CLAUDE_CODE_SESSION_ID:-}" "$pane" "$folder")"
 }
 
 # watch_running: the pid file names a live nudge-watch.sh process; a stale pid file (no such
