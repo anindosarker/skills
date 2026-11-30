@@ -11,9 +11,9 @@ queue item, a decision or an epic; the hold is over when <id> is done or archive
 both. The command changes no other key of the entry and no line of the decision file.
 
 Under the .ids.lock lock: the two keys written, the status rule on every decision file
-(lib/decisions.py sync_files), the keys read back, one plan commit of the status file (and of a
-decision file the status rule changed), then the page data written again (status.data.js and
-the dashboard data). Prints one line: "D14: held", "D14: held until Q8", "D9: held, <text>" or
+(lib/decisions.py sync_files), the keys read back, then the page data written again
+(status.data.js and the dashboard data). It makes no commit (D38): the files stay written until
+the next sync (status/sync.py <release>). Prints one line: "D14: held", "D14: held until Q8", "D9: held, <text>" or
 "D14: hold off". --off on a decision with no hold prints "D14: hold off" and changes nothing.
 
 Refused with one line, before anything is written: an id with no decision file; a hold on a decision that is not to-do
@@ -105,7 +105,7 @@ def main():
                 want = {"hold": dc.HOLD_YES, "hold_reason": None}
                 line = f"{ident}: held"
         st.set_decision(folder, ident, **want)
-        moved = dc.sync_files(folder)
+        dc.sync_files(folder)
         got = st.decision_entries(folder).get(ident) or {}
         if any(got.get(k) != v for k, v in want.items()):  # read back the keys just written
             die(f"{ident}: the hold was not stored as expected in {st.path(folder)} "
@@ -113,10 +113,8 @@ def main():
                 f"restore the file from git and run the call again")
         if (got.get("round"), got.get("files")) != (entry.get("round"), entry.get("files")):
             die(f"{ident}: round or files changed in {st.path(folder)}: restore the file from git and run the call again")
-        extra = dc.commit_paths(folder) if moved else []
-        st.commit(root, folder, extra, f"docs(plan): {a.release} {line}")
         fcntl.flock(lock, fcntl.LOCK_UN)
-    st.write_page_data(folder)  # after the commit: "changed" is read from git
+    st.write_page_data(folder)
     print(line)
 
 

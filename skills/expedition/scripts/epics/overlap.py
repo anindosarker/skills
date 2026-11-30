@@ -11,8 +11,8 @@ module 1.6.2); a spec's epic is its own "- Epic: E<n>" line (epics/tag.py). A D 
 cites is checked with the files the lead gave for it. Exit code 1 when a file is shared, 0
 otherwise. Two more forms:
 - D<n> --files "a, b": stores the files of a decision that no spec cites yet (it replaces the
-  list; "" removes it) in status/data/status.json, runs the status rule, commits, writes the
-  dashboard data, and prints "D14: blocked. Waits for E2, same file: <files>" or
+  list; "" removes it) in status/data/status.json, runs the status rule, writes the dashboard
+  data, makes no commit (D38: the next sync commits the files), and prints "D14: blocked. Waits for E2, same file: <files>" or
   "D14: to-do, no shared file".
 - no id: prints the decisions that are ready (the ready rule of lib/decisions.py, which leaves a
   held decision out) and the ones that are blocked, in the lines of the Epic ready message, and
@@ -113,8 +113,8 @@ def ready_list(dc, folder):
 
 
 def give_files(own, dc, root, folder, release, items, text):
-    """--files: store the files of one decision no spec cites, the status rule, one commit, the
-    dashboard data; print the outcome line."""
+    """--files: store the files of one decision no spec cites, the status rule, the dashboard
+    data, no commit (D38); print the outcome line."""
     st = C.load("lib/status")
     m = own.D_ID_RE.match(items[0]) if len(items) == 1 else None
     if not m:
@@ -145,8 +145,6 @@ def give_files(own, dc, root, folder, release, items, text):
         if (kept or []) != files or stored != word[num]:
             C.die(f"{ident}: the files or the status line were not stored as expected "
                   f"(files {kept}, status {stored}, want {files} and {word[num]}); run the call again")
-        what = "files given" if files else "files removed"
-        st.commit(root, folder, dc.commit_paths(folder), f"docs(plan): {release} {ident} {what}")
         fcntl.flock(lock, fcntl.LOCK_UN)
     st.write_page_data(folder)
     if word[num] == "blocked":

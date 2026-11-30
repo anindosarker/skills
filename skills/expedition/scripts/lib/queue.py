@@ -89,12 +89,6 @@ OPTION_RE = re.compile(r"^(\d+)\.\s+(.*)$")
 FRONT_RE = re.compile(r"\A---\r?\n(.*?\r?\n)?---\r?\n", re.S)
 
 
-def commit_paths(folder):
-    """The queue paths a commit of the release names: queue.md and the queue/ folder."""
-    folder = Path(folder)
-    return [folder / C.QUEUE_MD, folder / QUEUE_DIR]
-
-
 def status_of(it):
     """The status an item counts with on the page, in queue/list.py and in queue/next.py: its
     "status" line, or "to-do" when the file has none (status/report.py still reports the file)."""

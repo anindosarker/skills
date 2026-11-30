@@ -23,8 +23,8 @@ Commits nothing. Exit 1 only for an ownership error (sprints/check.py) or an unr
 
 The status chain runs after the write (lib/status.py sync): the epic
 shows blocked, "waits for delegate", as soon as every row of its table has a Spec cell.
-status.json and the "status:" lines it writes are committed by the next command that commits
-them (run/go.py step 4, status/status.py, sprints/mark.py).
+status.json and the "status:" lines it writes are committed by the next sync (D38:
+status/sync.py, and the sync of run/go.py step 4).
 """
 import argparse
 import contextlib

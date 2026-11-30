@@ -9,8 +9,8 @@ decision file, a decision with an "epic" line, or one with a row in an epic that
 work closes it on merge); a decision that is done already changes nothing. --backlog stores
 "status: backlog", for a decision that moves to another release; it is refused for an id with no
 file and for a decision that is done or archived. Then the status rule on every decision file and
-the list, one commit of decisions.md and the decision files, never pushed, and the dashboard data
-written again (lib/dashboard.py). Prints one line.
+the list, and the dashboard data written again (lib/dashboard.py). It makes no commit (D38): the
+files stay written until the next sync (status/sync.py <release>). Prints one line.
 """
 import argparse
 import fcntl
@@ -81,11 +81,9 @@ def close_file(a, root, folder, num, dc):
         got = next(c for c in dc.file_cards(folder) if c["num"] == num)["status"]
         if got != word:  # the status rule must keep what this command stored
             die(f"{a.id} is {got} after the status rule, not {word}: restore {card['path']} from git")
-        what = "moved to the backlog" if a.backlog else "closed, nothing to run"
-        C.commit(root, dc.commit_paths(folder), f"docs(plan): {a.release} {a.id} {what}")
-        dc.write_data(folder)  # after the commit: "changed" is read from git
+        dc.write_data(folder)
         fcntl.flock(lock, fcntl.LOCK_UN)
-    print(f"{a.id} to backlog; committed" if a.backlog else f"{a.id} to Done (nothing to run); committed")
+    print(f"{a.id} to backlog" if a.backlog else f"{a.id} to Done (nothing to run)")
 
 
 if __name__ == "__main__":

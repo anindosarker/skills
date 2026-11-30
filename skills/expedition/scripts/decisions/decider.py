@@ -8,8 +8,9 @@ For a decision recorded before its release moved to decision files (a decision r
 file has its "decider" line from queue/item.py D --decider). Under the .ids.lock lock: the
 "decider" line goes after the "status" line of decisions/D<n>-<slug>.md (lib/decisions.py, the
 order of the front matter), nothing else of the file changes; then the status rule on every
-decision file and the list, one commit of decisions.md and the decision files, and the
-dashboard data written again (lib/dashboard.py). Prints one line.
+decision file and the list, and the dashboard data written again (lib/dashboard.py). It makes
+no commit (D38): the files stay written until the next sync (status/sync.py <release>). Prints
+one line.
 
 Refused, before anything is written: a word that is not you, lead or agent; an id with no file;
 without --change, a file that has a "decider" line ("D<n> has decider <word>"); with --change, a
@@ -71,11 +72,9 @@ def main():
         path = dc.set_fields(folder, num, decider=a.word)
         if dc.front_of(C.read(path)).get("decider") != a.word:  # read back the line just written
             die(f"{path} has no decider line after the write: restore it from git")
-        msg = f"decider {old} to {a.word}" if old else f"decider {a.word}"
-        C.commit(root, dc.commit_paths(folder), f"docs(plan): {a.release} {a.id} {msg}")
-        dc.write_data(folder)  # after the commit: "changed" is read from git
+        dc.write_data(folder)
         fcntl.flock(lock, fcntl.LOCK_UN)
-    print(f"{a.id} decider {old} to {a.word}; committed" if old else f"{a.id} decider {a.word}; committed")
+    print(f"{a.id} decider {old} to {a.word}" if old else f"{a.id} decider {a.word}")
 
 
 if __name__ == "__main__":

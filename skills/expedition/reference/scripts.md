@@ -44,7 +44,7 @@ For any session that is about to run a command of the skill: how to run them, th
 - `decisions/supersede.py <release> D<old> D<new>`: supersede a built decision.
 - `decisions/decider.py <release> D<n> you|lead|agent [--change]`: the decider of a decision file that has none; `--change` replaces an existing one.
 - `decisions/hold.py <release> D<n> [--until <id> | --reason "<text>" | --off]`: the owner's hold of a decision, in the status file.
-- `status/sync.py <release> [-m "<message>"]`: one commit of every change under the release folder (the sync). A status change makes no commit; the sync commits it.
+- `status/sync.py <release> [-m "<message>"]`: one commit of every change under the release folder (the sync). No other plan script commits by itself; the sync commits what they wrote.
 - `status/report.py <release>`: state and gaps.
 - `status/progress.py <release>`: the progress reply for the owner (formats.md, Progress reply and reports).
 - `status/waits.py <release> [--new] [--skip <id>]`, `--held`: the Waits for you line under each message of the lead, and the held block.
@@ -91,19 +91,19 @@ For any session that is about to run a command of the skill: how to run them, th
 - Command: `python3 -I <skill>/scripts/epics/new.py v0.<n>.x E<n> [<D ids> | --note "<text>"]`
 - Does: D ids: creates `plan/epics/E<n>.md` when missing and writes one Ownership row per decision, `| D<n> <title of the decision file> |  |  |  |  |`; a rerun adds only the missing rows; refuses, writing nothing, an id with no decision file, an `archived` or `backlog` decision, a decision with the `epic` line of another epic, and one that is done with nothing to run. A `blocked` decision is accepted: the owner may put it into an epic.
 - No D ids: the stub (front matter `status` and an empty `starts`, `# E<n>`, the empty Ownership table, no Notes heading); refuses an existing file.
-- After a stub or a start the status chain runs, so the status file and the `status:` lines follow at once, committed with the epic file.
+- After a stub or a start the status chain runs, so the status file and the `status:` lines follow at once.
 - `--note`: appends `- <text>` to `## Notes`, creating the section at the end.
-- Each commits the file
+- Each makes no commit (D38): the next sync commits the files
 - When: D ids on `compose`; the stub from run/go.py; `--note` whenever a note is written
 
 ### run/go.py
 
 - Command: `python3 -I <skill>/scripts/run/go.py v0.<n>.x E<n> --from <lead>`
-- Does: runs every go step ([discuss.md](discuss.md), Epics, On `delegate`) in order: tag, commit, grid (`sprints/refresh.py`), epic file (the final table, committed), close the spec writer's window, start the runner when `run/runner.sh list` shows none and send the RUN line with `run/runner.sh send --confirm`, the next epic's stub. It fails at the tag step when a decision of the epic's table is cited by no spec of the epic.
+- Does: runs every go step ([discuss.md](discuss.md), Epics, On `delegate`) in order: tag, grid (`sprints/refresh.py`), epic file (the final table), sync (`status/sync.py` with the subject `docs(plan): <release> E<n> go`, the one commit of the go, before the RUN line), close the spec writer's window, start the runner when `run/runner.sh list` shows none and send the RUN line with `run/runner.sh send --confirm`, the next epic's stub. It fails at the tag step when a decision of the epic's table is cited by no spec of the epic.
 - Each step is skipped when already done; the grid step and the two `run/runner.sh` steps are recorded in `status/data/go.log` for that. The grid step is done when every milestone of the epic's specs has a `sprint` in the status file and `go.log` records the step.
 - The run step: the go waits until the runner's window takes input, types the RUN line, and writes "RUN sent" and the `go.log` line only when the line is in the runner's transcript. When it is not, the go stops with `go E<n> stopped at step 6 (run): <reason>`, and the next call does the step again.
 - Stops at the first failure with one line `go E<n> stopped at step <i> (<name>): <reason>`, exit 1; prints one summary line on success.
-- The commits of steps 2 and 4 name `queue.md` and the item files in `queue/`.
+- The sync of step 4 commits every change under the release folder: the specs, the tags, the plan rows, the decision files, the queue, the epic files with their Sprint column and the status file. No other step commits; a go that stops before the sync leaves its files written, and the next call goes on from them. A rerun after the sync and before step 7 makes no second commit. Step 7 runs after the sync: the next epic's stub `plan/epics/E<n+1>.md` and its entry in `status/data/status.json` stay uncommitted until the next sync, and a call of `run/go.py` after a complete go commits them in a second `E<n> go` commit.
 - `EXPEDITION_RUNNER_SH` overrides the path of `run/runner.sh` (tests point it at a stub)
 - When: on go
 
@@ -130,7 +130,7 @@ For any session that is about to run a command of the skill: how to run them, th
 
 - Command: `python3 -I <skill>/scripts/epics/overlap.py v0.<n>.x <spec numbers or D ids>`, `... v0.<n>.x D<n> --files "<files>"`, `... v0.<n>.x`
 - Does, with spec numbers or D ids: check mode, writes nothing, reports each file shared with a milestone of a running epic, exit 1 on a shared file. A D id that no spec cites is checked with the files given for it (`D14 given files: ... shared with <milestone> (E<n>)`), or prints `no spec cites it yet, files unknown`.
-- Does, with `D<n> --files "a, b"`: stores the files of a decision that no spec cites yet in the status file (it replaces the list; `""` removes it), runs the status rule, commits, writes the dashboard data, and prints `D14: blocked. Waits for E2, same file: <files>` or `D14: to-do, no shared file`. The files are dropped once a spec cites the decision, it has a row in an epic file, or it is no longer `to-do` or `blocked`.
+- Does, with `D<n> --files "a, b"`: stores the files of a decision that no spec cites yet in the status file (it replaces the list; `""` removes it), runs the status rule, writes the dashboard data, makes no commit, and prints `D14: blocked. Waits for E2, same file: <files>` or `D14: to-do, no shared file`. The files are dropped once a spec cites the decision, it has a row in an epic file, or it is no longer `to-do` or `blocked`.
 - Does, with no id: writes nothing and prints `Ready:` (or `Ready: none`) with a line `- D<n>: <title>` per decision that is `to-do` with no `epic` line and no row in an epic file, then, only when a decision is blocked, `Blocked:` with a line `- D<n>: <title>. Waits for E<n>, same file.` per blocked decision.
 - When: with no id after each recorded decision (the Epic hint); `--files` when the lead records a decision whose files it knows and that no spec cites
 
@@ -149,7 +149,7 @@ For any session that is about to run a command of the skill: how to run them, th
   3. the decisions: the status rule on every decision file and `decisions.md` written again as the list;
   4. the queue: the blocked check of every item file, and `queue.md` written again;
   5. the page data (`sprints/swimlanes.py`): the status file, the `status:` lines, `status.data.js` and the dashboard data.
-- Commits nothing (commit `decisions.md`, `queue.md`, the item files and the changed epic files).
+- Commits nothing: the next sync commits `decisions.md`, `queue.md`, the item files and the changed epic files.
 - Each step alone: `sprints/grid.py` (prints the grid), `sprints/sync_epic_sprints.py` (the Sprint column only)
 - When: `run/go.py`, Changing a decision, after a hand edit of an item file
 
@@ -249,14 +249,14 @@ For any session that is about to run a command of the skill: how to run them, th
   - the tracker `run/trackers/NN-<name slug>-tracker.md`.
 - For a spec in an epic: `- Starts: S<n>`, the current sprint, and with `--decision` the decision's Ownership row in the epic file and its `epic: E<n>` line.
 - A done spec takes the work as a spec in progress does, with and without `--decision`: the spec, its epic and the cited decision are `in progress` again until the new milestone has merged. It never makes a follow-up spec `NN.M`. `--epic` is accepted and not used.
-- Closes each cited item as fixed by a run agent: `status: done` and `decider: agent` in its item file, without its `decision` and `option` lines, then the blocked check and `queue.md` written again. Then it reruns `sprints/refresh.py` and the page data, commits under the `.ids.lock` lock and prints one line naming spec, milestone, sprint and tracker.
+- Closes each cited item as fixed by a run agent: `status: done` and `decider: agent` in its item file, without its `decision` and `option` lines, then the blocked check and `queue.md` written again. Then it reruns `sprints/refresh.py` and the page data under the `.ids.lock` lock, makes no commit, and prints one line naming spec, milestone, sprint and tracker. The lead runs `status/sync.py <release>` before the `NOTE` line, the runner before it launches a milestone it added itself.
 - Refuses, writing nothing: a D id in `--cites`, an unknown item (a Q id with no item file in `queue/`), decision, module or spec, a superseded decision or one in another epic, a taken milestone name, milestones that no longer schedule
 - When: each milestone of a new spec, a feedback item on a spec in progress or done, a fix found during a run
 
 ### plan/task.py
 
 - Command: `python3 -I <skill>/scripts/plan/task.py add v0.<n>.x <spec> "<Title>" [--module 1.6.N] [--milestone "<name>"] [--type feat|bug]`
-- Does: writes the task file `tasks/NN-<slug>.md` (`status: to-do`) and its pointer line; with `--milestone` adds the number to that milestone's `Tasks` line.
+- Does: writes the task file `tasks/NN-<slug>.md` (`status: to-do`) and its pointer line; with `--milestone` adds the number to that milestone's `Tasks` line. Makes no commit: the next sync commits the spec, the task file and the status file.
 - A done spec has no `to-do` milestone, so its new work is `plan/milestone.py add`.
 - Refuses an unknown module or milestone, a milestone that has started, and a task without `--milestone` on a spec with no `to-do` milestone (a done spec, or one whose milestones have all started): the work is then `plan/milestone.py add <release> <spec> "<Name>"`
 - When: one more task for a module, or for a milestone not yet started
@@ -267,11 +267,11 @@ For any session that is about to run a command of the skill: how to run them, th
 - Does: the only reader and writer of statuses.
 - Ids: task `27-03`, milestone `27-collapse-shortcut` (its tracker name), spec `27`, epic `E11`.
 - Words: `to-do`, `in progress`, `blocked`, `done`, `archived`; it stores the word and prints it.
-- `set` on a task or a milestone: writes `status/data/status.json` (through a temporary file), rolls a task up into its milestone, counts spec, epic and sprint, writes the word into the `status:` line of the task, spec and epic files, writes the page data; below format 2.2 it also draws `status/sprints.md` and commits. Format 2.2: no commit (the sync commits it, `status/sync.py`), except a set that makes an epic `done`: it ends with the sync, with its own message. The output line is the same in every format. A set that changes nothing writes nothing.
+- `set` on a task or a milestone: writes `status/data/status.json` (through a temporary file), rolls a task up into its milestone, counts spec, epic and sprint, writes the word into the `status:` line of the task, spec and epic files, writes the page data, and makes no commit (the sync commits it, `status/sync.py`), except a set that makes an epic `done`: it ends with the sync, with its own message. A set that changes nothing writes nothing.
 - `blocked` and `archived` need `--reason`. The status of a spec and an epic is counted, never set.
 - A task set to done with an open `Owner:` box becomes blocked, "waits for the owner's look"; with another open box it is refused.
 - A milestone set to done needs `--commit`, a commit hash, and is refused while one of its tasks is not finished.
-- `drop` removes a stored entry that no spec has, and refuses one a spec still has.
+- `drop` removes a stored entry that no spec has, and refuses one a spec still has; it makes no commit.
 - Run from a milestone worktree it writes the one release folder that holds the scripts' lock, never the worktree's copy.
 - Refuses a release with no `status.json`; a file that cannot be parsed stops it with one line
 - When: the builder at the start and end of each task; the lead after the owner's look
@@ -307,33 +307,33 @@ For any session that is about to run a command of the skill: how to run them, th
 - `--depends Q<n> "Q14, Q15"`: replaces the `depends_on` line of Q<n>; `""` removes it. Refused: an id that is not a queue item id, an id with no item file, the item itself, a ring of items that wait for each other.
 - After every command the blocked check sets `blocked` or `to-do` on each `to-do` or `blocked` item from its `depends_on` line. A call that is refused writes nothing.
 - `## Details` and `## Options:` are never written or reordered.
-- It writes the item files, `queue.md` and the dashboard data (`status/data/dashboard.data.js` and `dashboard.json`, git-ignored), commits the item files, `queue.md`, `decisions.md`, the decision file and the status file, and prints the id alone; another kind exits non-zero.
+- It writes the item files, `queue.md` and the dashboard data (`status/data/dashboard.data.js` and `dashboard.json`, git-ignored), makes no commit (the next sync commits the item files, `queue.md`, `decisions.md`, the decision file and the status file), and prints the id alone; another kind exits non-zero.
 - When: every new D or Q item and every status change, fact or dependency of an item, by either session
 
 ### decisions/close.py
 
 - Command: `python3 -I <skill>/scripts/decisions/close.py v0.<n>.x D<n> [--backlog]`
-- Does: under the `.ids.lock` lock: writes `status: done` into the decision file (the record of "closed, nothing to run"); refuses an id with no file, a decision with an `epic` line or with a row in an epic that has gone; one already `done` changes nothing. `--backlog` writes `status: backlog`, for a decision that moves to another release; it refuses an id with no file and a decision that is `done` or `archived`. Then the status rule, the list, one commit of `decisions.md` and the decision files, and the dashboard data. Prints `D<n> to Done (nothing to run); committed` or `D<n> to backlog; committed`.
+- Does: under the `.ids.lock` lock: writes `status: done` into the decision file (the record of "closed, nothing to run"); refuses an id with no file, a decision with an `epic` line or with a row in an epic that has gone; one already `done` changes nothing. `--backlog` writes `status: backlog`, for a decision that moves to another release; it refuses an id with no file and a decision that is `done` or `archived`. Then the status rule, the list and the dashboard data; no commit. Prints `D<n> to Done (nothing to run)` or `D<n> to backlog`.
 - When: a decision with nothing to run, when recorded; `--backlog` when a decision moves to another release
 
 ### decisions/supersede.py
 
 - Command: `python3 -I <skill>/scripts/decisions/supersede.py v0.<n>.x D<old> D<new>`
-- Does: under the `.ids.lock` lock: `status: archived` and `replaced_by: D<new>` in the old file, its title line unchanged; the new file is not changed, and no line goes into its body. Refuses an id with no file, the same id twice, and an old decision with a `replaced_by` line already. Then the status rule, the list, one commit of `decisions.md` and the decision files, and the dashboard data. Prints `D<old> superseded by D<new>, to Done; committed`.
+- Does: under the `.ids.lock` lock: `status: archived` and `replaced_by: D<new>` in the old file, its title line unchanged; the new file is not changed, and no line goes into its body. Refuses an id with no file, the same id twice, and an old decision with a `replaced_by` line already. Then the status rule, the list and the dashboard data; no commit. Prints `D<old> superseded by D<new>, to Done`.
 - When: Changing a decision, once built
 
 ### decisions/decider.py
 
 - Command: `python3 -I <skill>/scripts/decisions/decider.py v0.<n>.x D<n> you|lead|agent [--change]`
-- Does: under the `.ids.lock` lock: writes the `decider` line after the `status` line of a decision file that has none (a decision file a migration wrote); nothing else of the file changes. Then the status rule, the list, one commit, and the dashboard data. Prints `D<n> decider <word>; committed`.
-- `--change`: replaces the `decider` line of a file that has one, in the same place; prints `D<n> decider <old> to <word>; committed`. On a file with no `decider` line it writes the line, as without the flag.
+- Does: under the `.ids.lock` lock: writes the `decider` line after the `status` line of a decision file that has none (a decision file a migration wrote); nothing else of the file changes. Then the status rule, the list and the dashboard data; no commit. Prints `D<n> decider <word>`.
+- `--change`: replaces the `decider` line of a file that has one, in the same place; prints `D<n> decider <old> to <word>`. On a file with no `decider` line it writes the line, as without the flag.
 - Refuses, writing nothing: a word that is not `you`, `lead` or `agent`, an id with no file, without `--change`, a file that has a `decider` line (`D<n> has decider <word>: nothing changed`); with `--change`, a file whose `decider` line holds the word already (`D<n> has decider <word> already: nothing changed`); and a decision board, with one line that names `scripts/migrate/v2.1-v2.2`.
 - When: `status/report.py` counts decision files with no decider, and the lead knows who made the call; with `--change`, when a recorded decider is wrong
 
 ### decisions/hold.py
 
 - Command: `python3 -I <skill>/scripts/decisions/hold.py v0.<n>.x D<n> [--until <id> | --reason "<text>"]`, `... D<n> --off`
-- Does: under the `.ids.lock` lock, stores the owner's hold in the entry of the decision in the status file: `hold: yes` with no flag; `hold: until <id>` with `--until` (a queue item, a decision or an epic; the hold is over when `<id>` is `done` or `archived`); `hold: yes` and `hold_reason` with `--reason`. A second call replaces both keys; `--off` removes both. No other key of the entry and no line of the decision file changes. Then the status rule, one commit of the status file, and the page data. Prints `D14: held`, `D14: held until Q8`, `D9: held, <text>` or `D14: hold off`; `--off` on a decision with no hold prints `D14: hold off` and changes nothing.
+- Does: under the `.ids.lock` lock, stores the owner's hold in the entry of the decision in the status file: `hold: yes` with no flag; `hold: until <id>` with `--until` (a queue item, a decision or an epic; the hold is over when `<id>` is `done` or `archived`); `hold: yes` and `hold_reason` with `--reason`. A second call replaces both keys; `--off` removes both. No other key of the entry and no line of the decision file changes. Then the status rule and the page data; no commit. Prints `D14: held`, `D14: held until Q8`, `D9: held, <text>` or `D14: hold off`; `--off` on a decision with no hold prints `D14: hold off` and changes nothing.
 - Refuses, with one line and nothing written: an id with no decision file, a hold on a decision that is not `to-do` or `blocked`, an `--until` id that no queue item, decision or epic has, `--until` with the decision's own id, `--until` and `--reason` in one call, an empty `--reason`, `--off` with `--until` or `--reason`.
 - When: the owner's `hold D<n>`, `hold D<n> until <id>`, and the owner's word that lifts a hold ([discuss.md](discuss.md), Epics, Hold)
 
@@ -394,13 +394,13 @@ For any session that is about to run a command of the skill: how to run them, th
 ### status/sync.py
 
 - Command: `python3 -I <skill>/scripts/status/sync.py v0.<n>.x [-m "<message>"]`
-- Does: under the `.ids.lock` lock, stages every change under the release folder (changed, new and removed files; git-ignored renders stay out) and commits it in one commit, by that path only: a change outside the folder stays uncommitted. Default subject `docs(plan): <release> sync`. Prints `synced: <n> file(s), <sha>`, or `nothing to sync` and exit 0. It works in every format; below format 2.2 the status commands commit on their own, so it commits only what is left.
-- When: by itself at `sprints/mark.py ... merge` and when an epic becomes `done`; a lead before a handoff and a roll over; a runner before a roll over; any time on demand
+- Does: under the `.ids.lock` lock, stages every change under the release folder (changed, new and removed files; git-ignored renders stay out) and commits it in one commit, by that path only: a change outside the folder stays uncommitted. Default subject `docs(plan): <release> sync`. Prints `synced: <n> file(s), <sha>`, or `nothing to sync` and exit 0. No other plan script commits by itself (D38).
+- When, the sync points: the go of an epic (`run/go.py`, before the RUN line); a new milestone sent to the runner (the lead before the `NOTE` line, the runner before it launches a milestone it added itself, and `sprints/mark.py ... launch` by itself when the release folder has uncommitted changes); a milestone merge (`sprints/mark.py ... merge`) and an epic that becomes `done`, by themselves; a handoff and a roll over, by the session; any time on demand
 
 ### sprints/mark.py
 
 - Command: `python3 -I <skill>/scripts/sprints/mark.py v0.<n>.x <milestone> launch|wait|resume|merge|stop [--reason "<text>"] [--commit <sha>]`
-- Does: the verb sets the milestone's status in the status file ([formats.md](formats.md), Milestone status): `launch` `in progress` (and `launched` true); `wait` and `stop` `blocked`, with `--reason`; `stop --reason "D<n> ..."` `archived`; `merge --commit <sha>` `done`, refused while a task of the milestone is not finished; `resume` only on a blocked milestone, `in progress` when it was launched before and `to-do` when it never was. `<milestone>` is the tracker file name without `-tracker.md` (`47-comparison-page`). Then, under the `.ids.lock` lock, the chain of `sprints/refresh.py`. Format 2.2: `launch`, `wait`, `resume` and `stop` make no commit, and their line has no `; committed` (`27-layout-picker: in progress (27 Layout picker)`); `merge`, and a verb that makes an epic `done`, end with the sync: one commit of every change under the release folder, with the subject `docs(plan): <release> <milestone> <verb>`. Below format 2.2: one commit of the status file and the files the chain changed (never pushes), and the line ends `; committed` (`27-layout-picker: in progress (27 Layout picker); committed`).
+- Does: the verb sets the milestone's status in the status file ([formats.md](formats.md), Milestone status): `launch` `in progress` (and `launched` true); `wait` and `stop` `blocked`, with `--reason`; `stop --reason "D<n> ..."` `archived`; `merge --commit <sha>` `done`, refused while a task of the milestone is not finished; `resume` only on a blocked milestone, `in progress` when it was launched before and `to-do` when it never was. `<milestone>` is the tracker file name without `-tracker.md` (`47-comparison-page`). Then, under the `.ids.lock` lock, the chain of `sprints/refresh.py`. `launch` first runs the sync when the release folder has uncommitted changes (a milestone just added, its task files), with the subject `docs(plan): <release> sync before <milestone> launch`, and prints the `synced:` line of `status/sync.py` before its own line; with a clean folder, or a milestone already `in progress` (a repeat call), it makes no commit, and a failed sync stops it with one line before any status changes. The status change of `launch`, `wait`, `resume` and `stop` makes no commit, and their line has no `; committed` (`27-layout-picker: in progress (27 Layout picker)`); `merge`, and a verb that makes an epic `done`, end with the sync: one commit of every change under the release folder, with the subject `docs(plan): <release> <milestone> <verb>`, and the line ends `; committed`.
 - An unknown milestone, or one with no sprint, is refused with one line; a repeat call changes nothing and exits 0.
 - When: at every launch, wait, resume, merge and stop: the workflow's merger for `merge`, the runner otherwise
 

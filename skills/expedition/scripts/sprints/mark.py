@@ -12,7 +12,9 @@ entry and in every prompt.
 The verb sets the milestone's status (mark_status below): wait and stop need --reason "<text>",
 merge needs --commit <sha>. Under the .ids.lock lock: the status file, the Sprint column of every
 unfinished epic's table and the decision files follow it (lib/grid.py refresh), and the page data
-is written (sprints/swimlanes.py). Prints one line.
+is written (sprints/swimlanes.py). Prints one line. launch first runs the sync of the release
+folder when it has uncommitted changes and the milestone is not yet in progress (D38), and then
+prints the line of status/sync.py too.
 
 A milestone with no tracker of that name is refused with one line, exit 1. A repeat call (the
 milestone already has the status) changes nothing, prints one line and exits 0.
@@ -59,10 +61,14 @@ def mark_status(a, st, root, folder, key, num, name):
     hash), refused while a task of the milestone is not done, archived or waiting for the owner's
     look. wait and stop: blocked, with --reason; a stop whose reason starts with a decision id
     ("D15 ...") is archived. It writes the one release folder the scripts keep their lock in,
-    also when run from a milestone worktree that holds a copy of the plan folder. launch, wait,
-    resume and stop write and make no commit (D22): status/sync.py commits them; merge, and a
-    verb that makes an epic done, end with the sync (lib/status.py finish): one commit of every
-    change under the release folder, with the message of the verb."""
+    also when run from a milestone worktree that holds a copy of the plan folder. No plan script
+    commits by itself (D38), so launch first runs the sync (lib/status.py sync_commit) when the
+    release folder has uncommitted changes: the plan a builder reads from git (a milestone just
+    added with plan/milestone.py add, its task files) is in git before the launch; with a clean
+    folder, or a milestone already in progress (a repeat call), it makes no commit, and a failed sync stops the launch before any status changes. The
+    status change of launch, wait, resume and stop makes no commit (D22): status/sync.py commits
+    it; merge, and a verb that makes an epic done, end with the sync (lib/status.py finish): one
+    commit of every change under the release folder, with the message of the verb."""
     word = {"launch": "in progress", "merge": "done"}.get(a.action, "blocked")
     if a.action == "resume":
         now = st.entries(folder)[0].get(key, {}).get("status", "to-do")
@@ -73,6 +79,15 @@ def mark_status(a, st, root, folder, key, num, name):
         word = "archived"
     with open(C.lock_file(folder), "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
+        # A repeat launch (already in progress) changes nothing and makes no commit: one line.
+        stored_now = st.entries(folder)[0].get(key, {})
+        repeat = stored_now.get("status") == "in progress" and stored_now.get("launched")
+        synced = a.action == "launch" and not repeat and st.sync_commit(
+            root, folder, f"docs(plan): {a.release} sync before {key} launch",
+            why=f"{key}: launch stopped, no status changed: the sync of the release folder failed: {{}}; "
+                "fix the git error, then run the launch again")
+        if synced:
+            print(st.synced_line(root, folder))
         done_before = st.done_epics(folder)
         with contextlib.redirect_stdout(io.StringIO()):
             _, e, stored = st.set_status(folder, a.release, key, word, a.reason, a.commit, locked=True,

@@ -227,11 +227,6 @@ def dir_of(folder):
     return Path(folder) / DECISIONS_DIR
 
 
-def commit_paths(folder):
-    """The paths a commit of a decision change names: decisions.md and the folder decisions/."""
-    return [path_of(folder), dir_of(folder)]
-
-
 def front_of(text):
     """The front matter of a decision file as an ordered dict of its "key: value" lines."""
     m = FRONT_RE.match(text)

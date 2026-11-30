@@ -16,7 +16,7 @@ few words; the full text goes under "## Attention" of the milestone's tracker (l
 set works on a task or a milestone; the status of a spec and an epic is counted. It writes the
 JSON file, rolls a task change up into its milestone, counts the spec, the epic and the sprint,
 writes the same word into the "status:" front matter line of the task, spec and epic files and
-writes the page data. It commits nothing (D22): the files stay written and status/sync.py
+writes the page data. It commits nothing (D22, D38): the files stay written and status/sync.py
 <release> commits them; a set that makes an epic done ends with that sync, with the message of
 the set. A task set to
 done with an open "Owner:" box becomes blocked, "waits for the owner's look"; with another open
@@ -26,7 +26,7 @@ owner's look (sprints/mark.py <release> <milestone> merge --commit <sha> calls t
 A set that changes nothing writes nothing and makes no commit.
 
 drop removes one stored milestone or task entry that no spec has any more (a renamed or removed
-milestone or task). The other commands stop, naming such entries, until they are restored or
+milestone or task), and makes no commit either (D38). The other commands stop, naming such entries, until they are restored or
 dropped: a stored status is never thrown away by itself.
 
 It writes in the one release folder every script writes in (lib/common.py one_copy: the main
@@ -118,7 +118,6 @@ def main():
             kind = st.drop(folder, a.release, a.rest[0])
             if kind is None:
                 C.die(f"status.json has no milestone or task entry {a.rest[0]}")
-            st.commit(root, folder, [], f"docs(plan): {a.release} {kind} {a.rest[0]} dropped from status.json")
             fcntl.flock(lock, fcntl.LOCK_UN)
         print(f"{kind} {a.rest[0]}: dropped")
         return

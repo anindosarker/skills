@@ -20,7 +20,8 @@ milestone (plan/milestone.py add), on a done spec too.
 
 Refuses, writing nothing: a spec with no file or without the sections Modules, Tasks and
 Milestones; an unknown module or milestone; a milestone that has started; no --milestone on a
-spec that has no to-do milestone. Commits the spec, the task file and status.json.
+spec that has no to-do milestone. Writes the spec, the task file and status.json, and makes no
+commit (D38): the next sync (status/sync.py <release>) commits them.
 """
 import argparse
 import contextlib
@@ -114,7 +115,6 @@ def main():
         path.write_text(text, encoding="utf-8")
         with contextlib.redirect_stdout(io.StringIO()):
             st.sync(folder, a.release)
-        st.commit(root, folder, [path, out], f"docs(plan): {a.release} task {a.spec} {number} {a.title}")
     where = f"in milestone '{a.milestone}'" if block else "in no milestone yet"
     print(f"task {number} of spec {a.spec}: '{a.title}' {where}, module {module}, file {out.relative_to(folder).as_posix()}")
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Create or start the epic file plan/epics/E<n>.md of a release (reference/formats.md, Epic
-file), or append a note to it, and commit that one file.
+file), or append a note to it. It makes no commit (D38): the files stay written until the next
+sync (status/sync.py <release>).
 
 Usage: python3 -I epics/new.py <release> E<n> [--owner X] [--root PATH]
        python3 -I epics/new.py <release> E<n> <D ids> [--owner X] [--root PATH]
@@ -21,7 +22,7 @@ the owner may put it in an epic. The hold of each decision taken (spec 10, D17: 
 no row.
 
 After the write of a stub or a start the status chain runs (lib/status.py sync), so status.json
-and the "status:" lines follow at once, and they are committed with the epic file.
+and the "status:" lines follow at once.
 
 Note (--note): appends "- <text>" at the end of the "## Notes" section, creating the section at
 the end of the file when it is missing. An urgent note starts with "Urgent:".
@@ -144,17 +145,16 @@ def main():
         if not path.is_file():
             die(f"{path} missing")
         note(own, path, a.note)
-        C.commit(root, [path], f"docs(plan): {a.release} {a.epic} note")
     elif items:
         nums = [int(D_RE.match(i).group(1)) for i in items]
         changed = start(own, folder, path, a.epic, nums)
         if changed or held(folder, nums):
-            commit(root, folder, a.release, path, f"docs(plan): {a.release} {a.epic} epic started", nums)
+            settle(folder, a.release, nums)
     else:
         if path.exists():
             die(f"refusing to overwrite {path}")
         path.write_text(stub(own, a.epic, folder), encoding="utf-8")
-        commit(root, folder, a.release, path, f"docs(plan): {a.release} {a.epic} epic file")
+        settle(folder, a.release)
     print(path)
 
 
@@ -166,10 +166,9 @@ def held(folder, nums):
     return [n for n in nums if any(k in (entries.get(f"D{n}") or {}) for k in dc.HOLD_KEYS)]
 
 
-def commit(root, folder, release, path, message, nums=()):
-    """Commit the epic file. The hold of each decision of nums is removed and the status chain
-    runs first (the epic's status is counted from this file); its writes go into the same
-    commit."""
+def settle(folder, release, nums=()):
+    """After a write of the epic file: the hold of each decision of nums is removed and the status
+    chain runs (the epic's status is counted from this file). No commit (D38)."""
     st = C.load("lib/status")
     with open(C.lock_file(folder), "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
@@ -182,7 +181,6 @@ def commit(root, folder, release, path, message, nums=()):
                 f"remove it with decisions/hold.py {release} D<n> --off")
         with contextlib.redirect_stdout(io.StringIO()):
             st.sync(folder, release)
-        st.commit(root, folder, [path], message)
         fcntl.flock(lock, fcntl.LOCK_UN)
 
 
