@@ -28,7 +28,7 @@ Prints the default name of a session of the release:
   the lead of the release under registry key "lead" (as runner.sh records the lead: the entry
   "releases" -> "<release>" and the top-level fields, {"tmux", "pane", "session", "name", "cwd"},
   "cwd" the folder of the calling pane), and when a runner of the release is live
-  sends it "LEAD <name>" with runner.sh send, so its replies go to the new name.
+  sends it "LEAD <name>" with runner.sh send --confirm, so its replies go to the new name.
 The session's name is --current, else its title, else the name of the lead of the release in the
 registry (its entry under "releases", else the top-level name of key "lead", the old form). The
 title is the last "custom-title" record of the session transcript
@@ -267,11 +267,13 @@ def apply(release, name, prefix, current_flag, folder):
     if not runner:
         print(f"no live runner of {release}: no LEAD line sent")
         return
-    r = subprocess.run(["bash", str(RUNNER_SH), "send", release, f"LEAD {name}"], capture_output=True, text=True)
+    # send --confirm (D49): the runner sends no ACK LEAD, so the confirm shows the lead that the line arrived.
+    r = subprocess.run(["bash", str(RUNNER_SH), "send", "--confirm", release, f"LEAD {name}"],
+                       capture_output=True, text=True)
     out = (r.stdout + r.stderr).strip().splitlines()
     if r.returncode:
         die(f"LEAD {name} not sent to {runner}: {out[-1] if out else 'runner.sh send failed'}. "
-            f"Send it: run/runner.sh send {release} \"LEAD {name}\"")
+            f"Send it: run/runner.sh send --confirm {release} \"LEAD {name}\"")
     print(f"LEAD {name} sent to {runner}")
 
 
