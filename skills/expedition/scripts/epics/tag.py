@@ -20,7 +20,8 @@ an epic.
 Refuses a superseded decision (a "replaced_by" line, or named by a later "- Supersedes D<n>."
 bullet): a named spec that cites one, or a named D id that is one.
 Commits nothing. The status chain runs at the end (epics/table.py chain): with its "starts:"
-value the epic is counted from its specs, no longer "waits for delegate".
+value the epic is counted from its specs, no longer "waits for delegate": in progress with the
+step "run starts" until a builder starts, then "build" (lib/status.py epic_state).
 """
 import argparse
 import fcntl

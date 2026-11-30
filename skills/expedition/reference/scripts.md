@@ -28,7 +28,7 @@ For any session that is about to run a command of the skill: how to run them, th
 - `sprints/check.py <release>`: the ownership check, after each spec is written; writes nothing.
 - `epics/table.py <release> E<n> [<spec numbers>]`: the epic table, the pre-go preview; commits nothing.
 - `epics/overlap.py <release> <spec numbers or D ids>`: overlap with running epics; writes nothing. `epics/overlap.py <release>`: the ready and the blocked decisions, in the lines of the Epic ready message. `epics/overlap.py <release> D<n> --files "<files>"`: the files of a decision that no spec cites.
-- `epics/new.py <release> E<n> <D ids>`: starts the epic file; `--note "<text>"` appends a Notes bullet.
+- `epics/new.py <release> E<n> <D ids> [--go]`: starts the epic file; `--go` stores the go given in advance; `--note "<text>"` appends a Notes bullet.
 - `run/go.py <release> E<n> --from <lead>`: every go step in order (discuss.md, Epics, On `go`), `epics/tag.py` among them.
 - `sprints/refresh.py <release>`: the refresh chain (sprints, epic tables, decision statuses, the blocked check, the page data); run by `run/go.py` and `sprints/mark.py`, by hand in Changing a decision, after a hand edit of an item file and after a migration.
 - `sprints/grid.py <release>`: prints the grid from the status file; writes nothing.
@@ -81,20 +81,21 @@ For any session that is about to run a command of the skill: how to run them, th
   - the line `epic: E<n>` in the file of each decision those specs cite and each named D id, then the status rule makes it `in progress`;
   - `E<n>` in each spec's Deliverables Epic cell;
   - `starts: S<n>` directly after the `status:` line of `plan/epics/E<n>.md`: the current sprint, read from the status file ([files.md](files.md), Ownership).
-- Then the status chain runs: with its `starts` value the epic is counted from its specs, no longer `waits for delegate`. Nothing is synced into the item files: a `done` item holds its decision id only.
+- Then the status chain runs: with its `starts` value the epic is counted from its specs, no longer `waits for delegate`: `in progress` with the step `run starts` until a builder starts, then the step `build` ([formats.md](formats.md), Status). Nothing is synced into the item files: a `done` item holds its decision id only.
 - An existing Epic line, tag or starts value is kept.
 - Refuses a missing epic file, and a spec citing a superseded decision.
 - When: run/go.py, on go
 
 ### epics/new.py
 
-- Command: `python3 -I <skill>/scripts/epics/new.py v0.<n>.x E<n> [<D ids> | --note "<text>"]`
+- Command: `python3 -I <skill>/scripts/epics/new.py v0.<n>.x E<n> [<D ids> [--go] | --go | --note "<text>"]`
 - Does: D ids: creates `plan/epics/E<n>.md` when missing and writes one Ownership row per decision, `| D<n> <title of the decision file> |  |  |  |  |`; a rerun adds only the missing rows; refuses, writing nothing, an id with no decision file, an `archived` or `backlog` decision, a decision with the `epic` line of another epic, and one that is done with nothing to run. A `blocked` decision is accepted: the owner may put it into an epic.
 - No D ids: the stub (front matter `status` and an empty `starts`, `# E<n>`, the empty Ownership table, no Notes heading); refuses an existing file.
-- After a stub or a start the status chain runs, so the status file and the `status:` lines follow at once.
+- `--go`: writes the line `go: given` into the front matter, after `starts:`, so the epic never waits for `delegate` (D43); with no D id it adds the line to an epic file that exists and changes no row, and refuses, writing nothing, when the file does not exist. A rerun leaves one line.
+- After a stub, a start or the `go` line the status chain runs, so the status file and the `status:` lines follow at once.
 - `--note`: appends `- <text>` to `## Notes`, creating the section at the end.
 - Each makes no commit (D38): the next sync commits the files
-- When: D ids on `compose`; the stub from run/go.py; `--note` whenever a note is written
+- When: D ids on `compose`, with `--go` on `compose delegate` and on `iterate` for an epic of its own; the stub from run/go.py; `--note` whenever a note is written
 
 ### run/go.py
 

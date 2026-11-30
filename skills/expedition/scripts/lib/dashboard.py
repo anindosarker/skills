@@ -16,7 +16,7 @@ reads. roots.plan and roots.status are both the release folder on this machine.
 One row per queue item (by number), per decision (per decision file, in the order of the
 numbers), then per epic,
 milestone and task (in the order of status/data/status.json). The fields of a row are FIELDS, in
-that order; "decision", "notes", "options" and "option_list" are on queue rows only, "progress" on epic rows only,
+that order; "decision", "notes", "options" and "option_list" are on queue rows only, "progress" and "step" on epic rows only,
 "hold" on the decision rows only. A text field with no
 value is "", ready is true or false. Where the values come from:
 - queue: the item file (lib/queue.py). status and decider are the stored lines (the blocked check
@@ -33,7 +33,8 @@ value is "", ready is true or false. Where the values come from:
   10, D17), a field of these rows only. ready by the ready rule of lib/decisions.py (is_ready);
   turn "you" when ready, "" while a hold is not over and the decision is to-do or blocked, else
   turn() ("lead" for a to-do decision an epic file names).
-- epic, milestone, task: status, reason and decider as stored in the status file; nothing is
+- epic, milestone, task: status, reason and decider as stored in the status file, and on an
+  epic row its step ("specs", "run starts", "build" or ""; lib/status.py epic_state); nothing is
   mapped and no decider is worked out again. An epic with no spec and no row in the Ownership
   table of its file gives no row (stub_epic): the go writes such a file for the next epic.
 Worked out on every build and stored in no file: label, turn, ready, command, progress, root,
@@ -60,8 +61,8 @@ C = _common()
 SCRIPT = "status/data/dashboard.data.js"
 JSON_FILE = "status/data/dashboard.json"
 FIELDS = ("kind", "id", "label", "title", "status", "turn", "ready", "command", "hold", "depends_on", "decider",
-          "decision", "reason", "progress", "root", "file", "notes", "details", "options", "option_list")
-ONLY_GIVEN = ("hold", "decision", "progress", "notes", "options", "option_list")  # fields a row has only when the builder gives them
+          "decision", "reason", "progress", "step", "root", "file", "notes", "details", "options", "option_list")
+ONLY_GIVEN = ("hold", "decision", "progress", "step", "notes", "options", "option_list")  # fields a row has only when the builder gives them
 CLOSED = ("done", "archived", "backlog")  # no turn: nothing is left to move
 FINISHED = ("done", "archived")  # the tasks an epic's progress counts as done
 OWNER_PREFIX = "owner:"  # a milestone reason that names the owner as the one to move
@@ -190,7 +191,7 @@ def plan_rows(folder, data):
         n = int(e["id"][1:])
         out.append(row(kind="epic", id=e["id"], label=e["id"], title=e.get("name", ""), status=e["status"],
                        turn=turn("epic", e["status"], e.get("reason", "")), decider=e.get("decider", ""),
-                       reason=e.get("reason", ""),
+                       reason=e.get("reason", ""), step=e.get("step", ""),
                        progress={"done": sum(1 for t in mine if t["status"] in FINISHED), "total": len(mine)},
                        root="status", file=f"{C.EPICS_DIR}/E{n}.md" if o.epic_path(folder, n).is_file() else ""))
     for m in data.get("milestones", []):

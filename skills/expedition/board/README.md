@@ -57,7 +57,7 @@ The skill's Python scripts write both files from this section, in the step that 
 
 A decision row copies the `status` line and the `decider` line of its decision file `decisions/D<n>-<slug>.md`; a file with no `decider` line gives `decider: ""` (a decision file written by a migration has none until `scripts/decisions/decider.py` sets it). The rows are in the order of the numbers, and `sources` names the folder `decisions/`.
 
-Fields of every row. A text field with no value is `""`; `ready` is always `true` or `false`; `progress` is present on epics only, `decision`, `notes`, `options` and `option_list` on queue rows only, `hold` on decision rows only.
+Fields of every row. A text field with no value is `""`; `ready` is always `true` or `false`; `progress` and `step` are present on epics only, `decision`, `notes`, `options` and `option_list` on queue rows only, `hold` on decision rows only.
 
 | Field | Stored or worked out | Meaning |
 |---|---|---|
@@ -75,6 +75,7 @@ Fields of every row. A text field with no value is `""`; `ready` is always `true
 | `decision` | stored | queue rows only: the id of the decision made from the item (`D8`), else `""`; a chip in the Queue view |
 | `reason` | stored or worked out | a `blocked` item's reason, the muted line on the card (Reason, below); on a decision that is not `blocked`, the id of its epic (`E<n>`) |
 | `progress` | worked out | epics only: `{ done, total }`, the epic's tasks; `done` counts `done` and `archived`. Shown as "8/16 done" |
+| `step` | stored | epics only: where the epic is, `specs`, `run starts` or `build`, `""` in no step; the `step` of its entry in `data/status.json` ([../reference/formats.md](../reference/formats.md), Status). The page does not show it |
 | `root`, `file` | worked out | key into `roots` (`plan` or `status`) and the path relative to it, for the VS Code / Browser buttons; `file: ""` for no file |
 | `notes` | stored | queue rows only: the text under `## Notes` of the item file, as it is |
 | `details` | stored | optional Markdown for the side panel; on a queue row the text under `## Details` of the item file |
@@ -89,13 +90,13 @@ Status: one list for every kind. The stored word is copied.
 |---|---|---|---|---|---|---|
 | queue | waits to be discussed; also during the discussion and a lookup | not used | a `depends_on` id is not `done` | a decision was made from it, or it was fixed without one | parked | will not be done |
 | decision | decided, in no epic | in an epic, its work not all merged | shares a file with a running epic | its work merged, or closed with nothing to run | moved to another release | replaced by a later decision |
-| epic | specs are being written, or delegated and no builder has started | a builder works | specs are ready, it waits for the owner's `delegate` | everything inside is done | not used | stopped by a decision |
+| epic | its file has no row in the Ownership table (the stub of the next epic) | from the owner's `compose`: specs are being written, delegated and no builder has started, a builder works | specs are ready, it waits for the owner's `delegate` | everything inside is done | not used | stopped by a decision |
 | milestone, task | nothing inside is in work | something inside is in work, or part is done | nothing is in work and something is blocked; also a task that waits for the owner's look | merged, or everything inside is done | not used | stopped by a decision |
 
 Rules that are worked out, in this order:
 
 1. Queue item, `blocked`: an item that is `to-do` and has a `depends_on` id that is not `done` is `blocked`, with `reason: "Waits for <the ids that are not done>"`. An id that is not in the queue counts as not done. When every id is `done` the item is `to-do` again. The script `scripts/queue/item.py --depends` stores this status; the builder only copies it and writes the reason.
-2. Epic, `blocked` (a planned epic): the epic's stored status is `to-do`, its file `plan/epics/E<n>.md` has an Ownership table with at least one row, every row has a value in the Spec column ("the specs are ready"), and the front matter has no `starts:` value (the owner has not said `delegate`). Then `status: blocked`. The status file stores this status with the reason `waits for delegate`, and the row copies that reason.
+2. Epic, `blocked` (a planned epic): its file `plan/epics/E<n>.md` has an Ownership table with at least one row, every row has a value in the Spec column ("the specs are ready"), the front matter has no `starts:` value (the owner has not said `delegate`) and no line `go: given` (the go given in advance, on `compose delegate`). Then `status: blocked`. The status file stores this status with the reason `waits for delegate`, and the row copies that reason. Before that, while a row has no Spec cell, and with `go: given`, the epic is `in progress` with the step `specs`; the whole rule is in [../reference/formats.md](../reference/formats.md), Status.
 3. Decision, `blocked`: stored in the `status` line of the decision file by the status rule of `scripts/lib/decisions.py`, which every refresh runs. `reason` is "Waits for E<n>, same file" (`blocked_reason` of `scripts/lib/decisions.py`), the words `scripts/epics/overlap.py` prints for it and the `Blocked:` block of the `Epic ready` message.
 
 Turn. An item that is `done`, `archived` or `backlog` has `turn: ""`. For every other item, the first rule that fits:

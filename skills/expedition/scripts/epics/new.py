@@ -4,7 +4,8 @@ file), or append a note to it. It makes no commit (D38): the files stay written 
 sync (status/sync.py <release>).
 
 Usage: python3 -I epics/new.py <release> E<n> [--owner X] [--root PATH]
-       python3 -I epics/new.py <release> E<n> <D ids> [--owner X] [--root PATH]
+       python3 -I epics/new.py <release> E<n> <D ids> [--go] [--owner X] [--root PATH]
+       python3 -I epics/new.py <release> E<n> --go [--owner X] [--root PATH]
        python3 -I epics/new.py <release> E<n> --note "<text>" [--owner X] [--root PATH]
 
 Stub (no D ids): writes the front matter ("status: to-do" and an empty "starts:"), "# E<n>" and the
@@ -21,7 +22,14 @@ the owner may put it in an epic. The hold of each decision taken (spec 10, D17: 
 "hold_reason" in decisions.D<n> of status/data/status.json) is removed, also on a rerun that adds
 no row.
 
-After the write of a stub or a start the status chain runs (lib/status.py sync), so status.json
+The go given in advance (--go, D43, on the owner's "compose delegate"): writes the line
+"go: given" into the front matter of the epic file, after "starts:"; a rerun leaves one line.
+With D ids it does so after the start; with no D id it writes the line into an epic file that
+exists and changes no row, and refuses, writing nothing, when the file does not exist. While the
+epic has no "starts:" value, lib/status.py epic_state reads the line: the epic is never blocked
+with the reason "waits for delegate".
+
+After the write of a stub, a start or the go line the status chain runs (lib/status.py sync), so status.json
 and the "status:" lines follow at once.
 
 Note (--note): appends "- <text>" at the end of the "## Notes" section, creating the section at
@@ -100,6 +108,30 @@ def start(own, folder, path, epic, nums):
     return True
 
 
+def go(own, path):
+    """Write the front matter line "go: given" (lib/status.py GO_KEY, GO_VALUE) after "starts:";
+    return True when the file changed. The line is read back."""
+    st = C.load("lib/status")
+    text = own.read(path)
+    if own.front_matter(text).get(st.GO_KEY) == st.GO_VALUE:
+        print(f"{path.stem}: {st.GO_KEY}: {st.GO_VALUE} already")
+        return False
+    new = own.set_front(text, st.GO_KEY, None)
+    lines = new.split("\n")
+    if lines[0] == "---" and "---" in lines[1:]:
+        end = lines.index("---", 1)
+        at = next((i + 1 for i in range(1, end) if lines[i].partition(":")[0].strip() == "starts"), end)
+        lines.insert(at, f"{st.GO_KEY}: {st.GO_VALUE}")
+        new = "\n".join(lines)
+    else:
+        new = own.set_front(new, st.GO_KEY, st.GO_VALUE)
+    path.write_text(new, encoding="utf-8")
+    if own.front_matter(own.read(path)).get(st.GO_KEY) != st.GO_VALUE:
+        die(f"{path}: the line {st.GO_KEY}: {st.GO_VALUE} did not stick: add it to the front matter by hand")
+    print(f"{path.stem}: {st.GO_KEY}: {st.GO_VALUE} written")
+    return True
+
+
 def note(own, path, text_line):
     """Append "- <text>" to the Notes section, creating it at the end of the file."""
     lines = own.read(path).rstrip("\n").split("\n")
@@ -117,11 +149,12 @@ def note(own, path, text_line):
 
 def main():
     ap = argparse.ArgumentParser(
-        usage="epics/new.py <release> E<n> [<D ids> | --note \"<text>\"] [--owner X] [--root PATH]")
+        usage="epics/new.py <release> E<n> [<D ids> [--go] | --go | --note \"<text>\"] [--owner X] [--root PATH]")
     ap.add_argument("release")
     ap.add_argument("epic")
     ap.add_argument("ids", nargs="*")
     ap.add_argument("--note")
+    ap.add_argument("--go", action="store_true", help='write "go: given": the go given in advance (D43)')
     ap.add_argument("--owner")
     ap.add_argument("--root", help="repository root (default: found from the cwd)")
     a = ap.parse_args()
@@ -134,6 +167,8 @@ def main():
         die(f"bad decision ids {' '.join(items)}, expected like D81 D82")
     if items and a.note is not None:
         die("give D ids or --note, not both")
+    if a.go and a.note is not None:
+        die("give --go or --note, not both")
     if a.note is not None and ("\u2014" in a.note or not a.note.strip()):
         die("the note is empty or contains an em dash")
     own = C.load("lib/ownership")
@@ -148,8 +183,15 @@ def main():
     elif items:
         nums = [int(D_RE.match(i).group(1)) for i in items]
         changed = start(own, folder, path, a.epic, nums)
+        changed = go(own, path) or changed if a.go else changed
         if changed or held(folder, nums):
             settle(folder, a.release, nums)
+    elif a.go:
+        if not path.is_file():
+            die(f"{path} missing: start the epic with its D ids, epics/new.py {a.release} {a.epic} <D ids> --go; "
+                "nothing written")
+        if go(own, path):
+            settle(folder, a.release)
     else:
         if path.exists():
             die(f"refusing to overwrite {path}")

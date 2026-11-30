@@ -30,6 +30,8 @@
       "name": "Sidebar",
       "status": "in progress",
       "reason": "",
+      "step": "build",
+      "changed": "2026-11-27 08:40",
       "decider": "you",
       "specs": [
         "27"
