@@ -21,8 +21,10 @@ epic's specs owning the same file, each Files path that does not exist yet ("new
 a new file and a typo look the same), and a row file no milestone of its spec owns. No verdict.
 Commits nothing. Exit 1 only for an ownership error (sprints/check.py) or an unreadable table.
 
-The status chain runs after the write (lib/status.py sync): the epic
-shows blocked, "waits for delegate", as soon as every row of its table has a Spec cell.
+The status chain runs after the write (lib/status.py sync): the epic is in progress, step
+"specs", while a row has no Spec cell, and shows blocked, "waits for delegate", as soon as every
+row of its table has a Spec cell, unless its file has the line "go: given" (lib/status.py
+epic_state).
 status.json and the "status:" lines it writes are committed by the next sync (D38:
 status/sync.py, and the sync of run/go.py step 4).
 """

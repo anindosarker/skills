@@ -81,7 +81,7 @@ For any session that is about to run a command of the skill: how to run them, th
   - the line `epic: E<n>` in the file of each decision those specs cite and each named D id, then the status rule makes it `in progress`;
   - `E<n>` in each spec's Deliverables Epic cell;
   - `starts: S<n>` directly after the `status:` line of `plan/epics/E<n>.md`: the current sprint, read from the status file ([files.md](files.md), Ownership).
-- Then the status chain runs: with its `starts` value the epic is counted from its specs, no longer `waits for delegate`. Nothing is synced into the item files: a `done` item holds its decision id only.
+- Then the status chain runs: with its `starts` value the epic is counted from its specs, no longer `waits for delegate`: `in progress` with the step `run starts` until a builder starts, then the step `build` ([formats.md](formats.md), Status). Nothing is synced into the item files: a `done` item holds its decision id only.
 - An existing Epic line, tag or starts value is kept.
 - Refuses a missing epic file, and a spec citing a superseded decision.
 - When: run/go.py, on go
