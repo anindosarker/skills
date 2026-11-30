@@ -106,9 +106,13 @@ function qVisible() {
     return (cmp(p[0], q[0]) || (p[1].number ?? 0) - (q[1].number ?? 0)) * dir;
   }).map((p) => p[1]);
 }
+// A to-do item that waits for the owner (its file has "## Options:", so the turn is "you") is the
+// item open in chat: the lead stores each post of it (D44). The tag is a sign, not a status word.
+const inDisc = (x) => x.kind === "queue" && x.status === "to-do" && x.turn === "you";
+const discTag = (x) => inDisc(x) ? ` <span class="tag" title="Posted in chat; waits for your word">in discussion</span>` : "";
 function qRow(x) {
   return `<div class="qr ${skOf(x.status) || "qo"}${isSel("q:" + x.id)}" data-pick="q:${esc(x.id)}" title="${esc(x.id + ". " + x.title)}">
-    <span class="q-id">${kc("queue", x.id)}</span><span class="q-t">${esc(x.title)}${qSub(x) ? `<span class="d-sub">${esc(qSub(x))}</span>` : ""}</span>
+    <span class="q-id">${kc("queue", x.id)}</span><span class="q-t">${esc(x.title)}${discTag(x)}${qSub(x) ? `<span class="d-sub">${esc(qSub(x))}</span>` : ""}</span>
     <span class="q-dec">${x.decision ? kc("decision", x.decision) : ""}</span>
     <span class="q-st">${pill(x.status)}</span>
     <span class="frac q-ch" title="${esc(x.changed ? "Status changed " + x.changed : "")}">${x.changed ? esc(relTime(x.changed)) : ""}</span></div>`;
@@ -126,7 +130,7 @@ function renderQueue() {
 const qCols = () => (state.view === "queue" ? shownIds() : QSTATUSES).filter((s) => !state.qstatus.length || state.qstatus.includes(s)).map((st) => [st, qShown.filter((x) => x.status === st)]);
 function qCard(x) {
   return `<div class="tc qcard b-${skOf(x.status) || "qo"}${isSel("q:" + x.id)}" data-pick="q:${esc(x.id)}" title="${esc(x.id + ". " + x.title)}">
-    <div class="tc-top">${kc("queue", x.id)}<span class="tags">${x.decision ? kc("decision", x.decision) : ""}</span></div>
+    <div class="tc-top">${kc("queue", x.id)}<span class="tags">${discTag(x)}${x.decision ? kc("decision", x.decision) : ""}</span></div>
     <div class="tc-title">${esc(x.title)}</div>
     ${qSub(x) ? `<span class="d-sub" style="margin-top:3px">${esc(qSub(x))}</span>` : ""}
     ${x.changed ? `<span class="frac q-ch" title="${esc("Status changed " + x.changed)}">${esc(relTime(x.changed))}</span>` : ""}</div>`;
@@ -155,7 +159,7 @@ function queuePanel(x) {
   let h = `<div class="p-top"><div class="crumbs"><span class="cur">${esc(QD.release || "")} queue${pos >= 0 ? ` · ${pos + 1} of ${qShown.length}` : ""}</span></div>
     <button class="ibtn sm" data-close aria-label="Close" data-tip="Close (Esc)" data-tip-end>${icon("x")}</button></div>
     <div class="p-kind">${KIND_LABEL.q} ${kc("queue", x.id)}</div><h2>${esc(x.title)}</h2>
-    <div class="p-row">${pill(x.status)}${x.turn ? `<span class="d-turn t-${x.turn}">${icon(TURN_INFO[x.turn][1])}${TURN_INFO[x.turn][2]}</span>` : ""}${x.decision ? kc("decision", x.decision) : ""}${picked ? `<span class="tag pick">${icon("check")}option ${esc(picked)} picked</span>` : ""}</div>
+    <div class="p-row">${pill(x.status)}${discTag(x)}${x.turn ? `<span class="d-turn t-${x.turn}">${icon(TURN_INFO[x.turn][1])}${TURN_INFO[x.turn][2]}</span>` : ""}${x.decision ? kc("decision", x.decision) : ""}${picked ? `<span class="tag pick">${icon("check")}option ${esc(picked)} picked</span>` : ""}</div>
     <div class="p-sec"><dl class="kv"><dt>Decision</dt><dd>${x.decision ? `<code>${esc(x.decision)}</code>${picked ? `, option ${esc(picked)}` : ""}` : `<span class="frac">none</span>`}</dd>
       ${x.reason ? `<dt>Reason</dt><dd>${esc(x.reason)}</dd>` : ""}${x.depends_on ? `<dt>Depends on</dt><dd>${esc(x.depends_on)}</dd>` : ""}
       ${x.decider ? `<dt>Decider</dt><dd>${esc(DECIDER[x.decider] || x.decider)}</dd>` : ""}${x.turn ? `<dt>Turn</dt><dd>${esc(x.turn)}</dd>` : ""}
@@ -194,12 +198,12 @@ const dKind = (r) => `<span class="kchip k-${esc(r.kind)}" title="${esc(r.kind)}
 const dSub = (r) => !state.dlayout.sub ? "" : [r.progress ? `${r.progress.done}/${r.progress.total} done` : "", r.status === "blocked" ? r.reason : "", dBy(r)].filter(Boolean).join(" · ");
 function dRow(r) {
   return `<div class="qr${isSel("r:" + r.id)}" data-pick="r:${esc(r.id)}" title="${esc(r.label + ". " + r.title)}">
-    <span class="q-t">${dKind(r)}${esc(r.title)}${dSub(r) ? `<span class="d-sub">${esc(dSub(r))}</span>` : ""}</span>
+    <span class="q-t">${dKind(r)}${esc(r.title)}${discTag(r)}${dSub(r) ? `<span class="d-sub">${esc(dSub(r))}</span>` : ""}</span>
     <span class="d-right">${dYou(r)}</span></div>`;
 }
 function dCard(r) {
   return `<div class="tc qcard dcard${isSel("r:" + r.id)}" data-pick="r:${esc(r.id)}" title="${esc(r.label + ". " + r.title)}">
-    <div class="tc-top">${dKind(r)}<span class="tags">${dYou(r)}</span></div>
+    <div class="tc-top">${dKind(r)}<span class="tags">${discTag(r)}${dYou(r)}</span></div>
     <div class="tc-title">${esc(r.title)}</div>
     ${dSub(r) ? `<span class="d-sub" style="margin-top:3px">${esc(dSub(r))}</span>` : ""}</div>`;
 }
@@ -222,7 +226,7 @@ function dashPanel(r) {
   let h = `<div class="p-top"><div class="crumbs"><span class="cur">${esc(GROUP_INFO[r.status]?.[0] || r.status)}${pos >= 0 ? ` · ${pos + 1} of ${dShown.length}` : ""}</span></div>
     <button class="ibtn sm" data-close aria-label="Close" data-tip="Close (Esc)" data-tip-end>${icon("x")}</button></div>
     <div class="p-head"><div class="p-kind">${esc(r.kind)} ${dKind(r)}</div><h2>${esc(r.title)}</h2>
-    <div class="p-row">${dPill(r)}${r.turn ? `<span class="d-turn t-${r.turn}">${icon(TURN_INFO[r.turn][1])}${TURN_INFO[r.turn][2]}</span>` : ""}</div></div>
+    <div class="p-row">${dPill(r)}${discTag(r)}${r.turn ? `<span class="d-turn t-${r.turn}">${icon(TURN_INFO[r.turn][1])}${TURN_INFO[r.turn][2]}</span>` : ""}</div></div>
     <div class="p-sec"><dl class="kv">${r.reason ? `<dt>Reason</dt><dd>${esc(r.reason)}</dd>` : ""}${r.progress ? `<dt>Tasks</dt><dd>${r.progress.done}/${r.progress.total} done</dd>` : ""}
       ${r.ready ? `<dt>Ready</dt><dd>waits for your go (<code>${esc(r.command)} ${esc(r.id)}</code>)</dd>` : ""}${r.depends_on ? `<dt>Depends on</dt><dd>${esc(r.depends_on)}</dd>` : ""}
       ${r.decider ? `<dt>Decider</dt><dd>${esc(DECIDER[r.decider] || r.decider)}</dd>` : ""}${r.turn ? `<dt>Turn</dt><dd>${esc(r.turn)}</dd>` : ""}

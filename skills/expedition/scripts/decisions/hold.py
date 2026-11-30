@@ -110,9 +110,10 @@ def main():
         if any(got.get(k) != v for k, v in want.items()):  # read back the keys just written
             die(f"{ident}: the hold was not stored as expected in {st.path(folder)} "
                 f"(got {{hold: {got.get('hold')!r}, hold_reason: {got.get('hold_reason')!r}}}); "
-                f"restore the file from git and run the call again")
+                f"look at \"git diff -- {st.path(folder)}\", correct the line by hand, then run the call again")
         if (got.get("round"), got.get("files")) != (entry.get("round"), entry.get("files")):
-            die(f"{ident}: round or files changed in {st.path(folder)}: restore the file from git and run the call again")
+            die(f"{ident}: round or files changed in {st.path(folder)}: look at \"git diff -- {st.path(folder)}\", "
+                f"correct the line by hand, then run the call again")
         fcntl.flock(lock, fcntl.LOCK_UN)
     st.write_page_data(folder)
     print(line)
