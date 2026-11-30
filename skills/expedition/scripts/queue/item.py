@@ -38,8 +38,8 @@ script writes again after each change (lib/queue.py):
 After every command the blocked check (lib/queue.py settle) sets "blocked" or "to-do" on each
 to-do or blocked item from what it waits for, the status rule runs on every decision file and
 decisions.md is written as a list (lib/decisions.py sync_files), and queue.md is written when it
-is not in step. One commit of the files written, decisions.md, decisions/ and queue.md, then the
-page and dashboard data written again. Prints the id alone, e.g. Q11.
+is not in step; then the page and dashboard data written again. It makes no commit (D38): the
+files stay written until the next sync (status/sync.py <release>). Prints the id alone, e.g. Q11.
 """
 import argparse
 import fcntl
@@ -163,15 +163,12 @@ def items(a, root, folder, Q, dc, card_op, title, fact):
                 if why:
                     die(why)
                 new = Q.set_front(item["text"], depends_on=", ".join(deps))
-                subject = f"{ident} depends on {', '.join(deps) or 'nothing'}"
             elif a.move:
                 word = Q.move_status(a.move[1])
                 new = Q.set_front(item["text"], status=word, decision=None, option=None,
                                   decider=a.decider if closes else None)
-                subject = f"{ident} to {a.move[1]}"
             else:
                 new = Q.add_note(item["text"], fact)
-                subject = f"{ident} fact"
             if new != item["text"]:
                 Q.write_item(item["path"], new)
                 written.append(item["path"])
@@ -182,7 +179,6 @@ def items(a, root, folder, Q, dc, card_op, title, fact):
                 die(f"refusing to overwrite {path}")
             Q.write_item(path, Q.new_item(int(ident[1:]), title, a.bullet))
             written.append(path)
-            subject = f"{ident} {title}"
         else:
             item = Q.find(folder, int(a.source[1:])) if a.source else None
             if a.source and item is None:
@@ -214,7 +210,6 @@ def items(a, root, folder, Q, dc, card_op, title, fact):
                 if new != item["text"]:
                     Q.write_item(item["path"], new)
                     written.append(item["path"])
-            subject = f"{ident} {title}"
 
         written += [p for p in Q.settle(folder) if p not in written]
         moved = dc.sync_file(folder)
@@ -224,12 +219,7 @@ def items(a, root, folder, Q, dc, card_op, title, fact):
         if not Q.list_in_step(folder):
             Q.write_list(folder)
             written.append(queue)
-        paths = [str(p) for p in written]
-        for p in (*dc.commit_paths(folder), queue):
-            if p not in written and p.exists():
-                paths.append(str(p))
-        C.commit(root, paths, f"docs(plan): {a.release} {subject}")
-        if a.kind == "D":  # after the commit: status.data.js has the round
+        if a.kind == "D":  # status.data.js gets the round
             C.load("lib/status").write_page_data(folder)
         else:
             Q.write_data(folder)

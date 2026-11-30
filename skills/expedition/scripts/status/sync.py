@@ -1,12 +1,20 @@
 #!/usr/bin/env python3
-"""The sync (D22): commit every change under the release folder in one commit.
+"""The sync (D22, D38): commit every change under the release folder in one commit.
 
 Usage: python3 -I status/sync.py <release> [-m "<message>"] [--owner X] [--root PATH]
 
-A status change (status/status.py set, sprints/mark.py launch,
-wait, resume, stop) writes its files and makes no commit; this command commits them, with the
-boxes a builder ticked and the trackers. sprints/mark.py merge and a status change that makes
-an epic done end with the same sync. A session runs it before a handoff and a roll over.
+No plan script commits by itself (D38): a status change, a queue item, a decision change, an
+epic file, a new milestone or task writes its files and makes no commit. This command commits
+them, with the boxes a builder ticked, the trackers and the hand edits of the lead. The sync
+points:
+- the go of an epic: run/go.py runs this command before the RUN line;
+- a new milestone sent to the runner: sprints/mark.py launch runs the same sync first when the
+  release folder has uncommitted changes; the lead runs this command before the NOTE line, and
+  the runner before it launches a milestone it added itself;
+- a milestone merge: sprints/mark.py merge ends with the same sync;
+- epic done: the status change that makes an epic done ends with the same sync;
+- a handoff and a roll over: the session runs this command;
+- on demand: any session runs this command.
 
 It stages the changed, new and removed files under the release folder (git-ignored renders
 stay out) and commits them by that path only, under the scripts' lock (lib/common.py
@@ -17,7 +25,6 @@ and exit 0 when the folder has no change.
 import argparse
 import fcntl
 import importlib.util
-import subprocess
 import sys
 from pathlib import Path
 
@@ -53,11 +60,7 @@ def main():
     if not made:
         print("nothing to sync")
         return
-    repo, _ = C.plan_repo(root, [folder])
-    show = subprocess.run(["git", "-C", str(repo), "show", "--name-only", "--format=%h", "HEAD"],
-                          capture_output=True, text=True).stdout.split("\n")
-    show = [l for l in show if l.strip()]
-    print(f"synced: {len(show) - 1} file(s), {show[0] if show else 'HEAD'}")
+    print(st.synced_line(root, folder))
 
 
 if __name__ == "__main__":

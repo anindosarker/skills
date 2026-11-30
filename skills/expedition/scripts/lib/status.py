@@ -40,7 +40,7 @@ set_status changes one milestone or task, then runs the chain: the roll-up of a 
 milestone, the JSON file, the grid (lib/grid.py refresh, which ends in sync), the page data
 (status.data.js and the dashboard data, lib/dashboard.py), and the "status:" front matter line of
 every task, spec and epic file (mirror). Nobody writes a status by hand. A status change makes no
-commit (D22): status/sync.py commits the release folder.
+commit (D22, D38): status/sync.py commits the release folder.
 - A task set to done with an open "Owner:" box in its Verification list becomes blocked with
   the reason OWNER_REASON; with any other open box the change is refused.
 - A task change rolls up into its milestone while the milestone is not done or archived: in
@@ -52,6 +52,7 @@ import importlib.util
 import json
 import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -79,10 +80,9 @@ MARKS = {"to-do": "·", "in progress": "[ ]", "blocked": "[~]", "done": "[x]", "
 OWNER_REASON = "waits for the owner's look"
 DELEGATE_REASON = "waits for delegate"
 KINDS = ("sprints", "epics", "specs", "milestones", "tasks")
-PENDING = "status/data/.pending"
+PENDING = "status/data/.pending"  # the list of a failed commit of an older script; the sync removes it
 COMMIT_RE = re.compile(r"^[0-9a-f]{7,40}$")
 BOX_RE = re.compile(r"^\s*-\s*\[( |x|X)\]\s*(.*)$")
-CHANGED = []
 
 
 def own():
@@ -306,7 +306,7 @@ def decision_entries(folder):
 def set_decision(folder, ident, **fields):
     """The entry of decision ident in the key "decisions" with fields set (None removes a field;
     an entry left empty is removed), the entries in the order of the numbers; then status.json
-    written. The caller writes the page data (write_page_data) after its commit. Returns the path
+    written. The caller writes the page data (write_page_data). Returns the path
     of status.json."""
     data = load(folder)
     if data is None:
@@ -327,7 +327,6 @@ def set_decision(folder, ident, **fields):
     if not data["decisions"]:
         data.pop("decisions")
     write_json(path(folder), dump(data))
-    CHANGED.append(path(folder))
     return path(folder)
 
 
@@ -366,7 +365,6 @@ def save(folder, data):
         data = old
     else:
         write_json(p, dump(data))
-        CHANGED.append(p)
     write_page_data(folder, data)
 
 
@@ -393,7 +391,6 @@ def mirror(folder, data):
             text = C.read(p)
             if o.front_matter(text).get("status") != word:
                 p.write_text(o.set_front(text, "status", word, first=True), encoding="utf-8")
-                CHANGED.append(p)
 
 
 def differences(folder):
@@ -420,23 +417,6 @@ def sync(folder, release, stored=None):
     return data
 
 
-def commit(root, folder, extra, message):
-    """Commit the files the store and its mirrors wrote, with extra. The paths are kept in
-    status/data/.pending (git-ignored) until a commit succeeds, so a run after a failed commit
-    still commits every mirrored file. Returns what lib/common.py commit returns."""
-    pend = folder / PENDING
-    kept = [folder / l for l in C.read(pend).splitlines() if l.strip()] if pend.is_file() else []
-    paths = list(dict.fromkeys(kept + CHANGED + [Path(p) for p in extra]))
-    CHANGED.clear()
-    if not paths:
-        return False
-    pend.parent.mkdir(parents=True, exist_ok=True)
-    pend.write_text("".join(f"{p.relative_to(folder).as_posix()}\n" for p in paths), encoding="utf-8")
-    done = C.commit(root, [str(p) for p in paths], message)
-    pend.unlink()
-    return done
-
-
 def finish(root, folder, message, sync=False, done_before=()):
     """The end of a status command that changed something, under the lock: the sync
     (sync_commit) with message when sync is true (sprints/mark.py merge) or an epic became done
@@ -444,7 +424,6 @@ def finish(root, folder, message, sync=False, done_before=()):
     written and uncommitted until the next sync. Returns True when a commit was made."""
     if sync or done_epics(folder) - set(done_before):
         return sync_commit(root, folder, message)
-    CHANGED.clear()
     return False
 
 
@@ -453,15 +432,25 @@ def done_epics(folder):
     return {e["id"] for e in (load(folder) or {}).get("epics", []) if e["status"] == "done"}
 
 
-def sync_commit(root, folder, message):
-    """The sync (D22): one commit of every change under the release folder, by that path only
-    (lib/common.py commit_tree). The caller holds the lock (lib/common.py lock_file). Clears the
-    list of a failed commit (status/data/.pending): its files are under the folder too. Returns
-    False when there was nothing to commit."""
-    CHANGED.clear()
-    done = C.commit_tree(root, folder, message)
+def sync_commit(root, folder, message, why=""):
+    """The sync (D22, D38): one commit of every change under the release folder, by that path only
+    (lib/common.py commit_tree; why goes in front of its one line on a git failure). The caller
+    holds the lock (lib/common.py lock_file). Removes the list status/data/.pending that an older
+    script left after a failed commit: its files are under the folder too. Returns False when
+    there was nothing to commit."""
+    done = C.commit_tree(root, folder, message, why)
     (folder / PENDING).unlink(missing_ok=True)
     return done
+
+
+def synced_line(root, folder):
+    """The line of a sync that made a commit: "synced: <n> file(s), <short sha>", from HEAD of the
+    plan repository (lib/common.py plan_repo)."""
+    repo, _ = C.plan_repo(root, [folder])
+    show = subprocess.run(["git", "-C", str(repo), "show", "--name-only", "--format=%h", "HEAD"],
+                          capture_output=True, text=True).stdout.split("\n")
+    show = [l for l in show if l.strip()]
+    return f"synced: {len(show) - 1} file(s), {show[0] if show else 'HEAD'}"
 
 
 def drop(folder, release, ident):
@@ -483,7 +472,6 @@ def drop(folder, release, ident):
         if len(left) != len(data[kind]):
             data[kind] = left
             write_json(path(folder), dump(data))
-            CHANGED.append(path(folder))
             return kind[:-1]
     return None
 
@@ -550,7 +538,6 @@ def set_status(folder, release, ident, status, reason="", commit="", locked=Fals
             if (m["status"], m["reason"]) != (word, why):
                 m.update(status=word, reason=why, changed=now())
     write_json(path(folder), dump(data))
-    CHANGED.append(path(folder))
     C.load("lib/grid").refresh(folder, release, quiet=True, locked=locked)
     C.load("sprints/swimlanes").write(folder, release, quiet=True)
     return kind, e, status

@@ -7,7 +7,7 @@ not work: each script loads this file by its path, then any other script with lo
 
 Holds: the release pattern and the release folder paths, die, the repository root and the owner
 lookup, the release folder lookup with its refusals of older formats, spec number order, file
-reading, code fences, pipe tables, the .gitignore lines for the status/ renders, git commits, the
+reading, code fences, pipe tables, the .gitignore lines for the status/ renders, the sync commit, the
 tracker and Deliverables row helpers the spec scripts share, and the planning rules lookup.
 """
 import collections
@@ -423,46 +423,28 @@ def push_plans(root, repo):
         print(f"warning: git push in {repo} failed: {(r.stderr or r.stdout).strip()}", file=sys.stderr)
 
 
-def commit(root, paths, message):
-    """git add and commit the paths that exist, with --only; nothing when none changed. Dies with
-    one line on a git failure. Commits in the repo plan_repo names; pushes only that repo when it
-    is not root and has a remote. A folder that holds no file is not named: git has no such
-    pathspec and would refuse the commit (the empty decisions/ of a new release)."""
-    repo, paths = plan_repo(root, paths)
-    git_ = lambda *args: subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True)
-    tracked = [str(p) for p in paths if Path(p).exists()]
-    tracked = [p for p in tracked
-               if not Path(p).is_dir() or git_("ls-files", "-co", "--exclude-standard", "--", p).stdout.strip()]
-    if not tracked:
-        return False
-    r = git_("add", "--", *tracked)
-    if r.returncode:
-        die(f"git add failed: {(r.stderr or r.stdout).strip()}")
-    staged = git_("diff", "--cached", "--name-only", "--", *tracked).stdout.split()
-    if not staged:
-        return False
-    r = git_("commit", "-q", "-m", message, "--only", "--", *tracked)
-    if r.returncode:
-        die(f"git commit failed: {(r.stderr or r.stdout).strip()}")
-    push_plans(root, repo)
-    return True
+def first_line(r):
+    """The first line of a failed git call's message: the error line stays one line."""
+    lines = [l.strip() for l in (r.stderr or r.stdout or "").splitlines() if l.strip()]
+    return lines[0] if lines else f"exit {r.returncode}"
 
 
-def commit_tree(root, folder, message):
+def commit_tree(root, folder, message, why=""):
     """git add and commit every change under folder (changed, new and removed files that git does
     not ignore) in one commit, by that path only: a change outside folder stays as it is. Returns
-    False when folder has nothing to commit. Dies with one line on a git failure. The repo and
-    the push are those of commit (plan_repo, push_plans). The sync of status/sync.py (D22)."""
+    False when folder has nothing to commit. Dies with one line on a git failure, with why in
+    front of it. Commits in the repo plan_repo names; pushes only that repo when it is not root
+    and has a remote (push_plans). The sync of status/sync.py (D22, D38): no other plan commit."""
     repo, (path,) = plan_repo(root, [folder])
     git_ = lambda *args: subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True)
     r = git_("add", "-A", "--", path)
     if r.returncode:
-        die(f"git add failed: {(r.stderr or r.stdout).strip()}")
+        die(f"{why}git add failed: {first_line(r)}")
     if not git_("diff", "--cached", "--name-only", "--", path).stdout.strip():
         return False
     r = git_("commit", "-q", "-m", message, "--only", "--", path)
     if r.returncode:
-        die(f"git commit failed: {(r.stderr or r.stdout).strip()}")
+        die(f"{why}git commit failed: {first_line(r)}")
     # The check after the commit: a file written while the commit ran (an edit by hand that takes
     # no lock) is named, and the next sync commits it.
     left = git_("status", "--porcelain", "--", path).stdout.strip()

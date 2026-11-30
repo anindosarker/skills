@@ -6,10 +6,10 @@ free, and "replaced_by" of the old file holds the link.
 Usage: python3 -I decisions/supersede.py <release> D<old> D<new> [--owner X] [--root PATH]
 
 Under the .ids.lock lock. Refuses an id with no file, the same id twice, and an old decision with
-a "replaced_by" line already. Then the status rule on every decision file and the list, one
-commit of decisions.md and the decision files, never pushed, and the dashboard data written
-again (lib/dashboard.py). Sending "NOTE D<old>: superseded by D<new>" to the other session stays
-a session step. Prints one line.
+a "replaced_by" line already. Then the status rule on every decision file and the list, and the
+dashboard data written again (lib/dashboard.py). It makes no commit (D38): the files stay written
+until the next sync. Sending "NOTE D<old>: superseded by D<new>" to the other session stays a
+session step, after status/sync.py <release>. Prints one line.
 """
 import argparse
 import fcntl
@@ -68,10 +68,9 @@ def supersede_file(a, root, folder, old, new, dc):
         got = next(c for c in dc.file_cards(folder) if c["num"] == old)["status"]
         if got != "archived":  # the status rule must keep what this command stored
             die(f"{a.old} is {got} after the status rule, not archived: restore {cards[old]['path']} from git")
-        C.commit(root, dc.commit_paths(folder), f"docs(plan): {a.release} {a.old} superseded by {a.new}")
-        dc.write_data(folder)  # after the commit: "changed" is read from git
+        dc.write_data(folder)
         fcntl.flock(lock, fcntl.LOCK_UN)
-    print(f"{a.old} superseded by {a.new}, to Done; committed")
+    print(f"{a.old} superseded by {a.new}, to Done")
 
 
 if __name__ == "__main__":

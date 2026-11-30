@@ -38,8 +38,10 @@ milestones that no longer schedule. Then each cited item is closed as done by an
 done" and "decider: agent", losing a "decision" and "option" line; the words come from
 lib/queue.py, as queue/item.py --move Autofix writes them), the blocked check runs, so an item
 that waited for it becomes to-do, and queue.md is written again; the refresh chain (lib/grid.py
-refresh, which also writes status.json) and the page data run; everything written is committed,
-never pushed. Prints one line naming the spec, the milestone, its sprint and its tracker.
+refresh, which also writes status.json) and the page data run. It makes no commit (D38): the lead
+runs status/sync.py <release> before the NOTE line, and sprints/mark.py launch syncs a release
+folder with uncommitted changes. Prints one line naming the spec, the milestone, its sprint and
+its tracker.
 """
 import argparse
 import contextlib
@@ -228,10 +230,6 @@ def run(a, own, root, folder, ids, decision, lock):
             load("sprints/swimlanes").write(folder, a.release, quiet=True)
         else:
             st.sync(folder, a.release)
-    paths = [str(p) for p in writes]
-    paths += [str(p) for p in load("lib/decisions").commit_paths(folder)] + [str(p) for p in Q.commit_paths(folder)]
-    paths += [str(p) for p in sorted((folder / own.EPICS_DIR).glob("E*.md"))]
-    st.commit(root, folder, paths, f"docs(plan): {a.release} milestone {num} {a.name}")
     if ids:
         Q.write_data(folder)
     fcntl.flock(lock, fcntl.LOCK_UN)
