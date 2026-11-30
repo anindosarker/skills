@@ -13,6 +13,9 @@ in progress from the owner's compose (D44), and blocked with the reason DELEGATE
 every row of its Ownership table has a Spec cell and its file has no "go: given" line (D43).
 epic_state has the whole rule. An epic entry also has "step" (EPIC_STEPS or "") and "changed",
 the time its status or step last changed (a build that changes neither keeps the stored time).
+A milestone entry also has "step" (MILESTONE_STEPS or "", D44): "build" from its launch, and from
+a resume or a roll-up that makes it in progress; then the word of sprints/mark.py step (set_step);
+"" while it is not in progress (merge, wait and stop clear it). A step change sets "changed".
 This file is also the store of each milestone's "sprint" (spec 04, D13: kept for a started
 milestone, placed again for the others by lib/ownership.py compute, which reads the started
 columns from here) and of "launched", true from its first sprints/mark.py launch on;
@@ -84,6 +87,9 @@ DELEGATE_REASON = "waits for delegate"
 # The step of an epic (D44): its specs are written, the go ran and no builder has started, a
 # builder works. An epic in no step has "".
 EPIC_STEPS = ("specs", "run starts", "build")
+# The step of a milestone in progress (D44): a builder builds, runs the checks of its task files,
+# the review runs, the merge runs. A milestone that is not in progress has "".
+MILESTONE_STEPS = ("build", "checks", "review", "merge")
 GO_KEY, GO_VALUE = "go", "given"  # the front matter line of a go given in advance (D43)
 KINDS = ("sprints", "epics", "specs", "milestones", "tasks")
 PENDING = "status/data/.pending"  # the list of a failed commit of an older script; the sync removes it
@@ -251,6 +257,7 @@ def build(folder, release, stored=None):
                  "epic": epic, "spec": num, "sprint": f"S{col}" if col else ""}
             e.update(keep(old_m.get(mid, {}), with_commit=True))
             e["launched"] = bool(old_m.get(mid, {}).get("launched"))
+            e["step"] = old_m.get(mid, {}).get("step", "") if e["status"] == "in progress" else ""
             e.update(critical=b["name"] in comp["paths"].get(epic_of.get(num), []),
                      depends=[stem[d] for d in m.get("deps", []) if d in stem],
                      outcome=scope.get(num, ""), files=m.get("files", []))
@@ -505,6 +512,29 @@ def find(data, ident):
     return None, None
 
 
+def set_step(folder, release, ident, step):
+    """Set the step of milestone ident, which is in progress (sprints/mark.py step, D44), with a
+    new "changed" time, then write status.json and the page data (sprints/swimlanes.py write). The
+    caller holds the lock. Returns (entry, True), or (entry, False) when the milestone has that
+    step already (nothing is written). Dies, before anything is written, on a word that is not one
+    of MILESTONE_STEPS, an id that is no milestone, and a milestone that is not in progress."""
+    if step not in MILESTONE_STEPS:
+        C.die(f"bad step '{step}': one of {', '.join(MILESTONE_STEPS)}; nothing written")
+    data = build(folder, release)
+    kind, e = find(data, ident)
+    if kind != "milestone":
+        C.die(f"no milestone has the id {ident}; nothing written")
+    if e["status"] != "in progress":
+        C.die(f"{ident}: {e['status']}, not in progress: a step is set only on a milestone in progress; "
+              "nothing written")
+    if e.get("step") == step:
+        return e, False
+    e.update(step=step, changed=now())
+    write_json(path(folder), dump(data))
+    C.load("sprints/swimlanes").write(folder, release, quiet=True)
+    return e, True
+
+
 def set_status(folder, release, ident, status, reason="", commit="", locked=False, boxes_in=None,
                launched=False):
     """Set one milestone or task and run the chain. launched (sprints/mark.py launch): the
@@ -546,7 +576,11 @@ def set_status(folder, release, ident, status, reason="", commit="", locked=Fals
             new["launched"] = True
     if all(e[k] == v for k, v in new.items()):
         return kind, e, None
+    was = e["status"]
     e.update(new, changed=now())
+    if kind == "milestone":  # the step (D44): build from a launch or a resume, "" when not in progress
+        keep_step = e.get("step") if was == status else ""
+        e["step"] = (keep_step or MILESTONE_STEPS[0]) if status == "in progress" else ""
     if kind == "task":
         e["ownerCheck"] = status == "blocked" and reason == OWNER_REASON
         m = find(data, e["milestone"])[1] if e["milestone"] else None
@@ -556,7 +590,8 @@ def set_status(folder, release, ident, status, reason="", commit="", locked=Fals
             word = "in progress" if word in CLOSED else word
             why = next((t["reason"] for t in mine if t["status"] == "blocked"), "") if word == "blocked" else ""
             if (m["status"], m["reason"]) != (word, why):
-                m.update(status=word, reason=why, changed=now())
+                step = (m.get("step") if m["status"] == word else "") or MILESTONE_STEPS[0]
+                m.update(status=word, reason=why, changed=now(), step=step if word == "in progress" else "")
     write_json(path(folder), dump(data))
     C.load("lib/grid").refresh(folder, release, quiet=True, locked=locked)
     C.load("sprints/swimlanes").write(folder, release, quiet=True)
