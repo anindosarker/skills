@@ -122,7 +122,10 @@ def main():
             C.die("render takes no id")
         with open(C.lock_file(folder), "a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
-            render(folder)
+            try:
+                render(folder)
+            except OSError as e:
+                C.die(f"page not written ({e}): make {folder / 'status'} writable, then run render again")
             fcntl.flock(lock, fcntl.LOCK_UN)
         print(f"{a.release}: page written")
         return
