@@ -41,7 +41,6 @@ and exits 1. On success it prints one summary line.
 runner.sh is scripts/run/runner.sh beside this file, or the path in the environment variable
 EXPEDITION_RUNNER_SH (tests point it at a stub).
 """
-import argparse
 import datetime
 import importlib.util
 import os
@@ -255,8 +254,14 @@ class Go:
               f"skipped: {', '.join(self.passed) or 'none'}")
 
 
+# The example lines a usage error prints (lib/common.py Parser), from reference/scripts.md.
+EXAMPLES = [
+    "run/go.py v0.9.x E3 --from Exp-0.9-L1",
+]
+
+
 def main():
-    ap = argparse.ArgumentParser(usage="run/go.py <release> E<n> --from <lead session name> [--owner X] [--root PATH]")
+    ap = C.Parser(examples=EXAMPLES, usage="run/go.py <release> E<n> --from <lead session name> [--owner X] [--root PATH]")
     ap.add_argument("release")
     ap.add_argument("epic")
     ap.add_argument("--from", dest="lead", required=True)

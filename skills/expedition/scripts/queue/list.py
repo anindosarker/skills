@@ -14,7 +14,6 @@ progress, blocked, done, backlog, archived: each item is counted once.
 
 Usage: python3 -I queue/list.py <release> [lane] [--facts] [--owner X] [--root PATH]
 """
-import argparse
 import importlib.util
 import sys
 from pathlib import Path
@@ -55,8 +54,14 @@ def print_items(Q, its, lane, facts):
                     print("\t" + s)
 
 
+# The example lines a usage error prints (lib/common.py Parser), from reference/scripts.md.
+EXAMPLES = [
+    "queue/list.py v0.9.x Open --facts",
+]
+
+
 def main():
-    ap = argparse.ArgumentParser(usage="queue/list.py <release> [lane] [--facts] [--owner X] [--root PATH]")
+    ap = C.Parser(examples=EXAMPLES, usage="queue/list.py <release> [lane] [--facts] [--owner X] [--root PATH]")
     ap.add_argument("release")
     ap.add_argument("lane", nargs="?", default="Open")
     ap.add_argument("--facts", action="store_true", help="add each card's sub-bullets")

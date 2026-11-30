@@ -43,7 +43,6 @@ The file is read back after the write.
 ": <the reason in words>" when there is one; nothing when no decision is held. Reads and writes
 no key.
 """
-import argparse
 import importlib.util
 import json
 import re
@@ -147,8 +146,15 @@ def held_block(held):
     return lines
 
 
+# The example lines a usage error prints (lib/common.py Parser), from reference/scripts.md.
+EXAMPLES = [
+    "status/waits.py v0.9.x --new --skip Q12",
+    "status/waits.py v0.9.x --held",
+]
+
+
 def main():
-    ap = argparse.ArgumentParser(usage=USAGE)
+    ap = C.Parser(examples=EXAMPLES, usage=USAGE)
     ap.add_argument("release")
     mode = ap.add_mutually_exclusive_group()
     mode.add_argument("--new", action="store_true", help="also print each entry that was not in the last list")

@@ -5,11 +5,13 @@ Every script runs as "python3 -I <script> <release> ...", so plain imports of si
 not work: each script loads this file by its path, then any other script with load("<folder>/<name>")
 (for example load("lib/ownership")). A module is loaded once per process.
 
-Holds: the release pattern and the release folder paths, die, the repository root and the owner
+Holds: the argument parser that prints examples on a usage error (Parser), the release pattern and
+the release folder paths, die, the repository root and the owner
 lookup, the release folder lookup with its refusals of older formats, spec number order, file
 reading, code fences, pipe tables, the .gitignore lines for the status/ renders, the sync commit, the
 tracker and Deliverables row helpers the spec scripts share, and the planning rules lookup.
 """
+import argparse
 import collections
 import importlib.util
 import json
@@ -44,6 +46,26 @@ RENDER_IGNORES = (".ai/plans/*/*/status/index.html", ".ai/plans/*/*/status/data/
 # A release also has status/src/, the copies of board/src/ that its dashboard page loads (D15): a
 # render too. The line is written with page_src=True, by the scripts that write the page.
 PAGE_SRC_IGNORE = ".ai/plans/*/*/status/src/"
+
+
+class Parser(argparse.ArgumentParser):
+    """The argument parser of the scripts the lead types (D49): argparse.ArgumentParser with a
+    list of example lines. On a usage error (a missing or unknown argument, a bad choice) it
+    prints to stderr "error: <what is wrong>", the usage line and one "Example: <line>" for each
+    example, and exits with status 2, so the lead does not open the skill text for it. --help and
+    a call with correct arguments work as with argparse. The subparsers of a Parser are Parsers
+    too: add_parser(name, usage=..., examples=[...])."""
+
+    def __init__(self, *args, examples=(), **kw):
+        super().__init__(*args, **kw)
+        self.examples = list(examples)
+
+    def error(self, message):
+        print(f"error: {message}", file=sys.stderr)
+        self.print_usage(sys.stderr)
+        for line in self.examples:
+            print(f"Example: {line}", file=sys.stderr)
+        sys.exit(2)
 
 
 def load(rel):

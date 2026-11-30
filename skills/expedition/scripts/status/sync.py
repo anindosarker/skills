@@ -22,7 +22,6 @@ lock_file): a change outside the folder stays uncommitted. Default message:
 "docs(plan): <release> sync". Prints "synced: <n> file(s), <short sha>", or "nothing to sync"
 and exit 0 when the folder has no change.
 """
-import argparse
 import fcntl
 import importlib.util
 import sys
@@ -42,8 +41,14 @@ def _common():
 C = _common()
 
 
+# The example lines a usage error prints (lib/common.py Parser), from reference/scripts.md.
+EXAMPLES = [
+    'status/sync.py v0.9.x -m "docs(plan): v0.9.x Q12 recorded"',
+]
+
+
 def main():
-    ap = argparse.ArgumentParser(usage='status/sync.py <release> [-m "<message>"] [--owner X] [--root PATH]')
+    ap = C.Parser(examples=EXAMPLES, usage='status/sync.py <release> [-m "<message>"] [--owner X] [--root PATH]')
     ap.add_argument("release")
     ap.add_argument("-m", "--message", default="", help='the commit subject (default: "docs(plan): <release> sync")')
     ap.add_argument("--owner")

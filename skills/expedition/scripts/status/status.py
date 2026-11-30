@@ -48,7 +48,6 @@ get prints "<id>: <status>", with the reason in brackets. list prints one line p
 Refuses: a release of a format lower than 2.2 (lib/common.py release_folder names the migration
 guide); an unknown id; a word that is not one of the five.
 """
-import argparse
 import contextlib
 import fcntl
 import importlib.util
@@ -92,8 +91,15 @@ def render(folder):
         q.write_data = full
 
 
+# The example lines a usage error prints (lib/common.py Parser), from reference/scripts.md.
+EXAMPLES = [
+    'status/status.py v0.9.x set 27-03 "done"',
+    "status/status.py v0.9.x render",
+]
+
+
 def main():
-    ap = argparse.ArgumentParser(
+    ap = C.Parser(examples=EXAMPLES,
         usage='status/status.py <release> set <id> "<status>" [--reason "<text>"] [--commit <sha>]\n'
               "       status/status.py <release> get <id>\n"
               '       status/status.py <release> list [--status "<status>"] [--kind epic|spec|milestone|task]\n'

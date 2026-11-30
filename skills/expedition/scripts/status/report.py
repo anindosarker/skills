@@ -62,7 +62,6 @@ After the "Release" line, when the release folder has uncommitted changes (a sta
 no commit, D22): "Uncommitted: <n> file(s) in the release folder: run status/sync.py <release>";
 no such line with a clean folder.
 """
-import argparse
 import collections
 import importlib.util
 import re
@@ -457,8 +456,14 @@ def unacked_notes(path):
     return out
 
 
+# The example lines a usage error prints (lib/common.py Parser), from reference/scripts.md.
+EXAMPLES = [
+    "status/report.py v0.9.x",
+]
+
+
 def main():
-    ap = argparse.ArgumentParser(
+    ap = C.Parser(examples=EXAMPLES,
         usage="status/report.py <release> [--owner X] [--root PATH]")
     ap.add_argument("release")
     ap.add_argument("--owner")

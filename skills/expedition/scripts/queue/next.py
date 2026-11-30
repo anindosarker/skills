@@ -5,7 +5,6 @@ printed. Read-only.
 
 Usage: python3 -I queue/next.py <release> [--owner X] [--root PATH]
 """
-import argparse
 import importlib.util
 import sys
 from pathlib import Path
@@ -24,8 +23,14 @@ def _common():
 C = _common()
 
 
+# The example lines a usage error prints (lib/common.py Parser), from reference/scripts.md.
+EXAMPLES = [
+    "queue/next.py v0.9.x",
+]
+
+
 def main():
-    ap = argparse.ArgumentParser(usage="queue/next.py <release> [--owner X] [--root PATH]")
+    ap = C.Parser(examples=EXAMPLES, usage="queue/next.py <release> [--owner X] [--root PATH]")
     ap.add_argument("release")
     ap.add_argument("--owner")
     ap.add_argument("--root", help="repository root (default: found from the cwd)")

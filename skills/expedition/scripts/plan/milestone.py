@@ -43,7 +43,6 @@ runs status/sync.py <release> before the NOTE line, and sprints/mark.py launch s
 folder with uncommitted changes. Prints one line naming the spec, the milestone, its sprint and
 its tracker.
 """
-import argparse
 import contextlib
 import fcntl
 import importlib.util
@@ -71,8 +70,14 @@ EPIC_RE = re.compile(r"^E(\d+)$")
 die, load = C.die, C.load
 
 
+# The example lines a usage error prints (lib/common.py Parser), from reference/scripts.md.
+EXAMPLES = [
+    'plan/milestone.py add v0.9.x 27 "Toast timer" --decision D14 --task "The toast closes after five seconds"',
+]
+
+
 def main():
-    ap = argparse.ArgumentParser(
+    ap = C.Parser(examples=EXAMPLES,
         usage='plan/milestone.py add <release> <spec> "<Name>" [--decision D<n>] [--task "<title>"]... '
               '[--type feat|bug] [--module 1.6.N] [--cites "Q3, Q4"] [--files a,b] '
               '[--depends "<milestone names>"] [--checks "<checks>"] [--epic E<n>] [--owner X] [--root PATH]'

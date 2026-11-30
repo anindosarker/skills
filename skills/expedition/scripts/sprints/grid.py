@@ -8,7 +8,6 @@ Usage: python3 -I sprints/grid.py <release> [--owner X] [--root PATH]
 The epic files' Sprint column and the decision files follow a grid change: sprints/refresh.py
 runs the whole chain, and sessions use it (or sprints/mark.py for a mark) rather than this script.
 """
-import argparse
 import importlib.util
 import sys
 from pathlib import Path
@@ -27,8 +26,14 @@ def _common():
 C = _common()
 
 
+# The example lines a usage error prints (lib/common.py Parser), from reference/scripts.md.
+EXAMPLES = [
+    "sprints/grid.py v0.9.x",
+]
+
+
 def main():
-    ap = argparse.ArgumentParser(usage="sprints/grid.py <release> [--owner X] [--root PATH]")
+    ap = C.Parser(examples=EXAMPLES, usage="sprints/grid.py <release> [--owner X] [--root PATH]")
     ap.add_argument("release")
     ap.add_argument("--owner")
     ap.add_argument("--root", help="repository root (default: found from the cwd)")

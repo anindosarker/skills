@@ -20,7 +20,6 @@ otherwise. Two more forms:
   there is none); "Lead starts:", the ready decisions whose decider is the lead or an agent,
   which the lead starts itself (D47; no block when there is none); "Blocked:".
 """
-import argparse
 import fcntl
 import importlib.util
 import sys
@@ -165,8 +164,15 @@ def give_files(own, dc, root, folder, release, items, text):
         print(f"{ident}: {word[num]}, no shared file")
 
 
+# The example lines a usage error prints (lib/common.py Parser), from reference/scripts.md.
+EXAMPLES = [
+    "epics/overlap.py v0.9.x",
+    'epics/overlap.py v0.9.x D14 --files "src/toasts.ts, src/timer.ts"',
+]
+
+
 def main():
-    ap = argparse.ArgumentParser(usage=USAGE)
+    ap = C.Parser(examples=EXAMPLES, usage=USAGE)
     ap.add_argument("release")
     ap.add_argument("items", nargs="*", metavar="ID")
     ap.add_argument("--files", help='the files of one decision no spec cites yet, "a, b"; "" removes them')

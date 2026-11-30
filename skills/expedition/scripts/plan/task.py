@@ -23,7 +23,6 @@ Milestones; an unknown module or milestone; a milestone that has started; no --m
 spec that has no to-do milestone. Writes the spec, the task file and status.json, and makes no
 commit (D38): the next sync (status/sync.py <release>) commits them.
 """
-import argparse
 import contextlib
 import fcntl
 import importlib.util
@@ -48,8 +47,14 @@ NUM_RE = re.compile(r"^\d{2}(?:\.\d+)?$")
 die, load = C.die, C.load
 
 
+# The example lines a usage error prints (lib/common.py Parser), from reference/scripts.md.
+EXAMPLES = [
+    'plan/task.py add v0.9.x 27 "The toast closes after five seconds" --milestone "Toast timer"',
+]
+
+
 def main():
-    ap = argparse.ArgumentParser(
+    ap = C.Parser(examples=EXAMPLES,
         usage='plan/task.py add <release> <spec> "<Title>" [--module 1.6.N] [--milestone "<name>"] '
               "[--type feat|bug] [--owner X] [--root PATH]")
     ap.add_argument("action", choices=("add",))
