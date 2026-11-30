@@ -128,6 +128,7 @@ The spec says what must be proven (`Acceptance:`); the runner decides how, per m
 - A Workflow, when the judgment gives one: one per milestone, or one for several milestones of a sprint.
   - A failed stage of a Workflow: edit the script and resume with `resumeFromRunId` when that is possible, so the finished stages come from the cache. When it is not possible or costs more, a plain agent does the stage.
   - Composed from the stage library in [../templates/workflow.js](../templates/workflow.js): build, spec check, review bounce (only when the milestone says `Review: fable`), verify, judges, check, merge on green, release steps; run through the Workflow tool (invoking this skill is the multi-agent opt-in).
+  - The stages set the step of the milestone (`sprints/mark.py <release> <milestone> step`, every tracker stem of the entry): the first agent of the review stage (the files checker, or the reviewer when the files check is off) runs `step review`, the verifier `step checks`, and the merger `step merge` before the merge. A Workflow script copied from the template before it had these calls sets no step, and its milestone shows `step: build` until the merge.
   - The main session wakes at each milestone's end, or at a `needs-decision`.
 - Inline for mechanical edits (a rename, a version bump, a changelog line).
 - The milestones of a sprint with no dependency between them run at the same time, each in its own worktree.
@@ -245,7 +246,7 @@ Where the sections above name a tracker `Status:` line, the status goes into the
   - `stop --reason "D<n> ..."` (a SKIP, the superseding decision first): `archived`.
   - `step build|checks|review|merge`, on a milestone that is `in progress` only: the step the page shows on it (D44). `launch` sets `build`, and `resume` does when it gives `in progress`; `merge`, `wait` and `stop` clear it. Who sets the other steps:
     - a milestone that one agent builds: the agent runs `step checks` when it starts the checks of its task files (the line of its build prompt, Orchestration); the runner runs `step merge` when it starts the merge, only on a milestone that is `in progress`: a milestone that is `blocked` for the owner's look gets no step (the refusal is expected), and the runner goes on to the merge;
-    - a milestone that runs as a Workflow: its stages set `review`, `checks` and `merge` (the template [../templates/workflow.js](../templates/workflow.js)), from the version of the template that milestone 2.2.4 merges; until then such a milestone shows `step: build` from the launch to the merge.
+    - a milestone that runs as a Workflow: its stages set `review`, `checks` and `merge` (the template [../templates/workflow.js](../templates/workflow.js), Orchestration). A Workflow script copied from the template before it had the step calls sets none, and its milestone shows `step: build` from the launch to the merge.
     - A step makes no commit and writes the page data; a repeat of the same step changes nothing.
   - The reason is a few words; its full text goes under `## Attention` of the tracker.
   - No tracker has a `Status:` line.
