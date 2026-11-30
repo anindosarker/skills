@@ -68,12 +68,6 @@ class Parser(argparse.ArgumentParser):
         sys.exit(2)
 
 
-def parser(usage, *examples):
-    """A Parser with this usage line and these example lines (each a command line of the script
-    with <release> and ids filled in, as reference/scripts.md writes them)."""
-    return Parser(usage=usage, examples=examples)
-
-
 def load(rel):
     """The module scripts/<rel>.py, loaded by its file path, once per process."""
     name = "expedition_" + rel.replace("/", "_")
