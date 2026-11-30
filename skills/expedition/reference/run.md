@@ -34,7 +34,7 @@ The release's `process.md` (`.ai/plans/<release>/<owner>/process.md`) holds the 
 
 ## Epics
 
-- A line goes to the lead only when the lead has to act on it; everything else is in the status file, the tracker or the epic file. The lines to the lead are five: `DONE`, `BLOCKED`, `SPECS` (from the spec writer), `NOTE <task id>: waits for the owner's look` and `NOTE <id>: <one line>` when the meaning of an id changes, all below. Never sent: a merge, a launch, a ticked box, a status, an ack, a reply to a line the lead typed.
+- A line goes to the lead only when the lead has to act on it; everything else is in the status file, the tracker or the epic file. The lines to the lead are five: `DONE`, `BLOCKED`, `SPECS` (from the spec writer), `NOTE <task id>: waits for the owner's look` and `NOTE <id>: <one line>` when the meaning of an id changes, all below. Never sent: a merge, a launch, a ticked box, a status, an ack, a reply that only confirms a line the lead typed.
 - Messages, one line each, nothing else in a message:
   - Lead to runner: `HELLO from <lead session name>`, typed by `run/runner.sh send --confirm` from a lead that starts fresh on a release with a live runner. No work starts. No reply: `run/runner.sh send --confirm` shows the lead that the line arrived.
   - Lead to runner: `RUN E<n> <release folder> epic <release folder>/plan/epics/E<n>.md from <lead session name>`, typed into the runner window by `run/runner.sh send` (as `ultracode RUN ...`, so the turn is opted in to the Workflow tool)
