@@ -434,7 +434,7 @@ def done_epics(folder):
 
 def sync_commit(root, folder, message, why=""):
     """The sync (D22, D38): one commit of every change under the release folder, by that path only
-    (lib/common.py commit_tree; why goes in front of its one line on a git failure). The caller
+    (lib/common.py commit_tree; why is the one line of a git failure, lib/common.py git_failed). The caller
     holds the lock (lib/common.py lock_file). Removes the list status/data/.pending that an older
     script left after a failed commit: its files are under the folder too. Returns False when
     there was nothing to commit."""

@@ -423,28 +423,34 @@ def push_plans(root, repo):
         print(f"warning: git push in {repo} failed: {(r.stderr or r.stdout).strip()}", file=sys.stderr)
 
 
-def first_line(r):
-    """The first line of a failed git call's message: the error line stays one line."""
-    lines = [l.strip() for l in (r.stderr or r.stdout or "").splitlines() if l.strip()]
-    return lines[0] if lines else f"exit {r.returncode}"
+def git_failed(r, what, why=""):
+    """The die text of a failed git call. Without why (status/sync.py): the whole git message, as
+    before D38. With why (sprints/mark.py launch): why with "{}" filled by one line, the last
+    "error:" or "fatal:" line of the message (else its last line): the cause of a failed hook is
+    in a later line."""
+    if not why:
+        return f"{what} failed: {(r.stderr or r.stdout).strip()}"
+    lines = [l.strip() for l in (r.stderr or "").splitlines() + (r.stdout or "").splitlines() if l.strip()]
+    err = [l for l in lines if l.startswith(("error:", "fatal:"))]
+    return why.format(f"{what} failed: {(err or lines or [f'exit {r.returncode}'])[-1]}")
 
 
 def commit_tree(root, folder, message, why=""):
     """git add and commit every change under folder (changed, new and removed files that git does
     not ignore) in one commit, by that path only: a change outside folder stays as it is. Returns
-    False when folder has nothing to commit. Dies with one line on a git failure, with why in
-    front of it. Commits in the repo plan_repo names; pushes only that repo when it is not root
+    False when folder has nothing to commit. Dies on a git failure (git_failed: the git message,
+    or one line in the why text). Commits in the repo plan_repo names; pushes only that repo when it is not root
     and has a remote (push_plans). The sync of status/sync.py (D22, D38): no other plan commit."""
     repo, (path,) = plan_repo(root, [folder])
     git_ = lambda *args: subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True)
     r = git_("add", "-A", "--", path)
     if r.returncode:
-        die(f"{why}git add failed: {first_line(r)}")
+        die(git_failed(r, "git add", why))
     if not git_("diff", "--cached", "--name-only", "--", path).stdout.strip():
         return False
     r = git_("commit", "-q", "-m", message, "--only", "--", path)
     if r.returncode:
-        die(f"{why}git commit failed: {first_line(r)}")
+        die(git_failed(r, "git commit", why))
     # The check after the commit: a file written while the commit ran (an edit by hand that takes
     # no lock) is named, and the next sync commits it.
     left = git_("status", "--porcelain", "--", path).stdout.strip()

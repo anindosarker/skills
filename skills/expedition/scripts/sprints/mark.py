@@ -80,7 +80,8 @@ def mark_status(a, st, root, folder, key, num, name):
         fcntl.flock(lock, fcntl.LOCK_EX)
         synced = a.action == "launch" and st.sync_commit(
             root, folder, f"docs(plan): {a.release} sync before {key} launch",
-            why=f"{key}: launch stopped, no status changed: the sync of the release folder failed: ")
+            why=f"{key}: launch stopped, no status changed: the sync of the release folder failed: {{}}; "
+                "fix the git error, then run the launch again")
         if synced:
             print(st.synced_line(root, folder))
         done_before = st.done_epics(folder)
