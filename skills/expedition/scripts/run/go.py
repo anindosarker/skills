@@ -12,15 +12,17 @@ Steps, each passed over when already done, so a rerun after a failure picks up w
    line has a value) every untagged spec citing one of its decisions. The decisions are the
    Decision column of its table; the go fails when one of them is cited by no spec of the epic.
    Done when every spec and decision carries E<n> and starts has a value.
-2. commit: the epic's spec files and their trackers, decisions.md, decisions/, queue.md, queue/,
-   <release>-plan.md and the epic file, when any of them changed.
-3. grid: sprints/refresh.py (the placement in status/data/status.json, the epic files' Sprint
+2. grid: sprints/refresh.py (the placement in status/data/status.json, the epic files' Sprint
    column, the decision files, the page data). Done when every milestone of the epic's specs has
    a "sprint" in status/data/status.json and the step is recorded in status/data/go.log: the tag
    step already stores the sprints.
-4. epic file: the final table (the epics/table.py fill, the Sprint column from the grid); commits
-   the epic files (plan/epics/E<n>.md by number, nothing else in that folder), status.json,
-   decisions.md, decisions/, queue.md and queue/ when any of them changed.
+3. epic file: the final table (the epics/table.py fill, the Sprint column from the grid).
+4. sync: status/sync.py <release> -m "docs(plan): <release> E<n> go", the one commit of the go
+   (D38): every change under the release folder (the specs, the tags, the plan rows, the decision
+   files, the queue, the epic files with their Sprint column, status/data/status.json), before
+   the RUN line is sent. A builder in a worktree reads the plan from git. No step before it
+   commits, so a go that stops before it leaves its files written and uncommitted, and the next
+   call goes on from them; with nothing to commit (a rerun after the sync) it makes no commit.
 5. close writer: runner.sh stop "<release> specs E<n>". Passed over when runner.sh list shows
    that window stopped; a window runner.sh does not list at all leaves nothing to close.
 6. run: runner.sh start <release> --from <lead> when runner.sh list shows no live runner of the
@@ -31,7 +33,7 @@ Steps, each passed over when already done, so a rerun after a failure picks up w
    step recorded. A send that fails stops the go at step 6, and the next call does it again.
 7. next epic: epics/new.py <release> E<n+1>, when that file does not exist.
 
-Steps 3, 5 and 6 have no trace in the plan files: each is recorded in status/data/go.log (a
+Steps 2, 5 and 6 have no trace in the plan files: each is recorded in status/data/go.log (a
 git-ignored script output, like the page data) once it succeeds, and a rerun passes over a step
 recorded there. On the first failure it prints one line naming the step, runs nothing after it
 and exits 1. On success it prints one summary line.
@@ -105,25 +107,6 @@ class Go:
     def git(self, *args):
         return subprocess.run(["git", "-C", str(self.root), *args], capture_output=True, text=True)
 
-    def commit(self, paths, message):
-        """git add and commit the paths when any changed, in the repo C.plan_repo names; True
-        when a commit was made."""
-        repo, paths = C.plan_repo(self.root, paths)
-        git = lambda *args: subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True)
-        paths = [p for p in paths if Path(p).exists() or git("ls-files", "--", p).stdout]
-        if not paths:
-            return False
-        r = git("add", "-A", "--", *paths)
-        if r.returncode:
-            raise StepFailed(f"git add: {last_line(r)}")
-        if git("diff", "--cached", "--quiet", "--", *paths).returncode == 0:
-            return False
-        r = git("commit", "-q", "-m", message, "--", *paths)
-        if r.returncode:
-            raise StepFailed(f"git commit: {last_line(r)}")
-        C.push_plans(self.root, repo)
-        return True
-
     def logged(self, what):
         p = self.folder / GO_LOG
         return p.is_file() and f"E{self.n} {what}" in {" ".join(l.split()[:2]) for l in p.read_text().splitlines()}
@@ -184,16 +167,6 @@ class Go:
         self.script("epics/tag.py", f"E{self.n}", *specs)
         return True
 
-    def step_commit(self):
-        specs, _ = self.specs()
-        paths = []
-        for s in specs:
-            paths += sorted((self.folder / self.own.SPECS_DIR).glob(f"{s}-*"))
-            paths += sorted((self.folder / self.own.TRACKERS_DIR).glob(f"{s}-*-tracker.md"))
-        paths += [*C.load("lib/decisions").commit_paths(self.folder), *C.load("lib/queue").commit_paths(self.folder),
-                  self.folder / f"{self.release}-plan.md", self.path]
-        return self.commit(paths, f"docs(plan): {self.release} E{self.n} go: specs, tags, plan rows, queue")
-
     def step_grid(self):
         specs, _ = self.specs()
         have = self.own.grid_columns(self.folder)
@@ -207,21 +180,21 @@ class Go:
         return True
 
     def step_epic_file(self):
-        own = self.own
-        specs, _ = self.specs()
         try:
-            own.fill_epic(self.folder, self.n, quiet=True)
+            self.own.fill_epic(self.folder, self.n, quiet=True)
         except SystemExit:
             raise StepFailed("epics/table.py failed")
-        # The epic files by number (this epic, the next stub, and every epic whose Sprint column the
-        # grid refresh rewrote), never a sweep of the folder: an unrelated file there stays out.
-        epics = [own.epic_path(self.folder, k) for k in own.epic_numbers(self.folder)]
-        # status.json and the "status:" lines the refresh mirrored into this epic's spec folders.
-        mirrored = [p for s in specs for p in sorted((self.folder / own.SPECS_DIR).glob(f"{s}-*"))]
-        return self.commit([*epics, *mirrored, self.folder / C.load("lib/status").FILE,
-                            *C.load("lib/decisions").commit_paths(self.folder), *C.load("lib/queue").commit_paths(self.folder)],
-                           f"docs(plan): {self.release} E{self.n} go: grid and epic file")
+        # Ran when the release folder has changes for the sync of step 4, as the commit of this
+        # step did before D38; a rerun after the sync passes over it.
+        repo, (path,) = C.plan_repo(self.root, [self.folder])
+        r = subprocess.run(["git", "-C", str(repo), "status", "--porcelain", "--", path], capture_output=True, text=True)
+        return bool(r.stdout.strip())
 
+    def step_sync(self):
+        """The one commit of the go (D38), with the scripts' lock (status/sync.py); True when a
+        commit was made."""
+        out = self.script("status/sync.py", "-m", f"docs(plan): {self.release} E{self.n} go")
+        return out.startswith("synced:")
     def step_close(self):
         if self.logged("stop"):
             return False
@@ -259,8 +232,8 @@ class Go:
         self.script("epics/new.py", f"E{self.n + 1}")
         return True
 
-    STEPS = [("tag", "step_tag"), ("commit", "step_commit"), ("grid", "step_grid"),
-             ("epic file", "step_epic_file"), ("close writer", "step_close"),
+    STEPS = [("tag", "step_tag"), ("grid", "step_grid"), ("epic file", "step_epic_file"),
+             ("sync", "step_sync"), ("close writer", "step_close"),
              ("run", "step_run"), ("next epic", "step_next")]
 
     def run(self):
