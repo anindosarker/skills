@@ -3,6 +3,7 @@
 then run the refresh chain, as one command per event (lib/status.py set_status).
 
 Usage: python3 -I sprints/mark.py <release> <milestone> launch|wait|resume|merge|stop [--reason "<text>"] [--commit <sha>] [--owner X] [--root PATH]
+       python3 -I sprints/mark.py <release> <milestone> step build|checks|review|merge [--owner X] [--root PATH]
 
 <milestone> is the milestone's tracker file name without "-tracker.md", for example
 47-comparison-page for run/trackers/47-comparison-page-tracker.md (a path or the full file name
@@ -18,6 +19,13 @@ prints the line of status/sync.py too.
 
 A milestone with no tracker of that name is refused with one line, exit 1. A repeat call (the
 milestone already has the status) changes nothing, prints one line and exits 0.
+
+step stores the step of a milestone that is in progress (D44): "step": "<word>" and a new
+"changed" time in its entry of status/data/status.json, then the page data is written
+(lib/status.py set_step). The words are build, checks, review and merge. launch sets build, and
+resume does when it gives in progress; merge, wait and stop clear it. step on a milestone that is
+not in progress, or with another word, is refused with one line and writes nothing. A repeat of
+the same step changes nothing. step makes no commit and prints one line.
 """
 import argparse
 import contextlib
@@ -103,13 +111,24 @@ def mark_status(a, st, root, folder, key, num, name):
     print(f"{key}: {stored} ({num} {name})" + ("; committed" if made else ""))
 
 
+def mark_step(a, st, folder, key, num, name):
+    """The verb step (lib/status.py set_step), under the .ids.lock lock: no commit, one line."""
+    with open(C.lock_file(folder), "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        with contextlib.redirect_stdout(io.StringIO()):
+            _, changed = st.set_step(folder, a.release, key, a.word)
+        fcntl.flock(lock, fcntl.LOCK_UN)
+    print(f"{key}: step {a.word} ({num} {name})" if changed else f"{key}: already step {a.word}, nothing changed")
+
+
 def main():
     ap = argparse.ArgumentParser(
         usage="sprints/mark.py <release> <milestone> launch|wait|resume|merge|stop [--reason \"<text>\"] "
-              "[--commit <sha>] [--owner X] [--root PATH]")
+              "[--commit <sha>] [--owner X] [--root PATH] | <release> <milestone> step build|checks|review|merge")
     ap.add_argument("release")
     ap.add_argument("milestone")
-    ap.add_argument("action", choices=C.load("lib/grid").ACTIONS)
+    ap.add_argument("action", choices=C.load("lib/grid").ACTIONS + ["step"])
+    ap.add_argument("word", nargs="?", help="step: build, checks, review or merge")
     ap.add_argument("--reason", default="", help="wait, stop: a few words")
     ap.add_argument("--commit", default="", help="merge: the merge commit")
     ap.add_argument("--owner")
@@ -117,12 +136,22 @@ def main():
     a = ap.parse_args()
     if not C.RELEASE_RE.match(a.release):
         C.die(f"bad release '{a.release}', expected like v0.9.x")
+    steps = C.load("lib/status").MILESTONE_STEPS
+    if a.action == "step" and a.word not in steps:
+        C.die(f"step needs one of {', '.join(steps)}; got '{a.word or ''}'; nothing written")
+    if a.action != "step" and a.word is not None:
+        C.die(f"{a.action} takes no word after it (only step does); nothing written")
+    if a.action == "step" and (a.reason or a.commit):
+        C.die("step takes no --reason and no --commit; nothing written")
     key = Path(a.milestone).name.removesuffix(".md").removesuffix("-tracker")
     root, folder = C.find_folder(a.release, a.owner, a.root)
     hit = milestone_of(C.load("lib/ownership"), folder, a.release, key)
     if hit is None:
         C.die(f"no milestone has the tracker {C.TRACKERS_DIR}/{key}-tracker.md")
     num, name, _ = hit
+    if a.action == "step":
+        mark_step(a, C.load("lib/status"), folder, key, num, name)
+        return
     mark_status(a, C.load("lib/status"), root, folder, key, num, name)
 
 

@@ -18,6 +18,7 @@ function spCard(m) {
   return `<div class="tc qcard dcard${isSel("ms:" + m.id)}" data-pick="ms:${esc(m.id)}" title="${esc(label("ms", m) + ". " + m.name)}">
     <div class="tc-top">${kc("ms", label("ms", m))}${kc("epic", m.epic)}<span class="tags">${dYou(r)}<span class="frac">${doneOf(c)}</span></span></div>
     <div class="tc-title">${esc(m.name)}</div>
+    ${msStepOf(m) ? `<span class="c-step">step: ${esc(m.step)}</span>` : ""}
     ${m.status === "blocked" && m.reason ? `<span class="d-sub" style="margin-top:3px">${esc(m.reason)}</span>` : ""}</div>`;
 }
 function renderSprintBoard() {
@@ -46,7 +47,7 @@ function msRow(m) {
   const open = state.open.c.has(m.id), c = cnt.get(m);
   let h = `<div class="mr ${skOf(m.status)}${isSel("ms:" + m.id)}" data-pick="ms:${esc(m.id)}">
     <button class="tog${open ? " open" : ""}" data-tog="c:${esc(m.id)}" aria-label="${open ? "Hide" : "Show"} tasks" title="${open ? "Hide" : "Show"} tasks">${icon("chevron")}</button>
-    ${icon("flag", "mi")}<span class="m-num">${kc("ms", label("ms", m))}</span><span class="m-name" title="${esc(m.name)}">${esc(m.name)}</span>
+    ${icon("flag", "mi")}<span class="m-num">${kc("ms", label("ms", m))}</span><span class="m-name" title="${esc(m.name)}">${esc(m.name)}</span>${msStep(m)}
     <span class="m-epic">${kc("epic", m.epic)}</span><span class="r-pill">${pill(m.status)}</span>${progress(c)}</div>`;
   if (open) h += `<div class="mr-tasks"><ul class="checklist${fx.tog === m.id ? " reveal" : ""}">${shownKids(m, "ms").map((t, i) => taskCheck(t).replace("<li ", `<li style="--i:${Math.min(i, 10)}" `)).join("") || `<li class="ck">No tasks</li>`}</ul></div>`;
   return h;
@@ -112,7 +113,7 @@ const inDisc = (x) => x.kind === "queue" && x.status === "to-do" && x.turn === "
 const discTag = (x) => inDisc(x) ? ` <span class="tag" title="Posted in chat; waits for your word">in discussion</span>` : "";
 function qRow(x) {
   return `<div class="qr ${skOf(x.status) || "qo"}${isSel("q:" + x.id)}" data-pick="q:${esc(x.id)}" title="${esc(x.id + ". " + x.title)}">
-    <span class="q-id">${kc("queue", x.id)}</span><span class="q-t">${esc(x.title)}${discTag(x)}${qSub(x) ? `<span class="d-sub">${esc(qSub(x))}</span>` : ""}</span>
+    <span class="q-id">${kc("queue", x.id)}</span><span class="q-t">${esc(x.title)}${discTag(x)}${lookTag(x)}${qSub(x) ? `<span class="d-sub">${esc(qSub(x))}</span>` : ""}</span>
     <span class="q-dec">${x.decision ? kc("decision", x.decision) : ""}</span>
     <span class="q-st">${pill(x.status)}</span>
     <span class="frac q-ch" title="${esc(x.changed ? "Status changed " + x.changed : "")}">${x.changed ? esc(relTime(x.changed)) : ""}</span></div>`;
@@ -130,7 +131,7 @@ function renderQueue() {
 const qCols = () => (state.view === "queue" ? shownIds() : QSTATUSES).filter((s) => !state.qstatus.length || state.qstatus.includes(s)).map((st) => [st, qShown.filter((x) => x.status === st)]);
 function qCard(x) {
   return `<div class="tc qcard b-${skOf(x.status) || "qo"}${isSel("q:" + x.id)}" data-pick="q:${esc(x.id)}" title="${esc(x.id + ". " + x.title)}">
-    <div class="tc-top">${kc("queue", x.id)}<span class="tags">${discTag(x)}${x.decision ? kc("decision", x.decision) : ""}</span></div>
+    <div class="tc-top">${kc("queue", x.id)}<span class="tags">${discTag(x)}${lookTag(x)}${x.decision ? kc("decision", x.decision) : ""}</span></div>
     <div class="tc-title">${esc(x.title)}</div>
     ${qSub(x) ? `<span class="d-sub" style="margin-top:3px">${esc(qSub(x))}</span>` : ""}
     ${x.changed ? `<span class="frac q-ch" title="${esc("Status changed " + x.changed)}">${esc(relTime(x.changed))}</span>` : ""}</div>`;
@@ -159,7 +160,7 @@ function queuePanel(x) {
   let h = `<div class="p-top"><div class="crumbs"><span class="cur">${esc(QD.release || "")} queue${pos >= 0 ? ` · ${pos + 1} of ${qShown.length}` : ""}</span></div>
     <button class="ibtn sm" data-close aria-label="Close" data-tip="Close (Esc)" data-tip-end>${icon("x")}</button></div>
     <div class="p-kind">${KIND_LABEL.q} ${kc("queue", x.id)}</div><h2>${esc(x.title)}</h2>
-    <div class="p-row">${pill(x.status)}${discTag(x)}${x.turn ? `<span class="d-turn t-${x.turn}">${icon(TURN_INFO[x.turn][1])}${TURN_INFO[x.turn][2]}</span>` : ""}${x.decision ? kc("decision", x.decision) : ""}${picked ? `<span class="tag pick">${icon("check")}option ${esc(picked)} picked</span>` : ""}</div>
+    <div class="p-row">${pill(x.status)}${discTag(x)}${lookTag(x)}${x.turn ? `<span class="d-turn t-${x.turn}">${icon(TURN_INFO[x.turn][1])}${TURN_INFO[x.turn][2]}</span>` : ""}${x.decision ? kc("decision", x.decision) : ""}${picked ? `<span class="tag pick">${icon("check")}option ${esc(picked)} picked</span>` : ""}</div>
     <div class="p-sec"><dl class="kv"><dt>Decision</dt><dd>${x.decision ? `<code>${esc(x.decision)}</code>${picked ? `, option ${esc(picked)}` : ""}` : `<span class="frac">none</span>`}</dd>
       ${x.reason ? `<dt>Reason</dt><dd>${esc(x.reason)}</dd>` : ""}${x.depends_on ? `<dt>Depends on</dt><dd>${esc(x.depends_on)}</dd>` : ""}
       ${x.decider ? `<dt>Decider</dt><dd>${esc(DECIDER[x.decider] || x.decider)}</dd>` : ""}${x.turn ? `<dt>Turn</dt><dd>${esc(x.turn)}</dd>` : ""}
@@ -195,16 +196,23 @@ const DECIDER = { you: "you", lead: "the lead", agent: "an agent" };
 const dBy = (r) => r.decider && (r.kind === "decision" || r.kind === "queue") ? "decided by " + (DECIDER[r.decider] || r.decider) : "";
 // The chip shows the item's label in its kind's color; the kind word is the tooltip.
 const dKind = (r) => `<span class="kchip k-${esc(r.kind)}" title="${esc(r.kind)}">${esc(chipText(r.kind, r.label))}</span>`;
-const dSub = (r) => !state.dlayout.sub ? "" : [r.progress ? `${r.progress.done}/${r.progress.total} done` : "", r.status === "blocked" ? r.reason : "", dBy(r)].filter(Boolean).join(" · ");
+// An epic in progress shows its live line (dLive) in place of the task count (D44).
+const dSub = (r) => !state.dlayout.sub ? "" : [r.progress && !dLive(r) ? `${r.progress.done}/${r.progress.total} done` : "", r.status === "blocked" ? r.reason : "", dBy(r)].filter(Boolean).join(" · ");
+// The epic of the status data with the row's own status, step and counts; the sessions come from the live file.
+const dEpic = (r) => ({ ...(idx?.epic.get(r.id) || {}), id: r.id, status: r.status, step: r.step });
+const dLive = (r) => r.kind === "epic" ? epicLiveLine(dEpic(r), r.milestones) : "";
+// A milestone row's step, a queue row's signs.
+const dTags = (r) => (r.kind === "milestone" ? msStep(r) : "") + discTag(r) + lookTag(r);
 function dRow(r) {
   return `<div class="qr${isSel("r:" + r.id)}" data-pick="r:${esc(r.id)}" title="${esc(r.label + ". " + r.title)}">
-    <span class="q-t">${dKind(r)}${esc(r.title)}${discTag(r)}${dSub(r) ? `<span class="d-sub">${esc(dSub(r))}</span>` : ""}</span>
+    <span class="q-t">${dKind(r)}${esc(r.title)}${dTags(r)}${state.dlayout.sub ? dLive(r) : ""}${dSub(r) ? `<span class="d-sub">${esc(dSub(r))}</span>` : ""}</span>
     <span class="d-right">${dYou(r)}</span></div>`;
 }
 function dCard(r) {
   return `<div class="tc qcard dcard${isSel("r:" + r.id)}" data-pick="r:${esc(r.id)}" title="${esc(r.label + ". " + r.title)}">
-    <div class="tc-top">${dKind(r)}<span class="tags">${discTag(r)}${dYou(r)}</span></div>
+    <div class="tc-top">${dKind(r)}<span class="tags">${discTag(r)}${lookTag(r)}${dYou(r)}</span></div>
     <div class="tc-title">${esc(r.title)}</div>
+    ${r.kind === "milestone" && msStepOf(r) ? `<span class="c-step">step: ${esc(r.step)}</span>` : ""}${state.dlayout.sub ? dLive(r) : ""}
     ${dSub(r) ? `<span class="d-sub" style="margin-top:3px">${esc(dSub(r))}</span>` : ""}</div>`;
 }
 const dCols = () => (state.view === "dash" ? shownIds() : GROUPS).filter((g) => !state.gfilter.length || state.gfilter.includes(g)).map((g) => [g, dShown.filter((r) => r.status === g)]);
@@ -226,11 +234,12 @@ function dashPanel(r) {
   let h = `<div class="p-top"><div class="crumbs"><span class="cur">${esc(GROUP_INFO[r.status]?.[0] || r.status)}${pos >= 0 ? ` · ${pos + 1} of ${dShown.length}` : ""}</span></div>
     <button class="ibtn sm" data-close aria-label="Close" data-tip="Close (Esc)" data-tip-end>${icon("x")}</button></div>
     <div class="p-head"><div class="p-kind">${esc(r.kind)} ${dKind(r)}</div><h2>${esc(r.title)}</h2>
-    <div class="p-row">${dPill(r)}${discTag(r)}${r.turn ? `<span class="d-turn t-${r.turn}">${icon(TURN_INFO[r.turn][1])}${TURN_INFO[r.turn][2]}</span>` : ""}</div></div>
+    <div class="p-row">${dPill(r)}${dTags(r)}${r.turn ? `<span class="d-turn t-${r.turn}">${icon(TURN_INFO[r.turn][1])}${TURN_INFO[r.turn][2]}</span>` : ""}</div></div>
     <div class="p-sec"><dl class="kv">${r.reason ? `<dt>Reason</dt><dd>${esc(r.reason)}</dd>` : ""}${r.progress ? `<dt>Tasks</dt><dd>${r.progress.done}/${r.progress.total} done</dd>` : ""}
+      ${r.kind === "milestone" && msStepOf(r) ? `<dt>Step</dt><dd>${esc(r.step)}</dd>` : ""}${r.kind === "milestone" && idx?.ms.get(r.id)?.changed ? `<dt>Last change</dt><dd>${esc(idx.ms.get(r.id).changed)}</dd>` : ""}
       ${r.ready ? `<dt>Ready</dt><dd>waits for your go (<code>${esc(r.command)} ${esc(r.id)}</code>)</dd>` : ""}${r.depends_on ? `<dt>Depends on</dt><dd>${esc(r.depends_on)}</dd>` : ""}
       ${r.decider ? `<dt>Decider</dt><dd>${esc(DECIDER[r.decider] || r.decider)}</dd>` : ""}${r.turn ? `<dt>Turn</dt><dd>${esc(r.turn)}</dd>` : ""}
-      <dt>Id</dt><dd><code>${esc(r.id)}</code></dd></dl></div>`;
+      <dt>Id</dt><dd><code>${esc(r.id)}</code></dd></dl></div>${r.kind === "epic" ? liveKv(dEpic(r), r.milestones) : ""}`;
   h += dsec("File", r.file ? `<div class="lnk"><code class="path">${esc(r.file)}</code>${abs ? `<a class="fbtn" href="${esc(vscodeUrl(abs))}" title="${esc(abs)}">VS Code</a><a class="fbtn" href="${esc(fileUrl(abs))}" target="_blank" title="${esc(abs)}">Browser</a>` : ""}</div>` : "", "No file for this row.");
   h += r.kind === "queue" ? qTexts(r, dsec) : dsec("Details", r.details ? `<div class="md">${md(r.details)}</div>` : "", "No details.");
   return h;

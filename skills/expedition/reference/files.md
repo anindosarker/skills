@@ -29,6 +29,7 @@
 ├── status/data/status.data.js ← the data of the Epics, Milestones, Tasks and Sprints views, rewritten with every status change; git-ignored, never committed
 ├── status/data/dashboard.data.js ← the data of the Dashboard and Queue views: one row per queue item, decision, epic, milestone and task, written with status.data.js and by queue/item.py; git-ignored, never committed
 ├── status/data/dashboard.json ← the same rows, indented, for an agent to read; written with dashboard.data.js; git-ignored, never committed
+├── status/data/live.data.js ← the live sessions of the release (who works on an epic), written by run/nudge-watch.sh every NUDGE_LIVE_EVERY seconds while a window of the release is live; git-ignored, never committed
 ├── status/data/go.log      ← run/go.py: one line per runner step done (the spec writer's window closed, the RUN line sent) per epic, so a rerun skips it; git-ignored
 ├── status/data/runs.json   ← run/runs.py: the Workflow run id of each milestone, written by the runner at launch, the newest id wins; read by run/check.py; git-ignored
 ├── status/data/.ids.lock   ← the write lock every writing script takes (ids, the queue, decisions, the statuses); an empty file, git-ignored with the folder

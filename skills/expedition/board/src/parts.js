@@ -45,6 +45,48 @@ const CHIP_LETTER = { ms: "M", milestone: "M", task: "T" };
 const chipText = (kind, text) => (CHIP_LETTER[kind] || "") + text;
 const kc = (kind, text) => `<span class="kchip k-${KC[kind] || "plain"}" title="${esc(KC[kind] || kind)}">${esc(chipText(kind, text))}</span>`;
 const sicon = (st) => icon(siconOf(st) || "circle", "c-" + (skOf(st) || "ns"));
+// ---- Live work (D44): the step, the milestone counts and who works on it ----
+// The step of a milestone in progress, else "" (a milestone that is not in progress shows no step).
+const msStepOf = (m) => m && m.status === "in progress" && m.step ? m.step : "";
+const msStep = (m) => msStepOf(m) ? `<span class="tag mstep">step: ${esc(m.step)}</span>` : "";
+// An item whose lookup runs (queue/item.py --lookup): a sign like "in discussion", not a status word.
+const lookTag = (x) => x.kind === "queue" && x.lookup === "running" ? ` <span class="tag look" title="The lead's lookup agent runs for it">lookup runs</span>` : "";
+// The milestones of an epic: all, launched ("launched" in the status data), done.
+const epicCounts = (e) => { const ms = epicMs?.get(e.id) || []; return { total: ms.length, started: ms.filter((m) => m.launched).length, done: ms.filter((m) => m.status === "done").length }; };
+// A live session of the live file that fits; none when the file is missing or old (liveFresh, core.js).
+const sessionLive = (fits) => liveFresh() && LV.sessions.some((x) => x && x.live && fits(x));
+// Who works on an epic in progress, by its step (board/README.md, Who works): [text, true] when
+// someone does, ["no one works on it", false] when no live session has it, null with no step.
+function whoWorks(e) {
+  const runner = () => sessionLive((x) => x.kind === "runner");
+  if (e.step === "specs") return sessionLive((x) => x.kind === "fork" && x.epic === e.id) ? ["spec writer works", true] : ["no one works on it", false];
+  if (e.step === "run starts") return runner() ? ["runner works", true] : ["no one works on it", false];
+  if (e.step === "build") {
+    const n = (epicMs?.get(e.id) || []).filter((m) => m.status === "in progress").length;
+    if (!runner()) return ["no one works on it", false];
+    return n ? [`${n} builder${n === 1 ? " works" : "s work"}`, true] : ["runner works", true];
+  }
+  return null;
+}
+// The live parts of an epic in progress, [] for any other epic: "step: build", "1 of 2 started, 0 done", who works.
+function epicLive(e, c) {
+  if (!e || e.status !== "in progress") return [];
+  const who = whoWorks(e), out = [];
+  if (e.step) out.push(esc(`step: ${e.step}`));
+  if (c) out.push(esc(`${c.started} of ${c.total} started, ${c.done} done`));
+  if (who) out.push(who[1] ? esc(who[0]) : `<span class="nowork">${esc(who[0])}</span>`);
+  return out;
+}
+// The second line of an epic in progress on a card or a row; one span per part, so a narrow card wraps between parts.
+const epicLiveLine = (e, c) => { const p = epicLive(e, c); return p.length ? `<span class="d-live">${p.map((x) => `<span>${x}</span>`).join(" · ")}</span>` : ""; };
+// The side panel rows of an epic: step, milestones and who works while in progress; the last change always.
+function liveKv(e, c) {
+  const who = e.status === "in progress" ? whoWorks(e) : null;
+  const rows = (e.status === "in progress" ? (e.step ? `<dt>Step</dt><dd>${esc(e.step)}</dd>` : "") + (c ? `<dt>Milestones</dt><dd>${c.started} of ${c.total} started, ${c.done} done</dd>` : "")
+    + (who ? `<dt>Works</dt><dd>${who[1] ? esc(who[0]) : `<span class="nowork">${esc(who[0])}</span>`}</dd>` : "") : "")
+    + (e.changed ? `<dt>Last change</dt><dd>${esc(e.changed)}</dd>` : "");
+  return rows ? `<div class="p-sec"><dl class="kv">${rows}</dl></div>` : "";
+}
 const pill = (st) => `<span class="pill s-${skOf(st) || "ns"}">${icon(siconOf(st) || "circle")}${esc(st)}</span>`;
 function progress(c, frac = true) {
   const pct = (n) => c.total ? (n / c.total * 100).toFixed(2) + "%" : "0";
@@ -273,7 +315,7 @@ function laneLabel(e) {
   const collapsed = isCollapsed(e.id);
   return `<div class="lane${collapsed ? " collapsed" : ""}" data-lane="${esc(e.id)}" title="${esc(e.name)}\nClick to ${collapsed ? "expand" : "collapse"}">
     <span class="lbar"></span>
-    <span class="ltxt"><b>${kc("epic", e.id)}</b><span>${esc(e.name)}</span><span>${spanTxt} · ${done}/${ms.length}</span></span>
+    <span class="ltxt"><b>${kc("epic", e.id)}</b><span>${esc(e.name)}</span><span>${spanTxt} · ${done}/${ms.length}</span>${epicLive(e, epicCounts(e)).map((x) => `<span class="l-live">${x}</span>`).join("")}</span>
     <span class="chev">${icon("chevron")}</span></div>`;
 }
 // Collapsed lane: one chip per sprint standing for its milestones; follows the filter like the cards.
@@ -305,7 +347,7 @@ function renderEpic(lanes, sprints, now, focus) {
       html += `<div class="cell${nowCls(i, k)}${fx.lane === e.id ? " reveal" : ""}">`;
       if (collapsed) html += laneChip(e, cards);
       else cards.filter(visible).forEach((m) => {
-        html += `<div class="${cardClass(m, focus)}" data-id="${esc(m.id)}" data-pick="ms:${esc(m.id)}" title="${esc(tip(m))}">${kc("ms", label("ms", m))}<span class="mn">${esc(m.name)}</span>${cnt1(m)}${m.reason ? `<span class="reason">${icon(siconOf(m.status))}<span>${esc(m.reason)}</span></span>` : ""}</div>`;
+        html += `<div class="${cardClass(m, focus)}" data-id="${esc(m.id)}" data-pick="ms:${esc(m.id)}" title="${esc(tip(m))}">${kc("ms", label("ms", m))}<span class="mn">${esc(m.name)}</span>${cnt1(m)}${msStepOf(m) ? `<span class="c-step">step: ${esc(m.step)}</span>` : ""}${m.reason ? `<span class="reason">${icon(siconOf(m.status))}<span>${esc(m.reason)}</span></span>` : ""}</div>`;
       });
       html += `</div>`;
     });
@@ -332,7 +374,7 @@ function renderMilestone(lanes, sprints, now, focus) {
       if (!visible(m)) return;
       const dim = (focus && !focus.has(m.id)) || (state.crit && !focus && !m.critical);
       html += `<div data-pick="ms:${esc(m.id)}" class="mrow${dim ? " dim" : ""}${state.sel === "ms:" + m.id ? " selrow" : ""}">
-        ${icon("flag", "mi")}${kc("ms", label("ms", m))}<span class="mn" title="${esc(tip(m))}">${esc(m.name)}</span></div>`;
+        ${icon("flag", "mi")}${kc("ms", label("ms", m))}<span class="mnw"><span class="mn" title="${esc(tip(m))}">${esc(m.name)}</span>${msStepOf(m) ? `<span class="c-step">step: ${esc(m.step)}</span>` : ""}</span></div>`;
       sprints.forEach((i, k) => {
         if (isFolded(D.sprints[i])) { html += `<div class="mcell fcell${nowCls(i, k)}">${sprintOf(m) === i ? foldPill([m], D.sprints[i].id) : ""}</div>`; return; }
         html += `<div class="mcell${nowCls(i, k)}${fx.lane === e.id ? " reveal" : ""}">`;

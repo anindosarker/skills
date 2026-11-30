@@ -1,5 +1,6 @@
 ---
 status: to-do
+lookup: running
 ---
 # Q50. The sidebar width resets after a reload
 

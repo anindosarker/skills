@@ -41,7 +41,7 @@ Scripts are classic `<script src>` files that share one global scope, loaded in 
 
 `dashboard.html` has six views, picked from the view menu (keys 1 to 6); the first is Dashboard. Dashboard shows one card per item of every kind, in every status, in six columns: a board, or a list grouped the same way (list / board toggle). Nothing is left out by a rule: the filter menu (Status, Kind, Turn, each multi-select) is the only way to hide cards, and by default every card shows. The title shows "N need you" (items with `turn: you`).
 
-`data/dashboard.json` and `data/dashboard.data.js` are generated output of `scripts/lib/dashboard.py`: never edit them by hand. `turn` and `ready` are computed at build time from the sources (rules below), never set by hand. An agent can read `dashboard.json` to find the items with `turn: "you"`. All data files are in `data/` (`DATA_DIR = "data/"` in `src/core.js`): Dashboard and Queue read `dashboard.data.js` (sets `window.DASHBOARD_DATA`), the other views read `status.data.js`; without `dashboard.data.js` the two views show an empty state. `dashboard.json` is the same data, indented, without `roots`. The release badge shows the dashboard data's `release` in this view.
+`data/dashboard.json` and `data/dashboard.data.js` are generated output of `scripts/lib/dashboard.py`: never edit them by hand. `turn` and `ready` are computed at build time from the sources (rules below), never set by hand. An agent can read `dashboard.json` to find the items with `turn: "you"`. All data files are in `data/` (`DATA_DIR = "data/"` in `src/core.js`): Dashboard and Queue read `dashboard.data.js` (sets `window.DASHBOARD_DATA`), the other views read `status.data.js`; without `dashboard.data.js` the two views show an empty state. Every view reads `live.data.js` (sets `window.LIVE_DATA`) for who works on an epic (Live work, below); without it no session counts as live and the page shows no error. `dashboard.json` is the same data, indented, without `roots`. The release badge shows the dashboard data's `release` in this view.
 
 ```
 {
@@ -49,7 +49,7 @@ Scripts are classic `<script src>` files that share one global scope, loaded in 
   updated: "2026-11-28 07:00",                                          local time, YYYY-MM-DD HH:MM: the time of this write
   roots:   { plan: "/abs/plan/folder", status: "/abs/status/root" },   only in dashboard.data.js
   sources: { ... },                                                     for people, not shown
-  rows: [{ kind, id, label, title, status, turn, ready, command, hold, depends_on, decider, decision, reason, progress, root, file, notes, details, options, option_list }]
+  rows: [{ kind, id, label, title, status, turn, ready, command, hold, depends_on, decider, decision, lookup, reason, progress, milestones, step, root, file, notes, details, options, option_list }]
 }
 ```
 
@@ -57,7 +57,7 @@ The skill's Python scripts write both files from this section, in the step that 
 
 A decision row copies the `status` line and the `decider` line of its decision file `decisions/D<n>-<slug>.md`; a file with no `decider` line gives `decider: ""` (a decision file written by a migration has none until `scripts/decisions/decider.py` sets it). The rows are in the order of the numbers, and `sources` names the folder `decisions/`.
 
-Fields of every row. A text field with no value is `""`; `ready` is always `true` or `false`; `progress` and `step` are present on epics only, `decision`, `notes`, `options` and `option_list` on queue rows only, `hold` on decision rows only.
+Fields of every row. A text field with no value is `""`; `ready` is always `true` or `false`; `progress` and `milestones` are present on epics only, `step` on epics and milestones only, `decision`, `lookup`, `notes`, `options` and `option_list` on queue rows only, `hold` on decision rows only.
 
 | Field | Stored or worked out | Meaning |
 |---|---|---|
@@ -73,9 +73,11 @@ Fields of every row. A text field with no value is `""`; `ready` is always `true
 | `depends_on` | stored | queue items: the ids the item waits for, as written (`Q14, Q15`); shown in the side panel |
 | `decider` | stored or worked out | `you`, `lead` or `agent`: who made the call (Decider, below). Shown as "decided by ..." on a closed queue card and on a decision card, and in the side panel of every kind |
 | `decision` | stored | queue rows only: the id of the decision made from the item (`D8`), else `""`; a chip in the Queue view |
+| `lookup` | stored | queue rows only: `running` while the item file has the line `lookup: running` (`scripts/queue/item.py <release> --lookup Q<n> on`), else `""`. The page shows "lookup runs" on the row, the card and the side panel |
 | `reason` | stored or worked out | a `blocked` item's reason, the muted line on the card (Reason, below); on a decision that is not `blocked`, the id of its epic (`E<n>`) |
 | `progress` | worked out | epics only: `{ done, total }`, the epic's tasks; `done` counts `done` and `archived`. Shown as "8/16 done" |
-| `step` | stored | epics only: where the epic is, `specs`, `run starts` or `build`, `""` in no step; the `step` of its entry in `data/status.json` ([../reference/formats.md](../reference/formats.md), Status). The page does not show it |
+| `milestones` | worked out | epics only: `{ total, started, done }`, the epic's milestones, those launched (`launched` in `data/status.json`) and those `done`. Shown as "1 of 2 started, 0 done" on an epic in progress (Live work, below) |
+| `step` | stored | epics and milestones: the `step` of its entry in `data/status.json` ([../reference/formats.md](../reference/formats.md), Status). An epic: `specs`, `run starts` or `build`; a milestone: `build`, `checks`, `review` or `merge` while it is `in progress` (`scripts/sprints/mark.py <release> <milestone> step <word>`); `""` in no step. Shown as "step: build" (Live work, below) |
 | `root`, `file` | worked out | key into `roots` (`plan` or `status`) and the path relative to it, for the VS Code / Browser buttons; `file: ""` for no file |
 | `notes` | stored | queue rows only: the text under `## Notes` of the item file, as it is |
 | `details` | stored | optional Markdown for the side panel; on a queue row the text under `## Details` of the item file |
@@ -103,6 +105,7 @@ Turn. An item that is `done`, `archived` or `backlog` has `turn: ""`. For every 
 
 | Kind | Condition | `turn` |
 |---|---|---|
+| queue | `to-do`, its item file has the line `lookup: running` | `agent` |
 | queue | `to-do`, its item file has an `## Options:` section | `you` |
 | queue | `to-do`, no `## Options:` section, or no item file | `lead` |
 | queue | `blocked` | `lead` |
@@ -121,6 +124,33 @@ Turn. An item that is `done`, `archived` or `backlog` has `turn: ""`. For every 
 The title's "N need you" counts the rows with `turn: you`.
 
 In discussion. A queue row that is `to-do` with `turn: you` (its item file has `## Options:`) is the item open in chat: the lead stores each post of it in the item file ([../reference/discuss.md](../reference/discuss.md), Item format, Storing). The page shows the tag "in discussion" on its row and its card in the Queue view and in the Dashboard view, and in its side panel. The tag is a sign, not a status word: no filter and no sort reads it, and the row counts in "N need you" as before.
+
+Live work (D44). The page shows what runs now:
+
+- An epic that is `in progress` has a second line on its card and its row in the Dashboard view, on its lane label in the Epics and Milestones views, and in its side panel: `step: <step>`, then `<started> of <total> started, <done> done`, then who works on it. On the card it replaces "<done>/<total> done"; the side panel keeps the task count. An epic in any other status shows no such line.
+- Who works on it, from `live.data.js`:
+
+  | Step of the epic | The line | "no one works on it" when |
+  |---|---|---|
+  | `specs` | `spec writer works`, when a fork session with this epic is live | no such session is live |
+  | `run starts` | `runner works`, when a runner of the release is live | no runner is live |
+  | `build` | `<n> builders work` (`1 builder works`), n the milestones of the epic that are `in progress`, when a runner of the release is live | no runner is live |
+  | `build`, no milestone of the epic `in progress` | `runner works`, when a runner of the release is live (it is between two milestones) | no runner is live |
+
+- A `live.data.js` that is missing, or whose `written` time is older than three of its periods, counts as no live session: the watcher runs while a window is live, so an old file means that none is.
+- "no one works on it" is shown in the color of `blocked`. It is a sign on an epic that is `in progress`, not a status word: no filter, no sort and no count reads it.
+- A milestone that is `in progress` shows `step: <step>` on its card or row in the Dashboard, Sprints, Milestones and Epics views, and in its side panel; any other milestone shows no step.
+- The side panel of an epic and of a milestone shows "Last change", the `changed` time of `data/status.json`. No card and no row shows a time.
+
+`live.data.js` is one line, written by the note watcher (`scripts/run/nudge-watch.sh`) every `NUDGE_LIVE_EVERY` seconds (default 10) through a temporary file and a rename, and once more with every session not live when the watcher ends:
+
+```
+window.LIVE_DATA = {"written": "2026-11-30 20:11:39", "period": 10, "sessions": [
+  {"name": "Exp-2.1-R", "kind": "runner", "epic": "", "live": true},
+  {"name": "Exp-2.1-E11", "kind": "fork", "epic": "E11", "live": false}]};
+```
+
+One session per registry entry of the release that is not stopped. `live` is true when its window exists and its pane runs a program that is not a shell; `epic` is the `E<n>` at the end of a fork's name, `""` for a runner. The page loads the file with the other data files every 2 seconds and draws again only when what it shows changes (the `kind`, `epic` and `live` of a session) or when the file turns old; a new `written` time alone draws nothing.
 
 The label. The label "updated ..." in the header shows when the page data was last written: the newer of `updated` of `status.data.js` (the last status change, from `data/status.json`) and `updated` of `dashboard.data.js` (the time of each write of the page data). Its tooltip shows the same time. Without `dashboard.data.js` the label shows `updated` of `status.data.js`.
 
