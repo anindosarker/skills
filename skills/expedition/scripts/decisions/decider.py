@@ -71,7 +71,8 @@ def main():
         old = card["decider"]
         path = dc.set_fields(folder, num, decider=a.word)
         if dc.front_of(C.read(path)).get("decider") != a.word:  # read back the line just written
-            die(f"{path} has no decider line after the write: restore it from git")
+            die(f"{path} has no decider line after the write: look at \"git diff -- {path}\", "
+                f"correct the line by hand, then run the call again")
         dc.write_data(folder)
         fcntl.flock(lock, fcntl.LOCK_UN)
     print(f"{a.id} decider {old} to {a.word}" if old else f"{a.id} decider {a.word}")
