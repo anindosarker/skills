@@ -104,9 +104,6 @@ class Go:
             raise StepFailed(f"runner.sh {args[0]}: {last_line(r)}")
         return r
 
-    def git(self, *args):
-        return subprocess.run(["git", "-C", str(self.root), *args], capture_output=True, text=True)
-
     def logged(self, what):
         p = self.folder / GO_LOG
         return p.is_file() and f"E{self.n} {what}" in {" ".join(l.split()[:2]) for l in p.read_text().splitlines()}
@@ -195,6 +192,7 @@ class Go:
         commit was made."""
         out = self.script("status/sync.py", "-m", f"docs(plan): {self.release} E{self.n} go")
         return out.startswith("synced:")
+
     def step_close(self):
         if self.logged("stop"):
             return False
