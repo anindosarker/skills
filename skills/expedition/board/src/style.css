@@ -481,6 +481,7 @@
   .tag.mstep { color: var(--ctp-blue); border-color: color-mix(in srgb, var(--ctp-blue) 45%, transparent); margin-left: 4px; }
   .tag.look { color: var(--ctp-mauve); border-color: color-mix(in srgb, var(--ctp-mauve) 45%, transparent); }
   .c-step { display: block; margin-top: 2px; font-size: 11px; color: var(--ctp-blue); }
+  .mrow .mnw { display: flex; flex-direction: column; min-width: 0; } /* the step goes under the name, so the name keeps the row's width */
   .d-live { display: block; margin-top: 2px; font-size: 11px; line-height: 1.4; color: var(--ctp-subtext0); white-space: normal; overflow-wrap: anywhere; }
   .d-live > span { white-space: nowrap; }
   .lane .ltxt > span.l-live { font-size: 10.5px; }

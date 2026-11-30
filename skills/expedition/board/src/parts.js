@@ -373,7 +373,7 @@ function renderMilestone(lanes, sprints, now, focus) {
       if (!visible(m)) return;
       const dim = (focus && !focus.has(m.id)) || (state.crit && !focus && !m.critical);
       html += `<div data-pick="ms:${esc(m.id)}" class="mrow${dim ? " dim" : ""}${state.sel === "ms:" + m.id ? " selrow" : ""}">
-        ${icon("flag", "mi")}${kc("ms", label("ms", m))}<span class="mn" title="${esc(tip(m))}">${esc(m.name)}</span>${msStep(m)}</div>`;
+        ${icon("flag", "mi")}${kc("ms", label("ms", m))}<span class="mnw"><span class="mn" title="${esc(tip(m))}">${esc(m.name)}</span>${msStepOf(m) ? `<span class="c-step">step: ${esc(m.step)}</span>` : ""}</span></div>`;
       sprints.forEach((i, k) => {
         if (isFolded(D.sprints[i])) { html += `<div class="mcell fcell${nowCls(i, k)}">${sprintOf(m) === i ? foldPill([m], D.sprints[i].id) : ""}</div>`; return; }
         html += `<div class="mcell${nowCls(i, k)}${fx.lane === e.id ? " reveal" : ""}">`;
