@@ -8,6 +8,7 @@ Usage: python3 -I queue/item.py <release> D|Q "<title>" [--source Q<n>] [--optio
        [--decider you|lead|agent]
        python3 -I queue/item.py <release> --fact Q<n> "<text>"
        python3 -I queue/item.py <release> --depends Q<n> "<Q ids>"
+       python3 -I queue/item.py <release> --lookup Q<n> on|off
 
 Under an exclusive lock on <release folder>/status/data/.ids.lock, re-reading the files right
 before the write. The queue keeps each item in queue/Q<n>-<slug>.md and queue.md as a list the
@@ -34,6 +35,11 @@ script writes again after each change (lib/queue.py):
 - --depends Q<n> "Q14, Q15" replaces the "depends_on" line of Q<n>; an empty text removes it.
   Refused, before anything is written: an id that is not a queue item id, an id with no item
   file, the item itself, a ring of items that wait for each other.
+- --lookup Q<n> on writes the line "lookup: running" into the front matter of the item (D44): the
+  lead's lookup agent runs for it, and the page shows "lookup runs"; --lookup Q<n> off removes it.
+  A repeat call writes nothing more. A done, backlog or archived item is refused before anything
+  is written. A call that closes an item (D --source, --move to done, backlog or archived) removes
+  the line.
 
 After every command the blocked check (lib/queue.py settle) sets "blocked" or "to-do" on each
 to-do or blocked item from what it waits for, the status rule runs on every decision file and
@@ -74,7 +80,7 @@ def main():
     ap = argparse.ArgumentParser(
         usage='queue/item.py <release> D|Q "<title>" [--source Q<n>] [--option <n>] [--decider W] [--bullet "<text>"] [--new-round] | '
               '<release> --move Q<n> Open|Later|Dropped|Autofix|to-do|backlog|archived|done [--decider W] | <release> --fact Q<n> "<text>" | '
-              '<release> --depends Q<n> "<Q ids>" [--owner X] [--root PATH]'
+              '<release> --depends Q<n> "<Q ids>" | <release> --lookup Q<n> on|off [--owner X] [--root PATH]'
     )
     ap.add_argument("release")
     ap.add_argument("kind", nargs="?")
@@ -89,16 +95,21 @@ def main():
     ap.add_argument("--move", nargs=2, metavar=("Q<n>", "LANE"))
     ap.add_argument("--fact", nargs=2, metavar=("Q<n>", "TEXT"))
     ap.add_argument("--depends", nargs=2, metavar=("Q<n>", "IDS"), help='the items Q<n> waits for, "Q14, Q15"')
+    ap.add_argument("--lookup", nargs=2, metavar=("Q<n>", "on|off"), help="on while the lead's lookup agent runs for Q<n>")
     ap.add_argument("--new-round", action="store_true")
     a = ap.parse_args()
     if not C.RELEASE_RE.match(a.release):
         die(f"bad release '{a.release}', expected like v0.9.x")
-    card_op = a.move or a.fact or a.depends
-    if sum(1 for x in (a.move, a.fact, a.depends) if x) > 1:
-        die("--move, --fact and --depends are separate calls")
+    card_op = a.move or a.fact or a.depends or a.lookup
+    if sum(1 for x in (a.move, a.fact, a.depends, a.lookup) if x) > 1:
+        die("--move, --fact, --depends and --lookup are separate calls")
     if card_op:
         if a.kind or a.title or a.source or a.bullet or a.new_round or a.option:
-            die("--move, --fact and --depends take only a Q id and a lane or a text")
+            die("--move, --fact, --depends and --lookup take only a Q id and a lane, a text or on|off")
+        if a.lookup and a.lookup[1] not in ("on", "off"):
+            die(f"bad --lookup word '{a.lookup[1]}': on or off")
+        if a.lookup and a.decider is not None:
+            die("--lookup takes no --decider")
         if not SOURCE_RE.match(card_op[0]):
             die(f"bad id '{card_op[0]}', expected like Q3")
         if a.move and C.load("lib/queue").move_status(a.move[1]) is None:
@@ -163,10 +174,15 @@ def items(a, root, folder, Q, dc, card_op, title, fact):
                 if why:
                     die(why)
                 new = Q.set_front(item["text"], depends_on=", ".join(deps))
+            elif a.lookup:
+                if item["status"] in Q.LOOKUP_CLOSED:
+                    die(f"{ident}: {item['status']}, closed: a lookup is marked only on an open item; nothing written")
+                new = Q.set_front(item["text"], **{Q.LOOKUP_KEY: Q.LOOKUP_VALUE if a.lookup[1] == "on" else None})
             elif a.move:
                 word = Q.move_status(a.move[1])
+                gone = None if word in Q.LOOKUP_CLOSED else item["lookup"]
                 new = Q.set_front(item["text"], status=word, decision=None, option=None,
-                                  decider=a.decider if closes else None)
+                                  decider=a.decider if closes else None, **{Q.LOOKUP_KEY: gone})
             else:
                 new = Q.add_note(item["text"], fact)
             if new != item["text"]:
@@ -203,10 +219,11 @@ def items(a, root, folder, Q, dc, card_op, title, fact):
                 old = int(m.group(1)) if m else None
                 if old and old > int(ident[1:]):
                     print(f"{a.source} keeps D{old}", file=sys.stderr)
-                    new = Q.set_front(item["text"], status=closed, decider=item["decider"] or a.decider)
+                    new = Q.set_front(item["text"], status=closed, decider=item["decider"] or a.decider,
+                                      **{Q.LOOKUP_KEY: None})
                 else:
                     new = Q.set_front(item["text"], status=closed, decision=ident, option=a.option,
-                                      decider=a.decider)
+                                      decider=a.decider, **{Q.LOOKUP_KEY: None})
                 if new != item["text"]:
                     Q.write_item(item["path"], new)
                     written.append(item["path"])

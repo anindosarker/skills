@@ -10,6 +10,7 @@ Item file (templates/queue-item.md):
     option: <n>                   the picked option, when one was given
     decider: you|lead|agent       a closed item only
     depends_on: Q14, Q15          the items it waits for, when there are any
+    lookup: running               while the lead's lookup agent runs for it (queue/item.py --lookup)
     ---
     # Q<n>. <title>
 
@@ -77,7 +78,11 @@ MOVES = {"open": "to-do", "to-do": "to-do", "later": "backlog", "backlog": "back
 # The words queue/list.py takes besides LANES: the six status words; in progress is no queue status.
 WORDS = ("to-do", "in progress", "blocked", "done", "backlog", "archived")
 LANES = ("Open", "Decided", "Later", "Dropped", "Autofix")  # the lane words of the commands, in this order
-FRONT_KEYS = ("status", "decision", "option", "decider", "depends_on")
+FRONT_KEYS = ("status", "decision", "option", "decider", "depends_on", "lookup")
+# The line of an item whose lookup runs (D44): queue/item.py --lookup writes and removes it, a call
+# that closes the item removes it.
+LOOKUP_KEY, LOOKUP_VALUE = "lookup", "running"
+LOOKUP_CLOSED = ("done", "backlog", "archived")  # an item in these statuses runs no lookup
 DECIDERS = ("you", "lead", "agent")
 CLOSERS = {"archived": ("you", "lead"), "done": ("agent",)}  # the deciders of a --move to that status
 DECISION_DECIDERS = ("you", "lead")  # the deciders of D --source: a decided item (D8)
@@ -200,7 +205,7 @@ def options(text):
 
 
 def read_item(path):
-    """{num, title, status, decision, option, decider, depends_on, path, text} of an item file;
+    """{num, title, status, decision, option, decider, depends_on, lookup, path, text} of an item file;
     num and title from its "# Q<n>." line (None when it has none); depends_on the list of the ids
     of its "depends_on" line, [] when none."""
     text = C.read(path)
@@ -209,6 +214,7 @@ def read_item(path):
     return {"num": int(head.group(1)) if head else None, "title": head.group(2) if head else "",
             "status": f.get("status", ""), "decision": f.get("decision", ""), "option": f.get("option", ""),
             "decider": f.get("decider", ""), "depends_on": split_ids(f.get("depends_on", "")),
+            "lookup": f.get(LOOKUP_KEY, ""),
             "path": Path(path), "text": text}
 
 
