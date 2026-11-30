@@ -10,8 +10,9 @@
 #     session's transcript, also as a sub-agent transcript under <runner uuid>/;
 #   - a note of a fork whose release has no live runner: that fork's own pane;
 #   - no such pane: the note is written to the log and marked seen; it is not held or typed later.
-# A note is never typed into the lead's pane. A note shown to the lead's own session (registry key
-# "lead", field "session") is passed over: the plugin shows it to the owner there.
+# A note is never typed into the lead's pane. A note shown to the session of the lead of any
+# release (registry key "lead": field "session", and field "session" of each entry under
+# "releases", D39) is passed over: the plugin shows it to the owner there.
 #
 # Store: key "seen" is a flat list of note texts, appended as shown and capped by the plugin at
 # 50 (the oldest drops); key "sessions" is a list of {id, askedTurn, offeredTurn?, tag?, view?},
@@ -168,7 +169,9 @@ try:
 except (ValueError, OSError):
     sys.exit(3)
 lead_entry = reg.get("lead") if isinstance(reg.get("lead"), dict) else {}
-lead = str(lead_entry.get("session") or "")
+lead_releases = lead_entry.get("releases") if isinstance(lead_entry.get("releases"), dict) else {}
+leads = {str(e.get("session")) for e in [lead_entry, *lead_releases.values()]
+         if isinstance(e, dict) and e.get("session")}
 entries = {n: e for n, e in reg.items() if n != "lead" and isinstance(e, dict)}
 names = {e.get("uuid"): n for n, e in entries.items() if e.get("uuid")}
 live = {n: e for n, e in entries.items()
@@ -236,14 +239,14 @@ if old is not None and isinstance(old.get("lines"), dict) and isinstance(old.get
     for sid, line in lines.items():
         if line and line != old_lines.get(sid):
             shown.append(line)
-            if sid != lead:  # the lead sees its own note
+            if sid not in leads:  # a lead sees its own note
                 text = f"NUDGE {clean(names.get(sid, 'unknown'), 100)}: {clean(line)}"
                 new.append(text)
                 sources[text] = sid
     # 2. A newly offered session with no shown line (a plugin that writes no "view"): forward each
     # text of "seen" that the last poll did not see and no shown line already covers.
     blind = [i for i in new_ids if not lines.get(str(i))]
-    others = [str(i) for i in blind if str(i) != lead]
+    others = [str(i) for i in blind if str(i) not in leads]
     if others:
         before = set(old["seen"])
         texts = [t for t in seen if t not in before and t not in shown]

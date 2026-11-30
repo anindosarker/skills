@@ -2,6 +2,7 @@
 """Default session names of a release (D28): "<code>-<release>-<role>".
 
 Usage: python3 -I run/name.py <release> lead|runner|E<n> [--cwd PATH] [--apply] [--current NAME]
+       python3 -I run/name.py <release> lead --check NAME
 
 Prints the default name of a session of the release:
 - <code>: from the name of the folder (--cwd, else the folder the script is called from). One
@@ -20,12 +21,21 @@ Prints the default name of a session of the release:
   session before (the owner may have chosen another name since). One line says why; exit 0.
 - Not inside tmux (TMUX not set): prints the line "/rename <name>" for the owner to type; exit 0.
 - Inside tmux: types "/rename <name>" into the calling pane ($TMUX_PANE), records the name as
-  registry key "lead" (as runner.sh records the lead), and when a runner of the release is live
+  the lead of the release under registry key "lead" (as runner.sh records the lead: the entry
+  "releases" -> "<release>" and the top-level fields), and when a runner of the release is live
   sends it "LEAD <name>" with runner.sh send, so its replies go to the new name.
-The session's name is --current, else the last "custom-title" record of the session transcript
-(<projects>/*/$CLAUDE_CODE_SESSION_ID.jsonl, set by /rename or claude -n), else the name of
-registry key "lead". What this command renamed is kept in <state dir>/lead-names.json, one entry
-per release: {"name", "session"}; the registry file and its fields stay as they are.
+The session's name is --current, else its title, else the name of the lead of the release in the
+registry (its entry under "releases", else the top-level name of key "lead", the old form). The
+title is the last "custom-title" record of the session transcript
+(<projects>/*/$CLAUDE_CODE_SESSION_ID.jsonl, set by /rename or claude -n). What this command
+renamed is kept in <state dir>/lead-names.json, one entry per release: {"name", "session"}.
+
+--check NAME (role lead only; runner.sh send runs it on a "LEAD <name>" line, D39): exit 0 when
+NAME is the title of the calling session, or the name that --apply gave this session (its entry
+for the release in lead-names.json with the same session id: the typed /rename is not in the
+transcript yet when --apply sends its LEAD line). Otherwise exit 1 with one line: the session has
+a name, "a LEAD line holds the session name only: send "LEAD <title>""; it has none, "this
+session has no name: run run/name.py <release> lead --apply". No CLAUDE_CODE_SESSION_ID: exit 0.
 
 The names are a default, not a rule: the owner can rename any session at any time, and the
 scripts find a session by its registry entry, not by its name.
@@ -120,9 +130,8 @@ def tmux(*args, check=False):
     return subprocess.run(cmd, capture_output=True, text=True, check=check)
 
 
-def current_name(flag, reg):
-    if flag:
-        return flag
+def session_title():
+    """The title of the calling session: the last "custom-title" record of its transcript."""
     sid = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
     title = ""
     if re.fullmatch(r"[0-9a-f-]+", sid or "x"):
@@ -135,7 +144,49 @@ def current_name(flag, reg):
                 except ValueError:
                     continue
                 title = t or title
-    return title or (reg.get("lead") or {}).get("name", "")
+    return title
+
+
+def lead_of(reg, release):
+    """The lead entry of the release (D39): its entry under "releases" of key "lead", else the
+    top-level fields of key "lead" (the old form)."""
+    lead = reg.get("lead") if isinstance(reg.get("lead"), dict) else {}
+    rels = lead.get("releases") if isinstance(lead.get("releases"), dict) else {}
+    mine = rels.get(release)
+    return mine if isinstance(mine, dict) else lead
+
+
+def put_lead(data, release, entry):
+    """Write the lead entry of the release under "releases" and as the top-level fields of key
+    "lead"; the entries of the other releases stay as they are."""
+    old = data.get("lead") if isinstance(data.get("lead"), dict) else {}
+    rels = dict(old.get("releases")) if isinstance(old.get("releases"), dict) else {}
+    rels[release] = dict(entry)
+    lead = dict(old)
+    lead.update(entry)
+    lead["releases"] = rels
+    data["lead"] = lead
+
+
+def current_name(flag, reg, release):
+    if flag:
+        return flag
+    return session_title() or lead_of(reg, release).get("name", "")
+
+
+def check(release, name):
+    """runner.sh send of a LEAD line: the name is the calling session's name, else exit 1."""
+    sid = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
+    if not sid:
+        return
+    title = session_title()
+    given = read_json(STATE_DIR / "lead-names.json").get(release) or {}
+    given = given.get("name", "") if isinstance(given, dict) and given.get("session") == sid else ""
+    if name in (title, given) and name:
+        return
+    if title or given:
+        die(f'a LEAD line holds the session name only: send "LEAD {title or given}"')
+    die(f"this session has no name: run run/name.py {release} lead --apply")
 
 
 def live_runner(reg, release):
@@ -153,7 +204,7 @@ def apply(release, name, prefix, current_flag):
     if os.environ.get("EXPEDITION_RUNNER"):
         die("called from a runner window (EXPEDITION_RUNNER is set); run --apply in the lead session")
     reg = read_json(REGISTRY)
-    current = current_name(current_flag, reg)
+    current = current_name(current_flag, reg, release)
     if current.startswith(prefix + "L"):
         print(f"lead already named {current}; nothing typed")
         return
@@ -174,10 +225,10 @@ def apply(release, name, prefix, current_flag):
     tmux("send-keys", "-t", pane_id, "-l", "--", f"/rename {name}", check=True)
     time.sleep(0.3)  # tmux needs a moment to draw the typed text before Enter (as runner.sh type_into)
     tmux("send-keys", "-t", pane_id, "Enter", check=True)
-    write_json(REGISTRY, lambda d: d.__setitem__("lead", {"tmux": target, "pane": pane_id, "session": sid, "name": name}))
+    write_json(REGISTRY, lambda d: put_lead(d, release, {"tmux": target, "pane": pane_id, "session": sid, "name": name}))
     write_json(STATE_DIR / "lead-names.json", lambda d: d.__setitem__(release, {"name": name, "session": sid}))
-    if (read_json(REGISTRY).get("lead") or {}).get("name") != name:
-        die(f"typed /rename {name}, but registry key lead does not hold that name; run --apply again")
+    if lead_of(read_json(REGISTRY), release).get("name") != name:
+        die(f"typed /rename {name}, but registry key lead does not hold that name for {release}; run --apply again")
     print(f"typed /rename {name} into {pane_id}; registry key lead holds {name}")
     runner = live_runner(read_json(REGISTRY), release)
     if not runner:
@@ -192,12 +243,13 @@ def apply(release, name, prefix, current_flag):
 
 
 def main():
-    ap = argparse.ArgumentParser(usage="run/name.py <release> lead|runner|E<n> [--cwd PATH] [--apply] [--current NAME]")
+    ap = argparse.ArgumentParser(usage="run/name.py <release> lead|runner|E<n> [--cwd PATH] [--apply] [--current NAME] | <release> lead --check NAME")
     ap.add_argument("release")
     ap.add_argument("role")
     ap.add_argument("--cwd", default="")
     ap.add_argument("--apply", action="store_true")
     ap.add_argument("--current", default="")
+    ap.add_argument("--check", default=None, metavar="NAME")
     a = ap.parse_args()
     m = RELEASE_RE.match(a.release)
     if not m:
@@ -206,6 +258,11 @@ def main():
         die(f"bad role '{a.role}', expected lead, runner or E<n> like E7", 2)
     if a.apply and a.role != "lead":
         die("--apply is for the role lead only", 2)
+    if a.check is not None:
+        if a.role != "lead" or a.apply:
+            die("--check is for the role lead only, without --apply", 2)
+        check(a.release, a.check)
+        return
     folder = a.cwd or os.getcwd()
     if not Path(folder).is_dir():
         die(f"--cwd not a folder: {folder}", 2)
