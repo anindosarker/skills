@@ -92,8 +92,8 @@ decider: you
 | front matter `lookup` | scripts only | optional: `running` while the lead's lookup agent runs for the item (`queue/item.py <release> --lookup Q<n> on`, removed by `off` and by a call that closes the item); absent at all other times |
 | `# Q<n>. <title>` | script at filing | one plain sentence naming the problem or idea; the number is never reused |
 | `## Notes` | script (`--bullet`, `--fact`) | the owner's remark and the first findings, raw, one bullet each; nested bullets allowed; not shown in chat |
-| `## Details` | the lead, by a targeted edit | the facts the decision needs; absent until the lead writes the item out |
-| `## Options:` | the lead, by a targeted edit | numbered, `Recommended:` on the first; inside an option bullets by default, a table or a code block only where bullets do not work; absent until the lead writes the item out |
+| `## Details` | the lead, with `lead/step.py <release> post` | the facts the decision needs; absent until the lead writes the item out |
+| `## Options:` | the lead, with `lead/step.py <release> post` | numbered, `Recommended:` on the first; inside an option bullets by default, a table or a code block only where bullets do not work; absent until the lead writes the item out |
 
 - Five of the six status words are the item's state; a queue item is never `in progress`:
 
@@ -156,7 +156,7 @@ Name one to reopen it.
 
 ## Waits for you line
 
-The last line of every message of the lead to the owner: `status/waits.py <release>` prints it from the rows of the dashboard data, built at each call, so it is never older than the files. When the lead calls it and when it pushes: [discuss.md](discuss.md), Discussing items, Waits for you line, and Epics, Push.
+The last line of every message of the lead to the owner: `status/waits.py <release>` prints it from the rows of the dashboard data, built at each call, so it is never older than the files. The line of a message is the one the last plan command of the turn printed: each verb of `lead/step.py` ends its output with it. A turn that ran no plan command repeats the line of the turn before, unchanged, and makes no call. The first turn of a session gets the line and the held block in the call that reads the queue; a turn another session started makes its one call with `--new`, alone or through a verb. Never edit the line. When the lead calls it and when it pushes: [discuss.md](discuss.md), Discussing items, Waits for you line, and Epics, Push.
 
 ```
 Waits for you: E3 planned: delegate · D14 ready: compose · 05-04: your look · Held: D9
@@ -238,7 +238,7 @@ The rules of the file:
 
 How the scripts treat it:
 
-- `queue/item.py <release> D "<title>" --decider you|lead|agent` writes the file with `status: to-do`, the front matter it has and the `--bullet` line as the first body line. No script reads the body, and no script writes into it after that line. The session that recorded the decision writes the body by a targeted edit; the next sync commits it ([discuss.md](discuss.md), Item format, Recording). No `- Source:` line: `source` is in the front matter.
+- `queue/item.py <release> D "<title>" --decider you|lead|agent` writes the file with `status: to-do`, the front matter it has and the `--bullet` line as the first body line. `queue/item.py` reads no body and writes nothing into it after that line. The session that recorded the decision writes the body with `lead/step.py <release> record` (the bullets of the picked option, or the body on stdin), or by a targeted edit; the next sync commits it ([discuss.md](discuss.md), Item format, Recording). No `- Source:` line: `source` is in the front matter.
 - The round of a decision is not in its file: it is `decisions.D<n>.round` in the status file. A new decision takes the highest round; `queue/item.py <release> D "<title>" --new-round` starts the next one.
 - The six status words of a decision:
 

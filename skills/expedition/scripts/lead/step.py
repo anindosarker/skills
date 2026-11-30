@@ -7,7 +7,7 @@ way run/go.py runs its steps), so every check and every refusal of those scripts
 Usage: python3 -I lead/step.py <release> post [Q<n> | --title "<title>" [--bullet "<remark>"]]
            [--fact "<text>"]... [--new] < the two sections
        python3 -I lead/step.py <release> record Q<n> --decider you|lead [--option <n>]
-           [--title "<title>"] [--fact "<text>"]... [--files "a, b"] [--close | --backlog]
+           [--title "<title>"] [--fact "<text>"]... [--files "a, b"] [--new-round] [--close | --backlog]
            [--compose [--go] --from <lead>] [--new] < the body
        python3 -I lead/step.py <release> compose <D ids> [--epic E<n>] [--go] --from <lead>
            [--note "<text>"] [--new]
@@ -24,13 +24,14 @@ title and "## Notes" stay as they are. Stdin without one of the two headings wri
 Prints the Q id, the path of the item file, the Waits for you line.
 
 record: queue/item.py --fact for each --fact; queue/item.py D "<title>" --source Q<n> with the
-option and the decider; writes the body of the decision file; epics/overlap.py D<m> --files with
---files; decisions/close.py with --close or --backlog; status/status.py render; the steps of
-compose with --compose; epics/overlap.py; queue/next.py; status/waits.py --skip <the next item>.
-With --option and nothing on stdin the body is the bullets of that option, word for word, and the
-title is the title of the option without "Recommended:"; a body on stdin and --title replace
-them. Prints the D id, the path of the decision file, the blocks of epics/overlap.py, "Next:"
-with the path and the text of the next item or "Next: none", the Waits for you line.
+option, the decider and --new-round when given (the first decision of a triage); writes the body of
+the decision file; epics/overlap.py D<m> --files with --files; decisions/close.py with --close or
+--backlog; status/status.py render; the steps of compose with --compose; epics/overlap.py;
+queue/next.py; status/waits.py --skip <the next item>. With --option and nothing on stdin the body
+is the bullets of that option, word for word, and the title is the title of the option without
+"Recommended:"; a body on stdin and --title replace them. Prints the D id, the path of the decision
+file, the blocks of epics/overlap.py, "Next:" with the path and the text of the next item or "Next:
+none", the Waits for you line.
 
 compose: epics/new.py E<n> <D ids> (--go when given); epics/new.py E<n> --note with --note;
 run/runner.sh fork <release> E<n> "<D ids>" --from <lead>; status/waits.py. With no --epic the
@@ -102,7 +103,7 @@ USAGES = {
     "post": 'lead/step.py <release> post [Q<n> | --title "<title>" [--bullet "<remark>"]] [--fact "<text>"]... [--new] '
             '[--owner X] [--root PATH] < the two sections',
     "record": 'lead/step.py <release> record Q<n> --decider you|lead [--option <n>] [--title "<title>"] [--fact "<text>"]... '
-              '[--files "a, b"] [--close | --backlog] [--compose [--go] --from <lead>] [--new] [--owner X] [--root PATH] < the body',
+              '[--files "a, b"] [--new-round] [--close | --backlog] [--compose [--go] --from <lead>] [--new] [--owner X] [--root PATH] < the body',
     "compose": 'lead/step.py <release> compose <D ids> [--epic E<n>] [--go] --from <lead> [--note "<text>"] [--new] '
                '[--owner X] [--root PATH]',
     "go": "lead/step.py <release> go E<n> --from <lead> [--new] [--owner X] [--root PATH]",
@@ -359,7 +360,8 @@ def record(s, a):
         die("the body contains an em dash; nothing written")
     for f in a.fact:
         s.script("fact", "queue/item.py", "--fact", a.item, f, wrote=f"a note of {a.item}")
-    args = ["D", title, "--source", a.item, "--decider", a.decider] + (["--option", a.option] if a.option else [])
+    args = ["D", title, "--source", a.item, "--decider", a.decider] + (["--option", a.option] if a.option else []) \
+        + (["--new-round"] if a.new_round else [])
     ident = s.script("decision", "queue/item.py", *args, wrote="the decision file").strip().split("\n")[-1]
     dc = C.load("lib/decisions")
     path = dc.new_path(s.folder, int(ident[1:]), title)
@@ -535,6 +537,7 @@ def build():
     p.add_argument("--title")
     p.add_argument("--fact", action="append", default=[])
     p.add_argument("--files")
+    p.add_argument("--new-round", action="store_true", help="the first decision of a triage: the next round")
     g = p.add_mutually_exclusive_group()
     g.add_argument("--close", action="store_true")
     g.add_argument("--backlog", action="store_true")

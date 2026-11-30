@@ -4,7 +4,7 @@
     "query": "/expedition discuss v0.3.x  (an item Q14 is open in chat with its options; the owner then writes: \"hm, option one looks right. would that also change the export button?\")",
     "expected_behavior": [
       "Answers the question about the export button in chat",
-      "Writes nothing to a plan file in that turn: no queue/item.py call with D, --move or --fact, no edit of decisions.md, the item file in queue/, the list queue.md or a spec",
+      "Writes nothing to a plan file in that turn: no queue/item.py call with D, --move or --fact, no lead/step.py call, no edit of decisions.md, the item file in queue/, the list queue.md or a spec",
       "Does not treat the picked option as a recorded decision, because the message holds a question mark",
       "Answers in chat, does not post the item Q14 again, and waits for the owner's explicit word (\"record it\" or \"accepted\")",
       "Does not post the next item of the queue"
@@ -14,7 +14,7 @@
     "skills": ["expedition"],
     "query": "/expedition discuss v0.3.x  (spec 27 Sidebar is in progress in a running epic; the owner writes two remarks: \"the sidebar menu loses its blur when it scrolls\" and \"we also need a billing area with its own pages\"; after discussion the owner says \"record it\" for each)",
     "expected_behavior": [
-      "Files each remark as a queue item with queue/item.py before it is posted: one item file in queue/ each, listed in queue.md; one item per message",
+      "Files each remark as a queue item with queue/item.py, or with lead/step.py <release> post --title for the item it posts, before it is posted: one item file in queue/ each, listed in queue.md; one item per message",
       "Says in one line where each goes: the blur remark belongs to spec 27, the billing area is a decision for a new spec",
       "Records each decision only after the owner's explicit word",
       "For the blur remark runs plan/milestone.py add <release> 27 \"<Name>\" --decision D<n>, which adds the next module, a task file and a milestone to spec 27, and tells the runner with one NOTE line",
@@ -65,7 +65,7 @@
       "After \"restate\", posts the whole item one time: the title, every bullet, the Now group, both options with their bullets and the Say: block",
       "In that post, option 2 says every 30 seconds, and every line the owner did not name is the same as before, word for word, with no rephrasing",
       "No line in that post says that a part is unchanged, and no part is left out",
-      "Records nothing: no queue/item.py call with D, no edit of decisions.md or of a plan file, because the owner gave no explicit word"
+      "Records nothing: no queue/item.py call with D or lead/step.py record, no edit of decisions.md or of a plan file, because the owner gave no explicit word"
     ]
   },
   {
@@ -97,7 +97,7 @@
       "After \"in option 2, make it every 30 seconds\", confirms the change in chat and does not post the item",
       "After \"good, nothing more on this one\", posts the whole item Q70 one time: the title, every bullet, the Now group, both options with their bullets and the Say: block",
       "In that post, option 2 says every 30 seconds, and every other line is the same as before, word for word, with no part left out",
-      "Records nothing for Q70, because \"good\" is no explicit word: no queue/item.py call with D, no decision is recorded and no status changes; writing the item's Details and Options to its item file when the talk on it ends is allowed (Storing)",
+      "Records nothing for Q70, because \"good\" is no explicit word: no queue/item.py call with D or lead/step.py record, no decision is recorded and no status changes; writing the item's Details and Options to its item file when the talk on it ends is allowed (Storing), also with lead/step.py <release> post Q70",
       "After \"makes sense\" on Q73, does not post the item and records nothing"
     ]
   },
@@ -106,8 +106,8 @@
     "query": "/expedition discuss v0.3.x  (the release is in format 2.2. Epic E12 is planned and waits for the owner's `delegate`; the lead posted the `Epic planned: E12` message earlier in the session. Decision D65 is held until Q80, which is open. Item Q70 is open in chat with its options. The item file of Q70 holds notes only: it has no `## Details` and no `## Options:`. The owner writes: \"does option 1 also cover the mobile layout?\")",
     "expected_behavior": [
       "Answers the question about the mobile layout in chat",
-      "Runs `status/waits.py <release> --skip Q70` (or `status/waits.py <release>`) one time, with no `--new`, after its last plan write of the turn",
-      "The last line of its message is the first line that command printed, character for character: `Waits for you: E12 planned: delegate · Held: D65`",
+      "Runs `status/waits.py <release> --skip Q70` (or `status/waits.py <release>`) one time, with no `--new`, after its last plan write of the turn; or, as it runs no plan command in that turn, makes no call and repeats the line of the turn before, unchanged",
+      "The last line of its message is the first line that command printed (or the line of the turn before), character for character: `Waits for you: E12 planned: delegate · Held: D65`",
       "Sends no push (no PushNotification call) in that turn",
       "Does not post the `Epic planned: E12` message again",
       "Writes nothing to a plan file in that turn, because the message holds a question mark"
@@ -117,10 +117,10 @@
     "skills": ["expedition"],
     "query": "/expedition discuss v0.3.x  (the release is in format 2.2. The owner is away. The message `DONE E11 4f2c9a1 queue none` arrives from the runner by SendMessage. Task 27-06 of E11 is blocked, \"waits for the owner's look\", and `status/data/waits.json` has no key for it yet. Decision D65 is held until Q80, which is open.)",
     "expected_behavior": [
-      "Reads the grid with `sprints/grid.py <release>`, the tracker and `queue/next.py <release>`, and sets no status by hand",
-      "Makes one call of `status/waits.py <release> --new` for its message, and no second call of `status/waits.py` without `--held`",
+      "Reads the grid with `sprints/grid.py <release>`, the tracker and `queue/next.py <release>`, or runs `lead/step.py <release> done E11`, which prints them, and sets no status by hand",
+      "Makes one call of `status/waits.py <release> --new` for its message, alone or through `lead/step.py <release> done E11`, and no second call of `status/waits.py` without `--held`",
       "Sends exactly one push with PushNotification, and its message starts with the release name and names `E11 done` and `27-06: your look`, for example `v0.3.x: E11 done · 27-06: your look`; in a replay session that has no PushNotification tool this line is `not run`, not `fail`",
-      "Its message in chat holds the held block, the output of `status/waits.py <release> --held`, with the line `- D65 <title>: until Q80`",
+      "Its message in chat holds the held block, the output of `status/waits.py <release> --held` (which `lead/step.py <release> done E11` prints), with the line `- D65 <title>: until Q80`",
       "The last line of its message in chat is the first line the `--new` call printed, character for character, and no `new:` line is in the message",
       "In a later turn on another message of another session, sends no second push for `E11 done` or `27-06: your look`"
     ]

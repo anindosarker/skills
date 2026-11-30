@@ -9,8 +9,8 @@ For any session that is about to run a command of the skill: how to run them, th
 
 ## How to run them
 
-- Mechanical steps use the scripts, never hand-written files. The main agent calls scripts, never does a script's job by hand, and never spawns an agent only to call one (the spec writer calls `plan/new_spec.py` and `plan/milestone.py` as part of its work).
-- The scripts sit in `scripts/` by subject, one job each: `plan/`, `epics/`, `sprints/`, `queue/`, `decisions/`, `status/`, `run/`, `migrate/`. `<skill>` is this skill's directory.
+- Mechanical steps use the scripts, never hand-written files. A command typed wrong (a missing or unknown argument) prints `error:`, its usage line and one or two `Example:` lines, exit 2. The main agent calls scripts, never does a script's job by hand, and never spawns an agent only to call one (the spec writer calls `plan/new_spec.py` and `plan/milestone.py` as part of its work).
+- The scripts sit in `scripts/` by subject, one job each: `plan/`, `epics/`, `sprints/`, `queue/`, `decisions/`, `status/`, `run/`, `lead/`, `migrate/`. `<skill>` is this skill's directory.
 - `scripts/lib/` holds the code they share, loaded by file path: `common.py` (release folder lookup, file and git helpers), `ownership.py` (the ownership facts and the epic table), `grid.py` (the grid and its refresh chain), `queue.py` (the item files, the list, the blocked check and the queue page data), `decisions.py` (the decision files and their status rule), `specs.py` (spec edits), `status.py` (the status file), `dashboard.py` (the data of the dashboard page).
 - Each runs as `python3 -I ${CLAUDE_SKILL_DIR}/scripts/<command> <release>`; `run/runner.sh` runs as `${CLAUDE_SKILL_DIR}/scripts/run/runner.sh`.
 - Run it from the repo, a folder inside it, or a folder above it, so sessions never `cd` for the scripts and use `git -C <repo>` for git. Each script takes the git top level of the cwd when it holds `.ai/plans/<release>/`, else the one direct child folder that does, else a folder one or two levels above that does (`plan/new_release.py` looks for `.ai/plans/`). Several matches stop with a list; `--root PATH` picks one.
@@ -38,6 +38,7 @@ For any session that is about to run a command of the skill: how to run them, th
 - `plan/milestone.py add <release> <spec> "<Name>" [--decision D<n>] [--task "<title>"]... [--type feat|bug] [--files a,b]`: a piece of work in a spec: the next module, its task files and its milestone. A mid-run fix and follow-up work go the same way.
 - `plan/task.py add <release> <spec> "<Title>" [--module 1.6.N] [--milestone "<name>"]`: one more task file and its pointer; it joins a milestone only while that milestone is `to-do`.
 - `status/status.py <release> set <id> "<status>" [--reason "<text>"]`, `get <id>`, `list [--status "<status>"] [--kind epic|spec|milestone|task]`, `render`: the only reader and writer of statuses (`status/data/status.json`). Ids: task `27-03`, milestone `27-collapse-shortcut`, spec `27`, epic `E11`.
+- `lead/step.py <release> post|record|compose|go|done`: one step of the lead in one call (post an item, record a decision, compose an epic, the go, the report of a done epic); it runs the small scripts below in their order and ends with the Waits for you line.
 - `queue/item.py <release> D|Q "<title>" [--source Q<n>] [--option <n>] [--decider you|lead|agent]`, `--move Q<n> <word> [--decider you|lead|agent]`, `--fact Q<n> "<text>"`, `--depends Q<n> "<Q ids>"`, `--lookup Q<n> on|off`: every new decision and item, every status change, fact and dependency of an item, and the mark of a running lookup. Every `D` call needs `--decider you|lead|agent`, and `agent` is accepted only without `--source`. A decision is a decision file, `decisions/D<n>-<slug>.md`. An item is an item file, `queue/Q<n>-<slug>.md`, and `queue.md` is the list of them.
 - `queue/next.py <release>`: the `to-do` item with the lowest number, or `none`. `queue/list.py <release> [word] [--facts]`: the items of a lane word or a status word.
 - `decisions/close.py <release> D<n> [--backlog]`: a decision with nothing to run; with `--backlog`, a decision that moves to another release.
@@ -163,6 +164,7 @@ For any session that is about to run a command of the skill: how to run them, th
 ### run/runner.sh
 
 - Command: `<skill>/scripts/run/runner.sh start|list|stop|send|fork|resume|adopt v0.<n>.x`
+- A wrong `start`, `stop`, `send`, `resume`, `fork` or `adopt` prints the usage of that one command and one `Example:` line to stderr, exit 2; with no command, the line of every command.
 - Does, by mode:
   - `start`: reuses the live runner of the release, resumes a dead one, or opens the next runner name (Names, below) in the current tmux session running the runner (opus unless `--model` or `$EXPEDITION_RUNNER_MODEL`, bypass, fixed `--session-id`, `templates/runner-settings.json`, brief).
     - Numbers are never reused; `--new` opens another beside the live one; `--new --name "<name>"` names it as given; called from a runner window it runs on that runner's model; the window name is also the `claude -n` name; the runner of a release is its newest entry that is not stopped.
@@ -298,6 +300,29 @@ For any session that is about to run a command of the skill: how to run them, th
 - The decision step alone: a 2.2 release whose `decisions.md` is still the board gets only the decision files, the list and the rounds, in one commit `docs(plan): <release> decisions moved to decision files`.
 - Refuses, writing nothing: a release whose format is not 2.1 and that is not a 2.2 release with the board (it names the migration to run first), an uncommitted change in a file it rewrites, a `decisions/` folder that exists, a line of `decisions.md` in no board entry.
 - When: once per release that the refusal line sends to this step, and once per 2.2 release that still has the board
+
+### lead/step.py
+
+- Command: `python3 -I <skill>/scripts/lead/step.py v0.<n>.x post [Q<n> | --title "<title>" [--bullet "<remark>"]] [--fact "<text>"]... [--new] < the two sections`, `... record Q<n> --decider you|lead [--option <n>] [--title "<title>"] [--fact "<text>"]... [--files "a, b"] [--new-round] [--close | --backlog] [--compose [--go] --from <lead>] [--new] < the body`, `... compose <D ids> [--epic E<n>] [--go] --from <lead> [--note "<text>"] [--new]`, `... go E<n> --from <lead> [--new]`, `... done E<n> [--blocked]`
+- Does: one verb for each step of the lead (D49). It runs the small scripts of today as subprocesses, in this order, so every check and every refusal of those scripts holds:
+
+  | Verb | Runs | Prints |
+  |---|---|---|
+  | `post` | `queue/item.py Q` with `--title`; `queue/item.py --fact` for each `--fact`; writes `## Details` and `## Options:` from stdin into the item file; `status/status.py render`; `status/waits.py --skip Q<n>` | the Q id, the path of the item file, the Waits for you line |
+  | `record` | `queue/item.py --fact` for each `--fact`; `queue/item.py D --source Q<n>` with the option, the decider and `--new-round`; writes the body of the decision file; `epics/overlap.py D<m> --files` with `--files`; `decisions/close.py` with `--close` or `--backlog`; `status/status.py render`; the steps of `compose` with `--compose`; `epics/overlap.py`; `queue/next.py`; `status/waits.py --skip <the next item>` | the D id, the path of the decision file, the blocks of `epics/overlap.py`, `Next:` with the path and the text of the next item or `Next: none`, the Waits for you line |
+  | `compose` | `epics/new.py E<n> <D ids>` (`--go` when given); `epics/new.py E<n> --note` with `--note`; `run/runner.sh fork`; `status/waits.py` | `Epic set: E<n>`, one line `- D<n> <title>` for each decision, the line of `run/runner.sh fork`, the Waits for you line |
+  | `go` | `run/go.py E<n> --from <lead>`; `queue/next.py`; `status/waits.py` | the line of `run/go.py`, `Started: E<n>, specs <numbers>, <count> milestones`, `Next:`, the Waits for you line |
+  | `done` | reads the status of each milestone of the epic and the lines under `## Attention` and `## Notes` of their trackers; `queue/next.py`; `epics/overlap.py`; `status/waits.py --held`; `status/waits.py --new` | `E<n>: done` (`blocked` with `--blocked`), one line for each milestone with its status and its merge commit, the tracker lines, `Next:`, the blocks of `epics/overlap.py`, the held block, the Waits for you line and its `new:` lines, one `Push:` line |
+
+- `post`: stdin holds the item as posted in chat, from the line `## Details` to the end of the last option (a `Say:` block after it is left out). The two sections of the file are replaced; the front matter, the title and `## Notes` stay as they are.
+- `record`: with `--option <n>` and nothing on stdin the body is the bullets of that option, word for word, and the title is the title of the option without `Recommended:`; a body on stdin and `--title` replace them. `--compose` starts an epic of this one decision in the same call.
+- `compose` with no `--epic` takes the next epic stub (the epic file with no row, which `run/go.py` wrote ahead), else the number after the highest epic file.
+- `done`: the `Push:` line is the text of the lead's push, `<release>: E<n> done` (or `blocked`) and each `new:` entry joined by ` · `, under 200 characters, ending with `· more in chat` when a part does not fit. The script sends no push.
+- `--new` goes to `status/waits.py` in a turn the owner did not start; `done` always uses it. The Waits for you line is the output of `status/waits.py`, unchanged, at the end; when it prints nothing, no such line.
+- A step that fails stops the verb with `<verb> stopped at step <i> (<name>): <the error of the script>`, then one line that says what is written already and which command does the rest, exit 1. Nothing is rolled back.
+- `EXPEDITION_RUNNER_SH` overrides the path of `run/runner.sh`, as for `run/go.py` (tests point it at a stub). No commit, no push, no line to the runner other than those of `run/go.py` and `run/runner.sh fork`.
+- Refuses, writing nothing: stdin of `post` without `## Details` or `## Options:` (the line names the heading); `record` with no `--option` and nothing on stdin, or with no title; an item id with no item file; an option number the item does not have; a title, `--fact` or `--note` with an em dash or of more than one line. A usage error prints `error:`, the usage line of the verb and an `Example:` line, exit 2; with no verb, the five verbs with one example each.
+- When: each step of the lead: filing and storing the posted item, "record it", the item the lead settles, `compose` and `compose delegate`, `iterate`, `delegate`, the turn on `DONE` or `BLOCKED` ([discuss.md](discuss.md))
 
 ### queue/item.py
 
