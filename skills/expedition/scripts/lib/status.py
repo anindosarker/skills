@@ -348,7 +348,7 @@ def deciders(folder):
 
 def epic_state(o, folder, n, counted, milestones, tasks):
     """(status, reason, step) of epic n, from its file (spec 22, module 1.6.2; D43, D44):
-    - no row in its Ownership table (the stub of the next epic): to-do;
+    - no row in its Ownership table (the stub of the next epic): to-do, with or without "starts:";
     - with a "starts:" value (the go ran) the status counted from its specs: to-do counts as in
       progress with the step "run starts", in progress has the step "build", blocked has the
       reason of its first blocked milestone (else task), done and archived stay;
@@ -357,6 +357,8 @@ def epic_state(o, folder, n, counted, milestones, tasks):
       "specs" when the file has the line "go: given" (the go given in advance)."""
     text = C.read(o.epic_path(folder, n))
     rows, _ = o.read_table(text)
+    if not rows:
+        return STATUSES[0], "", ""
     if o.SPRINT_VALUE_RE.match(o.epic_starts(folder).get(n) or ""):
         if counted == STATUSES[0]:
             return "in progress", "", EPIC_STEPS[1]
@@ -369,8 +371,6 @@ def epic_state(o, folder, n, counted, milestones, tasks):
         held = [m for m in mine if m["status"] == "blocked"]
         held += [t for t in tasks if t["milestone"] in ids and t["status"] == "blocked"]
         return counted, next((x["reason"] for x in held if x["reason"]), ""), ""
-    if not rows:
-        return STATUSES[0], "", ""
     if all(r["spec"] for r in rows) and o.front_matter(text).get(GO_KEY) != GO_VALUE:
         return "blocked", DELEGATE_REASON, ""
     return "in progress", "", EPIC_STEPS[0]
