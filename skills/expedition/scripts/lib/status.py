@@ -118,9 +118,11 @@ def load(folder):
     try:
         data = json.loads(C.read(path(folder)))
     except ValueError as e:
-        C.die(f"{path(folder)} is not valid JSON ({e}): restore it from git; no status was changed")
+        C.die(f"{path(folder)} is not valid JSON ({e}): look at \"git diff -- {path(folder)}\", "
+              f"correct the line by hand, then run the call again; no status was changed")
     if not (isinstance(data, dict) and isinstance(data.get("milestones"), list) and isinstance(data.get("tasks"), list)):
-        C.die(f"{path(folder)} has no milestone and task lists: restore it from git; no status was changed")
+        C.die(f"{path(folder)} has no milestone and task lists: look at \"git diff -- {path(folder)}\", "
+              f"correct the line by hand, then run the call again; no status was changed")
     return data
 
 

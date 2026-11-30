@@ -250,7 +250,8 @@ def release_format(folder):
     try:
         data = json.loads(read(p))
     except ValueError as e:
-        die(f"{p} is not valid JSON ({e}): restore it from git; nothing was changed")
+        die(f"{p} is not valid JSON ({e}): look at \"git diff -- {p}\", "
+            f"correct the line by hand, then run the call again; nothing was changed")
     return (data.get("format") if isinstance(data, dict) else None) or "1.0"
 
 
