@@ -54,7 +54,7 @@ const lookTag = (x) => x.kind === "queue" && x.lookup === "running" ? ` <span cl
 // The milestones of an epic: all, launched ("launched" in the status data), done.
 const epicCounts = (e) => { const ms = epicMs?.get(e.id) || []; return { total: ms.length, started: ms.filter((m) => m.launched).length, done: ms.filter((m) => m.status === "done").length }; };
 // A live session of the live file that fits; none when the file is missing or old (liveFresh, core.js).
-const sessionLive = (fits) => liveFresh() && LV.sessions.some((x) => x.live && fits(x));
+const sessionLive = (fits) => liveFresh() && LV.sessions.some((x) => x && x.live && fits(x));
 // Who works on an epic in progress, by its step (board/README.md, Who works): [text, true] when
 // someone does, ["no one works on it", false] when no live session has it, null with no step.
 function whoWorks(e) {

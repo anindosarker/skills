@@ -750,7 +750,7 @@ function loadDashScript(bust) {
 }
 // live.data.js is optional (D44): the watcher (scripts/run/nudge-watch.sh) writes it every "period"
 // seconds while a window of the release is live. A missing or unreadable file is no live data, with no
-// error shown. The page is drawn again when the file changes, and when it turns old (liveFresh).
+// error shown. The page is drawn again when what it shows of the file changes, and when it turns old (liveFresh).
 let LV = null, liveKey = null;
 // Fresh while "written" is at most three periods old: the watcher runs while a window is live, so an
 // old file means that none is.
@@ -766,7 +766,8 @@ function loadLiveScript(bust) {
   const done = (data) => {
     s.remove();
     LV = data && Array.isArray(data.sessions) ? data : null;
-    const key = JSON.stringify(LV) + liveFresh();
+    // The key holds only what the page shows: "written" is new at every write, so it stays out.
+    const key = JSON.stringify(LV ? LV.sessions.map((x) => x && [x.kind, x.epic, x.live]) : null) + liveFresh();
     if (key === liveKey) return;
     liveKey = key;
     if (D) render();
