@@ -62,7 +62,7 @@ One word per thing, in every file of this skill:
 - `roll over`: the session uses the `roll-over` skill, which clears it in its own window and starts it again from its handoff; its Workflows keep running. What a lead's or a runner's handoff must carry for that: [reference/run.md](reference/run.md), Roll over. `roll over <runner name>` in the lead types `roll over` into that runner's window.
 - A runner or spec writer window that hits a usage limit is never stopped, replaced or opened a second time: it continues by itself when the limit resets, and `resume` typed into it (or `claude --resume <uuid>` after a crash) brings it back. `run/runner.sh stop` marks the entry stopped, after which `fork` cannot resume it. A decision with nothing to run is closed with `decisions/close.py` when recorded, and a decision that moves to another release with `decisions/close.py <release> D<n> --backlog`.
 - Owner comments are feedback for discussion, not decisions (Explicit word).
-- Only a real choice reaches the owner: a visible behavior or look, a public API, a re-decided decision, a scope change, and only when it fails the weight test. Spec wording that follows shipped code, tracker and process gaps, tooling with one right answer, a deviation from the letter of a decision that keeps its intent: the agent settles them, records a short decision and moves on.
+- Only a real choice reaches the owner: a visible behavior or look, a public API, a re-decided decision, a scope change, and only when it fails the weight test. Spec wording that follows shipped code, tracker and process gaps, tooling with one right answer, a deviation from the letter of a decision that keeps its intent: the agent settles them, records a short decision and moves on. What the lead or the run settles alone, the lead also starts, with no word of the owner ([reference/discuss.md](reference/discuss.md), Epics, Lead starts).
 - **Weight test.** The lead asks three questions of an item before it posts it.
   - Would the lead bet on its own recommendation? Is the change cheap to undo later (wording, docs layout, spacing inside an agreed design)? Does it keep the intent of the decision it touches? Three yes: the lead settles the item itself and it is not posted.
   - One no: it is posted.
@@ -124,6 +124,7 @@ Two sessions on one checkout:
 
 - The lead (this session) discusses with the owner and records decisions; the runner (a second session, `scripts/run/runner.sh`) runs epics.
 - An epic is every decision that is ready when the owner says `compose`: `to-do` and in no epic, dependencies in epics running or done, no file shared with a running epic (`epics/overlap.py <release>` lists the ready decisions and the blocked ones).
+- `compose` and `delegate` are for the decisions the owner made. A ready decision the lead or the run settled, the lead starts itself ([reference/discuss.md](reference/discuss.md), Epics, Lead starts).
 - No upper count.
 - One `delegate` per epic: it is the go of that epic (`run/go.py`), it starts the epic's run in the same turn, and discussion goes on while epics run.
 - The owner's attention is spent in discussion only.
@@ -149,7 +150,7 @@ Unattended, in the runner session (`run/runner.sh start`, brief `templates/runne
 
 Folded into stage 1: the run's items are queue items and come up through `queue/next.py` like any other. Rules: [reference/triage.md](reference/triage.md). Short form:
 
-- First pass, no owner: the screen ([reference/discuss.md](reference/discuss.md), Screen) on every item; every item that is not a real choice (see Owner input) gets its decision written at once with `--source Q<n> --decider lead` and its follow-up routed, or the Lead-side close. Then the settled list, then the real choices, one per message, among the other items.
+- First pass, no owner: the screen ([reference/discuss.md](reference/discuss.md), Screen) on every item; every item that is not a real choice (see Owner input) gets its decision written at once with `--source Q<n> --decider lead` and its follow-up routed, and the lead starts it ([reference/discuss.md](reference/discuss.md), Epics, Lead starts), or the Lead-side close. Then the settled list, then the real choices, one per message, among the other items.
 - For a real choice, the explicit word sets the item's `status` (Explicit word): `done` through `queue/item.py D --source Q<n> --option <n> --decider you`, `backlog` through `queue/item.py --move Q<n> Later`, `archived` through `queue/item.py --move Q<n> Dropped --decider you`.
 - Minor follow-up: a new module, task and milestone in the spec it follows, `plan/milestone.py add <release> <spec> "<Name>" --decision D<n>`. A done spec takes the work too: the spec, its epic and the decision are `in progress` again until the new milestone has merged. A fix with no decision during a run: the same command without `--decision`. Major follow-up: a new release folder.
 - Handoff: only when the owner asks.
@@ -163,7 +164,7 @@ Folded into stage 1: the run's items are queue items and come up through `queue/
 
 - A release: `plan/new_release.py`. A spec: `plan/new_spec.py`. Work in a spec: `plan/milestone.py add`, `plan/task.py add`.
 - Queue items and decisions: `queue/item.py` (`--decider` on each `D` call and on each call that closes an item, `--depends` for an item that waits for others), `queue/next.py`, `queue/list.py`, `decisions/close.py` (`--backlog` for a decision that moves to another release), `decisions/supersede.py`, `decisions/decider.py` (the decider of a decision file that has none), `decisions/hold.py` (the owner's `hold D<n>`, `--until <id>`, `--reason`, `--off`).
-- Epics: `epics/new.py`, `epics/overlap.py` (with no id: the lines of the Epic ready message; `D<n> --files` for a decision that no spec cites), `epics/table.py`, `run/go.py`, `sprints/check.py`, `sprints/refresh.py`, `sprints/grid.py` (prints the grid).
+- Epics: `epics/new.py`, `epics/overlap.py` (with no id: the lines of the Epic ready message, and under `Lead starts:` the decisions the lead starts; `D<n> --files` for a decision that no spec cites), `epics/table.py`, `run/go.py`, `sprints/check.py`, `sprints/refresh.py`, `sprints/grid.py` (prints the grid).
 - Statuses: `status/status.py` (set, get, list), `sprints/mark.py` (a milestone, by the run's verbs), `status/sync.py` (the sync).
 - No plan script commits by itself, and a hand edit of a plan file gets no commit of its own. The release folder has uncommitted changes until the next sync, `status/sync.py <release>`, commits it in one commit. The sync points:
   - the go of an epic: `run/go.py` syncs before the RUN line;

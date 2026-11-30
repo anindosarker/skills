@@ -17,7 +17,10 @@ the next sync (status/sync.py <release>). Prints one line: "D14: held", "D14: he
 "D14: hold off". --off on a decision with no hold prints "D14: hold off" and changes nothing.
 
 Refused with one line, before anything is written: an id with no decision file; a hold on a decision that is not to-do
-or blocked; an --until id that no queue item, decision or epic has; --until with the decision's
+or blocked (for a decision that is in progress the line names its epic and the "HOLD" line that
+stops its work in the run: "D47 is in progress in E12: hold its work with "HOLD 25" typed into
+the runner (run/runner.sh send)", one "HOLD" per spec that cites it, the epic when none does;
+spec 25, D47); an --until id that no queue item, decision or epic has; --until with the decision's
 own id; --until and --reason in one call; an empty --reason; --off with --until or --reason.
 """
 import argparse
@@ -42,7 +45,23 @@ C = _common()
 D_RE = re.compile(r"^D(\d+)$")
 TARGET_RE = re.compile(r"^[QDE]\d+$")  # an id a hold can wait for: a queue item, a decision, an epic
 USAGE = 'decisions/hold.py <release> D<n> [--until <id> | --reason "<text>" | --off] [--owner X] [--root PATH]'
+IN_PROGRESS = "in progress"  # the status of a decision from the go of its epic (epics/tag.py)
 die = C.die
+
+
+def in_progress_line(folder, ident, num, cards):
+    """The refusal for a decision that is in progress (spec 25, D47): its epic and the "HOLD"
+    line the runner takes (reference/run.md, Messages), one per spec that cites the decision; the
+    epic itself when no spec cites it."""
+    epic = next((c["epic"] for c in cards if c["num"] == num), "")
+    own = C.load("lib/ownership")
+    specs = sorted((s for s, (_, cited) in own.spec_epics(folder).items() if num in cited), key=own.num_key)
+    targets = specs or ([f"E{epic}"] if epic else [])
+    if not targets:
+        return f"{ident} is in progress: hold its work with a \"HOLD <epic>\" line typed into the runner (run/runner.sh send)"
+    holds = " and ".join(f'"HOLD {t}"' for t in targets)
+    where = f" in E{epic}" if epic else ""
+    return f"{ident} is in progress{where}: hold its work with {holds} typed into the runner (run/runner.sh send)"
 
 
 def main():
@@ -91,6 +110,8 @@ def main():
             line = f"{ident}: hold off"
         else:
             word = dc.rule_status(folder, cards)[num]
+            if word == IN_PROGRESS:
+                die(in_progress_line(folder, ident, num, cards))
             if word not in dc.OPEN_WORDS:
                 die(f"{ident} is {word}: only a decision that is to-do or blocked can be held")
             if until is not None and until not in dc.id_statuses(folder, cards):

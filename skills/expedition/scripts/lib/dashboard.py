@@ -33,7 +33,8 @@ value is "", ready is true or false. Where the values come from:
   other its "epic" line ("E<n>", "" when none); file "decisions/D<n>-<slug>.md"; details the body
   of the file; hold the "hold" value of decisions.D<n> in the status file ("" when none; spec
   10, D17), a field of these rows only. ready by the ready rule of lib/decisions.py (is_ready);
-  turn "you" when ready, "" while a hold is not over and the decision is to-do or blocked, else
+  turn "you" when ready and the owner made it, "lead" when ready and the lead starts it (D47),
+  "" while a hold is not over and the decision is to-do or blocked, else
   turn() ("lead" for a to-do decision an epic file names).
 - epic, milestone, task: status, reason and decider as stored in the status file, and on an
   epic row its step ("specs", "run starts", "build" or ""; lib/status.py epic_state); nothing is
@@ -73,6 +74,7 @@ CLOSED = ("done", "archived", "backlog")  # no turn: nothing is left to move
 FINISHED = ("done", "archived")  # the tasks an epic's progress counts as done
 OWNER_PREFIX = "owner:"  # a milestone reason that names the owner as the one to move
 LEAD_PREFIX = "lead:"  # a milestone reason that names the lead as the one to move
+LEAD_DECIDERS = ("lead", "agent")  # a ready decision of these deciders is the lead's to start (D47)
 
 
 def lib(name):
@@ -146,6 +148,12 @@ def queue_rows(folder):
     return out
 
 
+def lead_starts(decider):
+    """True for a ready decision the lead starts itself: its decider is the lead or an agent (D47,
+    spec 25). A decision of the owner ("you", or a file with no decider line) waits for compose."""
+    return decider in LEAD_DECIDERS
+
+
 def decision_rows(folder):
     return file_decision_rows(folder)
 
@@ -153,8 +161,10 @@ def decision_rows(folder):
 def file_decision_rows(folder):
     """The decision rows of the file form: the stored status and decider of each file; the reason
     of a blocked decision from lib/decisions.py blocked_reason, else the epic line; the stored
-    hold; ready by the ready rule of lib/decisions.py (is_ready), and turn from it: "you" when
-    ready, "" when a hold is not over, else turn() (spec 10, module 1.6.1)."""
+    hold; ready by the ready rule of lib/decisions.py (is_ready), and turn from it: "you" and
+    command "compose" when ready and the owner made it, "lead" and no command when ready and the
+    lead starts it (lead_starts, D47), "" when a hold is not over, else turn() (spec 10, module
+    1.6.1; spec 25)."""
     D = lib("decisions")
     cards = D.file_cards(folder)
     waits = D.status_and_waits(folder, cards)[1] if any(c["status"] == "blocked" for c in cards) else {}
@@ -169,9 +179,10 @@ def file_decision_rows(folder):
         hold = entry.get("hold") if isinstance(entry, dict) and isinstance(entry.get("hold"), str) else ""
         ready = D.is_ready(c, st, scene)
         held = st in D.OPEN_WORDS and D.hold_state(entry, scene["statuses"]) == "held"
+        owners = ready and not lead_starts(c["decider"])
         out.append(row(kind="decision", id=f"D{c['num']}", label=f"D{c['num']}", title=c["title"], status=st,
-                       turn="you" if ready else "" if held else turn("decision", st), ready=ready,
-                       command="compose" if ready else "", hold=hold, decider=c["decider"], reason=reason,
+                       turn="you" if owners else "lead" if ready else "" if held else turn("decision", st),
+                       ready=ready, command="compose" if owners else "", hold=hold, decider=c["decider"], reason=reason,
                        root="plan", file=c["file"], details="\n".join(c["body"])))
     return out
 

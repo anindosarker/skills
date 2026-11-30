@@ -19,7 +19,8 @@ Default. The skill as it is. For long running work.
   - Compose: recorded decisions become an epic. Specs show the true size of the work.
   - Delegate: the epic starts.
 - **Owner:** does not start the epic right away. Follow-up decisions join first. An early start does not give more work at the same time.
-- **Start:** only on owner's explicit word.
+- **Start:** a decision of the owner, only on owner's explicit word.
+- **Lead start:** a decision the lead or the run settled, the lead starts itself ([discuss.md](../discuss.md), Epics, Lead starts).
 
 ## Process file
 

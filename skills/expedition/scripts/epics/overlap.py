@@ -16,7 +16,9 @@ otherwise. Two more forms:
   "D14: to-do, no shared file".
 - no id: prints the decisions that are ready (the ready rule of lib/decisions.py, which leaves a
   held decision out) and the ones that are blocked, in the lines of the Epic ready message, and
-  writes nothing.
+  writes nothing. Three blocks: "Ready:", the ready decisions the owner made ("Ready: none" when
+  there is none); "Lead starts:", the ready decisions whose decider is the lead or an agent,
+  which the lead starts itself (D47; no block when there is none); "Blocked:".
 """
 import argparse
 import fcntl
@@ -93,17 +95,26 @@ def overlap(own, folder, items, dc):
 
 
 def ready_list(dc, folder):
-    """The Ready and Blocked blocks of the Epic ready message (spec 09, module 1.6.2): Ready, each
+    """The Ready, Lead starts and Blocked blocks (spec 09, module 1.6.2; spec 25): Ready, each
     decision the ready rule of lib/decisions.py gives (is_ready: to-do, no "epic" line, no row in
-    an epic file, not held; spec 10, module 1.6.1), "Ready: none" when there is none; Blocked,
+    an epic file, not held; spec 10, module 1.6.1) that the owner made, "Ready: none" when there
+    is none: the lines of the Epic ready message; Lead starts, each ready decision whose decider
+    is the lead or an agent (lib/dashboard.py lead_starts, D47), no block when none; Blocked,
     each blocked decision with its reason (no block when none)."""
+    starts = C.load("lib/dashboard").lead_starts
     cards = dc.file_cards(folder)
     word, waits = dc.status_and_waits(folder, cards)
     scene = dc.ready_scene(folder, cards)
     ready = [c for c in cards if dc.is_ready(c, word[c["num"]], scene)]
+    lead = [c for c in ready if starts(c["decider"])]
+    ready = [c for c in ready if not starts(c["decider"])]
     blocked = [c for c in cards if word[c["num"]] == "blocked"]
     print("Ready:" if ready else "Ready: none")
     for c in ready:
+        print(f"- D{c['num']}: {c['title']}")
+    if lead:
+        print("Lead starts:")
+    for c in lead:
         print(f"- D{c['num']}: {c['title']}")
     if blocked:
         print("Blocked:")

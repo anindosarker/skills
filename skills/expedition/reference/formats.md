@@ -123,12 +123,13 @@ decider: you
 
 ## Settled list
 
-What the lead settled or closed without the owner (SKILL.md, Weight test; discuss.md, Screen and Lead-side close), one plain line per item: its id, what it is in words anyone gets, what was done. No paths or commit ids.
+What the lead settled or closed without the owner (SKILL.md, Weight test; discuss.md, Screen and Lead-side close), one plain line per item: its id, what it is in words anyone gets, what was done. No paths or commit ids. The line of a decision the lead started ends with `started` ([discuss.md](discuss.md), Epics, Lead starts).
 
 ```
 Settled without you:
 - D133 Filter chips keep their order after a reset: kept as built.
 - Q118 Select all with pinned rows drops virtualization: fix sent to the runner.
+- D134 The column menu closes on Escape: decided, started.
 - Q120 Same as Q84: dropped.
 Name one to reopen it.
 ```
@@ -165,13 +166,14 @@ Waits for you: E3 planned: delegate · D14 ready: compose · 05-04: your look ·
   | Row | Entry |
   |---|---|
   | epic, `blocked`, turn `you` (planned, waits for `delegate`) | `E3 planned: delegate` |
-  | decision, ready, no hold | `D14 ready: compose` |
-  | decision, ready, a hold that is over | `D14: hold over, ready: compose` |
+  | decision of the owner, ready, no hold | `D14 ready: compose` |
+  | decision of the owner, ready, a hold that is over | `D14: hold over, ready: compose` |
   | task, turn `you` (waits for the owner's look) | `05-04: your look` |
   | milestone, turn `you`, and none of its tasks has an entry | `<label>: <the reason>`, without a leading `owner: ` |
   | queue item, turn `you` (its options are written, it waits for the owner's word) | `Q18: record it` |
 
 - Ready: the decision is `to-do`, has no `epic` line and no row in the table of an epic file, and has no hold or a hold that is over ([../board/README.md](../board/README.md), the field `ready`).
+- A ready decision has an entry only when the owner made it (`decider: you`, or a file with no `decider` line). A ready decision with `decider: lead` or `decider: agent` has none: the lead starts it ([discuss.md](discuss.md), Epics, Lead starts).
 - The last part is `Held: D9, D14`: each decision with a hold that is not over, ids only, in the order of the numbers. Absent when no decision is held. A held decision has no entry of its own.
 - No entry and nothing held: the command prints nothing, and the message has no line.
 - `--skip Q19` leaves out the entries of that id: the item the same message posts.
@@ -368,7 +370,7 @@ Checks:
 - Every epic, spec, milestone and task has one of five of the six status words: `to-do`, `in progress`, `blocked`, `done`, `archived`. `backlog` is for a queue item only. `blocked` and `archived` carry a short reason; its full text is in the milestone's tracker under `## Attention`.
 - `status/data/status.json` is the only store, for every epic, spec, milestone and task, and it is committed by the sync: no plan script commits by itself (a status change too writes the files and makes no commit), and `status/sync.py <release>` commits every change under the release folder in one commit (at the go of an epic by `run/go.py`, at a launch with uncommitted changes by `sprints/mark.py`, at a milestone merge and when an epic becomes `done` by itself, before a new milestone's `NOTE` line, a handoff and a roll over by the session). The release folder can have uncommitted changes between two syncs. Writers: `status/status.py <release> set <id> "<status>" [--reason "<text>"]` for a task or a milestone, and `sprints/mark.py` for a milestone by the run's verbs (Milestone status). Nobody edits a status by hand.
 - Stored: the status, reason, changed time, merge commit, sprint, `launched` and `step` of a milestone (`step`: `build`, `checks`, `review` or `merge` while it is `in progress`, `""` otherwise; `sprints/mark.py ... step`, D44); the status, reason and changed time of a task; the changed time of an epic (kept while its status and its step stay; its status and its `step` are worked out on every build). Counted on every write: a sprint from its milestones, a spec from its milestones and its tasks together (a spec with no milestone is `to-do`), an epic from its specs. `done` when everything inside is done or archived (`archived` when all of it is archived), `in progress` when something inside is in work or part of it is done, `blocked` when nothing is in work and something is blocked, `to-do` otherwise. `archived` is closed, never started: archived and to-do items together are `to-do`.
-- The status of an epic is worked out on every build and never set (`status/status.py` refuses it). An epic is `in progress` from the owner's `compose` until it is `done`, except while its specs are ready and it waits for the owner's `delegate`; it is never `to-do` again once its table has a row. Its step says where it is: `specs`, `run starts` or `build` (`""` in no step).
+- The status of an epic is worked out on every build and never set (`status/status.py` refuses it). An epic is `in progress` from `compose` (or from the lead's start, D47) until it is `done`, except while its specs are ready and it waits for the owner's `delegate`; it is never `to-do` again once its table has a row. Its step says where it is: `specs`, `run starts` or `build` (`""` in no step).
 
   | The epic file says | Counted from its specs | Status | Reason | Step |
   |---|---|---|---|---|

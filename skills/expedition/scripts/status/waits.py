@@ -16,7 +16,9 @@ file, so the line is never older than the files (status/data/dashboard.json is n
 entry per row that waits, in this order: epics, decisions, tasks, milestones, queue items; inside
 a kind in the order of the numbers; joined by " · ":
 - epic, blocked, turn you (planned, waits for delegate): "E3 planned: delegate"
-- decision, ready: "D14 ready: compose"; ready with a hold that is over: "D14: hold over, ready: compose"
+- decision, ready, turn you (the owner made it): "D14 ready: compose"; ready with a hold that is
+  over: "D14: hold over, ready: compose". A ready decision the lead starts (turn lead: its decider
+  is the lead or an agent, D47) has no entry
 - task, turn you: "05-04: your look" (the row's label)
 - milestone, turn you, and none of its tasks has an entry: "<label>: <the reason>", without a
   leading "owner: "
@@ -87,6 +89,8 @@ def entries(folder, data, rows):
             out.append((k, rid, f"{r['label']} planned: delegate", f"{rid} planned"))
         elif k == "decision":
             state = dc.hold_state(holds.get(rid), statuses)
+            if r["ready"] and r["turn"] != "you":
+                continue  # the lead starts it (D47): it does not wait for the owner
             if r["ready"] and state == "over":
                 out.append((k, rid, f"{rid}: hold over, ready: compose", f"{rid} hold over"))
             elif r["ready"]:

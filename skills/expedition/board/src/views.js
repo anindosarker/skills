@@ -237,7 +237,7 @@ function dashPanel(r) {
     <div class="p-row">${dPill(r)}${dTags(r)}${r.turn ? `<span class="d-turn t-${r.turn}">${icon(TURN_INFO[r.turn][1])}${TURN_INFO[r.turn][2]}</span>` : ""}</div></div>
     <div class="p-sec"><dl class="kv">${r.reason ? `<dt>Reason</dt><dd>${esc(r.reason)}</dd>` : ""}${r.progress ? `<dt>Tasks</dt><dd>${r.progress.done}/${r.progress.total} done</dd>` : ""}
       ${r.kind === "milestone" && msStepOf(r) ? `<dt>Step</dt><dd>${esc(r.step)}</dd>` : ""}${r.kind === "milestone" && idx?.ms.get(r.id)?.changed ? `<dt>Last change</dt><dd>${esc(idx.ms.get(r.id).changed)}</dd>` : ""}
-      ${r.ready ? `<dt>Ready</dt><dd>waits for your go (<code>${esc(r.command)} ${esc(r.id)}</code>)</dd>` : ""}${r.depends_on ? `<dt>Depends on</dt><dd>${esc(r.depends_on)}</dd>` : ""}
+      ${r.ready ? `<dt>Ready</dt><dd>${r.turn === "lead" ? "the lead starts it" : `waits for your go (<code>${esc(r.command)} ${esc(r.id)}</code>)`}</dd>` : ""}${r.depends_on ? `<dt>Depends on</dt><dd>${esc(r.depends_on)}</dd>` : ""}
       ${r.decider ? `<dt>Decider</dt><dd>${esc(DECIDER[r.decider] || r.decider)}</dd>` : ""}${r.turn ? `<dt>Turn</dt><dd>${esc(r.turn)}</dd>` : ""}
       <dt>Id</dt><dd><code>${esc(r.id)}</code></dd></dl></div>${r.kind === "epic" ? liveKv(dEpic(r), r.milestones) : ""}`;
   h += dsec("File", r.file ? `<div class="lnk"><code class="path">${esc(r.file)}</code>${abs ? `<a class="fbtn" href="${esc(vscodeUrl(abs))}" title="${esc(abs)}">VS Code</a><a class="fbtn" href="${esc(fileUrl(abs))}" target="_blank" title="${esc(abs)}">Browser</a>` : ""}</div>` : "", "No file for this row.");
