@@ -140,7 +140,7 @@ Folded into stage 1: the run's items are queue items and come up through `queue/
 
 - First pass, no owner: the screen ([reference/discuss.md](reference/discuss.md), Screen) on every item; every item that is not a real choice (see Owner input) gets its decision written at once with `--source Q<n> --decider lead` and its follow-up routed, or the Lead-side close. Then the settled list, then the real choices, one per message, among the other items.
 - For a real choice, the explicit word sets the item's `status` (Explicit word): `done` through `queue/item.py D --source Q<n> --option <n> --decider you`, `backlog` through `queue/item.py --move Q<n> Later`, `archived` through `queue/item.py --move Q<n> Dropped --decider you`.
-- Minor follow-up: a new module, task and milestone in the spec it follows while that spec is not done, `plan/milestone.py add <release> <spec> "<Name>" --decision D<n>`; a done spec takes nothing, so its follow-up is a new spec. A fix with no decision during a run: the same command without `--decision`; on a done spec it makes the follow-up spec `NN.M`. Major follow-up: a new release folder.
+- Minor follow-up: a new module, task and milestone in the spec it follows, `plan/milestone.py add <release> <spec> "<Name>" --decision D<n>`. A done spec takes the work too: the spec, its epic and the decision are `in progress` again until the new milestone has merged. A fix with no decision during a run: the same command without `--decision`. Major follow-up: a new release folder.
 - Handoff: only when the owner asks.
 
 ## Scripts

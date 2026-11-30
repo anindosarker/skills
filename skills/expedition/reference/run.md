@@ -94,7 +94,8 @@ The run follows the statuses and sprints of the status file (`sprints/grid.py <r
 - The first sprint's shared milestone: everything two or more milestones need (dependency adds, lockfile, lint or tsconfig config, CI edits, shared new helpers, baseline captures). Later milestones never touch `package.json`, the lockfile, ESLint or CI config.
 - No new work exists outside an epic.
   - A fix found mid-run: `plan/milestone.py add <release> <spec> "<Name>" --files a,b --checks "<checks>" --cites "Q3, Q4"`, with `<spec>` the spec it repairs.
-  - While that spec is not done, the fix is one more milestone of it; once the spec is done, the fix is a follow-up spec `NN.M` in a running epic (`--epic E<n>` when several run); a done spec is never reopened.
+  - The fix is one more milestone of that spec, also when the spec is done: the spec and its epic are `in progress` again until the fix has merged. `--epic` is accepted and not used.
+  - `NOTE E<n>: milestone <name> added` for an epic already reported `DONE`: run the milestone by the normal rule, and send `DONE E<n>` again when it has merged.
   - Its tracker cites its queue items on the first line, for example `(Q3, Q4)`, and the script closes each cited item as fixed by a run agent: `status: done` and `decider: agent`.
   - A bug in another milestone's merged file goes the same way, on the integration branch, never as an edit by the running milestone.
   - A fix never carries a decision: a choice is a queue item.
