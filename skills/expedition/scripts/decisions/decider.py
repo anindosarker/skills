@@ -17,7 +17,6 @@ without --change, a file that has a "decider" line ("D<n> has decider <word>"); 
 file whose "decider" line already holds the word ("D<n> has decider <word> already"). --change on
 a file with no "decider" line writes it, as without the flag.
 """
-import argparse
 import fcntl
 import importlib.util
 import re
@@ -40,8 +39,14 @@ D_RE = re.compile(r"^D(\d+)$")
 die = C.die
 
 
+# The example lines a usage error prints (lib/common.py Parser), from reference/scripts.md.
+EXAMPLES = [
+    "decisions/decider.py v0.9.x D14 you",
+]
+
+
 def main():
-    ap = argparse.ArgumentParser(usage="decisions/decider.py <release> D<n> you|lead|agent [--change] [--owner X] [--root PATH]")
+    ap = C.Parser(examples=EXAMPLES, usage="decisions/decider.py <release> D<n> you|lead|agent [--change] [--owner X] [--root PATH]")
     ap.add_argument("release")
     ap.add_argument("id")
     ap.add_argument("word")

@@ -12,7 +12,6 @@ file and for a decision that is done or archived. Then the status rule on every 
 the list, and the dashboard data written again (lib/dashboard.py). It makes no commit (D38): the
 files stay written until the next sync (status/sync.py <release>). Prints one line.
 """
-import argparse
 import fcntl
 import importlib.util
 import re
@@ -35,8 +34,15 @@ D_RE = re.compile(r"^D(\d+)$")
 die = C.die
 
 
+# The example lines a usage error prints (lib/common.py Parser), from reference/scripts.md.
+EXAMPLES = [
+    "decisions/close.py v0.9.x D14",
+    "decisions/close.py v0.9.x D14 --backlog",
+]
+
+
 def main():
-    ap = argparse.ArgumentParser(usage="decisions/close.py <release> D<n> [--backlog] [--owner X] [--root PATH]")
+    ap = C.Parser(examples=EXAMPLES, usage="decisions/close.py <release> D<n> [--backlog] [--owner X] [--root PATH]")
     ap.add_argument("release")
     ap.add_argument("id")
     ap.add_argument("--backlog", action="store_true", help="decision files: the decision moves to another release")

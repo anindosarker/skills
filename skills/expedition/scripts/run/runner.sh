@@ -128,7 +128,30 @@ transcript_exists() {
 
 die() { echo "error: $*" >&2; exit 1; }
 
+# usage: the usage of the command typed wrong ($sub, set before the dispatch) and one example, to
+# stderr, exit 2 (D49), so the lead does not open the skill text for it. With no command, or a
+# command with no own line here (list, watch, an unknown word), the line of every command.
 usage() {
+  local u="" e=""
+  case "${sub:-}" in
+    start) u='runner.sh start <release> [--model M] [--new [--name NAME]] [--from <lead>] [--cwd PATH]'
+           e='runner.sh start v0.9.x --from Exp-0.9-L1' ;;
+    stop) u='runner.sh stop <release or window name>'
+          e='runner.sh stop "v0.9.x specs E3"' ;;
+    send) u='runner.sh send [--confirm] [--from <lead>] <release> "<line>"'
+          e='runner.sh send --confirm v0.9.x "RULES: reference/run.md, the runner sends no ack"' ;;
+    resume) u='runner.sh resume <release or window name>'
+            e='runner.sh resume v0.9.x' ;;
+    fork) u='runner.sh fork <release> E<n> "<D ids>" --from <lead> [--model M] [--cwd PATH]'
+          e='runner.sh fork v0.9.x E3 "D14 D15" --from Exp-0.9-L1' ;;
+    adopt) u='runner.sh adopt <release> [--uuid UUID] [--pane PANE] [--replaces <name>]'
+           e='runner.sh adopt v0.9.x --replaces "v0.9.x runner1"' ;;
+  esac
+  if [ -n "$u" ]; then
+    echo "usage: $u" >&2
+    echo "Example: $e" >&2
+    exit 2
+  fi
   echo "usage: runner.sh start <release> [--model M] [--new [--name NAME]] [--from <lead>] [--cwd PATH] | list [<release>] | stop <release or window name> | send [--confirm] [--from <lead>] <release> \"<line>\" | resume <release or window name> | fork <release> E<n> \"<D ids>\" --from <lead> [--model M] [--cwd PATH] | adopt <release> [--uuid UUID] [--pane PANE] [--replaces <name>] | watch start|stop|status" >&2
   exit 2
 }
@@ -956,6 +979,7 @@ cmd_send() {
   die "$name: the line is not in the transcript after 2 tries. Look at its window, then send again"
 }
 
+sub=""
 [ $# -ge 1 ] || usage
 sub="$1"; shift
 case "$sub" in

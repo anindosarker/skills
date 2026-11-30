@@ -35,7 +35,6 @@ and the "status:" lines follow at once.
 Note (--note): appends "- <text>" at the end of the "## Notes" section, creating the section at
 the end of the file when it is missing. An urgent note starts with "Urgent:".
 """
-import argparse
 import contextlib
 import fcntl
 import importlib.util
@@ -147,8 +146,15 @@ def note(own, path, text_line):
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+# The example lines a usage error prints (lib/common.py Parser), from reference/scripts.md.
+EXAMPLES = [
+    "epics/new.py v0.9.x E3 D14 D15 --go",
+    'epics/new.py v0.9.x E3 --note "Owner: the toasts go first."',
+]
+
+
 def main():
-    ap = argparse.ArgumentParser(
+    ap = C.Parser(examples=EXAMPLES,
         usage="epics/new.py <release> E<n> [<D ids> [--go] | --go | --note \"<text>\"] [--owner X] [--root PATH]")
     ap.add_argument("release")
     ap.add_argument("epic")

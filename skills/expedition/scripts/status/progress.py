@@ -15,7 +15,6 @@ nothing unfinished: the last epic's line, then "Nothing running." and "Ready for
 **Q<n>**, ...": the done items whose decision file has the status to-do; a blocked decision,
 which waits for a running epic, is not ready. No network, no runner, no tmux: files only.
 """
-import argparse
 import collections
 import importlib.util
 import re
@@ -141,8 +140,14 @@ def print_progress(folder, plan, own):
         print(tail)
 
 
+# The example lines a usage error prints (lib/common.py Parser), from reference/scripts.md.
+EXAMPLES = [
+    "status/progress.py v0.9.x",
+]
+
+
 def main():
-    ap = argparse.ArgumentParser(usage="status/progress.py <release> [--owner X] [--root PATH]")
+    ap = C.Parser(examples=EXAMPLES, usage="status/progress.py <release> [--owner X] [--root PATH]")
     ap.add_argument("release")
     ap.add_argument("--owner")
     ap.add_argument("--root", help="repository root (default: found from the cwd)")

@@ -76,8 +76,16 @@ class _Once(argparse.Action):
             parser.error(f"{option_string} is given twice: one bullet per card, add more with --fact")
         setattr(ns, self.dest, value)
 
+
+# The example lines a usage error prints (lib/common.py Parser), from reference/scripts.md.
+EXAMPLES = [
+    'queue/item.py v0.9.x Q "The sidebar has no shortcut" --bullet "Owner: add one."',
+    "queue/item.py v0.9.x --move Q12 Later",
+]
+
+
 def main():
-    ap = argparse.ArgumentParser(
+    ap = C.Parser(examples=EXAMPLES,
         usage='queue/item.py <release> D|Q "<title>" [--source Q<n>] [--option <n>] [--decider W] [--bullet "<text>"] [--new-round] | '
               '<release> --move Q<n> Open|Later|Dropped|Autofix|to-do|backlog|archived|done [--decider W] | <release> --fact Q<n> "<text>" | '
               '<release> --depends Q<n> "<Q ids>" | <release> --lookup Q<n> on|off [--owner X] [--root PATH]'

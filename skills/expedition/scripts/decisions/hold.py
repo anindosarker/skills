@@ -23,7 +23,6 @@ the runner (run/runner.sh send)", one "HOLD" per spec that cites it, the epic wh
 spec 25, D47); an --until id that no queue item, decision or epic has; --until with the decision's
 own id; --until and --reason in one call; an empty --reason; --off with --until or --reason.
 """
-import argparse
 import fcntl
 import importlib.util
 import re
@@ -64,8 +63,15 @@ def in_progress_line(folder, ident, num, cards):
     return f"{ident} is in progress{where}: hold its work with {holds} typed into the runner (run/runner.sh send)"
 
 
+# The example lines a usage error prints (lib/common.py Parser), from reference/scripts.md.
+EXAMPLES = [
+    "decisions/hold.py v0.9.x D14 --until Q8",
+    "decisions/hold.py v0.9.x D14 --off",
+]
+
+
 def main():
-    ap = argparse.ArgumentParser(usage=USAGE)
+    ap = C.Parser(examples=EXAMPLES, usage=USAGE)
     ap.add_argument("release")
     ap.add_argument("id")
     ap.add_argument("--until", help="the queue item, decision or epic whose close ends the hold, like Q8")

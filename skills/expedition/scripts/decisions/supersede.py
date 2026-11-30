@@ -11,7 +11,6 @@ dashboard data written again (lib/dashboard.py). It makes no commit (D38): the f
 until the next sync. Sending "NOTE D<old>: superseded by D<new>" to the other session stays a
 session step, after status/sync.py <release>. Prints one line.
 """
-import argparse
 import fcntl
 import importlib.util
 import re
@@ -34,8 +33,14 @@ D_RE = re.compile(r"^D(\d+)$")
 die = C.die
 
 
+# The example lines a usage error prints (lib/common.py Parser), from reference/scripts.md.
+EXAMPLES = [
+    "decisions/supersede.py v0.9.x D7 D15",
+]
+
+
 def main():
-    ap = argparse.ArgumentParser(usage="decisions/supersede.py <release> D<old> D<new> [--owner X] [--root PATH]")
+    ap = C.Parser(examples=EXAMPLES, usage="decisions/supersede.py <release> D<old> D<new> [--owner X] [--root PATH]")
     ap.add_argument("release")
     ap.add_argument("old")
     ap.add_argument("new")
