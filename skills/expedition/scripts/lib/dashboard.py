@@ -33,7 +33,8 @@ value is "", ready is true or false. Where the values come from:
   other its "epic" line ("E<n>", "" when none); file "decisions/D<n>-<slug>.md"; details the body
   of the file; hold the "hold" value of decisions.D<n> in the status file ("" when none; spec
   10, D17), a field of these rows only. ready by the ready rule of lib/decisions.py (is_ready);
-  turn "you" when ready, "" while a hold is not over and the decision is to-do or blocked, else
+  turn "you" when ready and the owner made it, "lead" when ready and the lead starts it (D47),
+  "" while a hold is not over and the decision is to-do or blocked, else
   turn() ("lead" for a to-do decision an epic file names).
 - epic, milestone, task: status, reason and decider as stored in the status file, and on an
   epic row its step ("specs", "run starts", "build" or ""; lib/status.py epic_state); nothing is

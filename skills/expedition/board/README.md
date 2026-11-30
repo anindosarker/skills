@@ -92,7 +92,7 @@ Status: one list for every kind. The stored word is copied.
 |---|---|---|---|---|---|---|
 | queue | waits to be discussed; also during the discussion and a lookup | not used | a `depends_on` id is not `done` | a decision was made from it, or it was fixed without one | parked | will not be done |
 | decision | decided, in no epic | in an epic, its work not all merged | shares a file with a running epic | its work merged, or closed with nothing to run | moved to another release | replaced by a later decision |
-| epic | its file has no row in the Ownership table (the stub of the next epic) | from the owner's `compose`: specs are being written, delegated and no builder has started, a builder works | specs are ready, it waits for the owner's `delegate` | everything inside is done | not used | stopped by a decision |
+| epic | its file has no row in the Ownership table (the stub of the next epic) | from `compose` (or from the lead's start, D47): specs are being written, delegated and no builder has started, a builder works | specs are ready, it waits for the owner's `delegate` | everything inside is done | not used | stopped by a decision |
 | milestone, task | nothing inside is in work | something inside is in work, or part is done | nothing is in work and something is blocked; also a task that waits for the owner's look | merged, or everything inside is done | not used | stopped by a decision |
 
 Rules that are worked out, in this order:
