@@ -476,3 +476,12 @@
   .kb.qkb .kb-col { min-width: 24ch; }
   #panel.wide { width: 520px; }
   @media (max-width: 900px) { #panel.wide { width: auto; } }
+
+  /* Live work (D44): the step of a milestone, the live line of an epic, the sign that no one works on it */
+  .tag.mstep { color: var(--ctp-blue); border-color: color-mix(in srgb, var(--ctp-blue) 45%, transparent); margin-left: 4px; }
+  .tag.look { color: var(--ctp-mauve); border-color: color-mix(in srgb, var(--ctp-mauve) 45%, transparent); }
+  .c-step { display: block; margin-top: 2px; font-size: 11px; color: var(--ctp-blue); }
+  .d-live { display: block; margin-top: 2px; font-size: 11px; line-height: 1.4; color: var(--ctp-subtext0); white-space: normal; overflow-wrap: anywhere; }
+  .d-live > span { white-space: nowrap; }
+  .lane .ltxt > span.l-live { font-size: 10.5px; }
+  .nowork { color: var(--ctp-red); font-weight: 600; }

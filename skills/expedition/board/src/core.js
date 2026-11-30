@@ -349,6 +349,7 @@ function renderPanel(scrollTop) {
     const c = cnt.get(o);
     h += sec("Progress", `${progress(c)}<div class="breakdown">${STATUSES.filter((s) => c[s]).map((s) => `<span class="pill s-${skOf(s)}">${c[s]} ${esc(s)}</span>`).join("")}</div>`);
   }
+  if (kind === "epic") h += liveKv(o, epicCounts(o));
   if (kind === "epic") h += sec(`Specs (${kids.get(o).length})`, specLinks(kids.get(o)));
   if (kind === "spec") {
     h += sec("Spec file", fileLink(o.path));
@@ -365,7 +366,7 @@ function renderPanel(scrollTop) {
     h += `<div class="p-sec"><dl class="kv"><dt>Sprint</dt><dd><button class="link" data-pick="sprint:${esc(o.sprint)}">${esc(o.sprint)}</button></dd>
       <dt>Epic</dt><dd><button class="link" data-pick="epic:${esc(o.epic)}">${esc(o.epic)}</button> ${esc(idx.epic.get(o.epic)?.name)}</dd>
       <dt>Spec</dt><dd><button class="link" data-pick="spec:${esc(o.spec)}">Spec ${esc(o.spec)}</button> ${esc(idx.spec.get(o.spec)?.title)}${o.section ? `<span class="frac"> · section ${esc(o.section)}</span>` : ""}</dd>
-      ${o.changed ? `<dt>Changed</dt><dd>${esc(o.changed)}</dd>` : ""}${o.commit ? `<dt>Commit</dt><dd><code>${esc(o.commit)}</code></dd>` : ""}</dl></div>`;
+      ${msStepOf(o) ? `<dt>Step</dt><dd>${esc(msStepOf(o))}</dd>` : ""}${o.changed ? `<dt>Last change</dt><dd>${esc(o.changed)}</dd>` : ""}${o.commit ? `<dt>Commit</dt><dd><code>${esc(o.commit)}</code></dd>` : ""}</dl></div>`;
     const s = idx.spec.get(o.spec);
     if (s) h += sec("Spec file", fileLink(s.path));
     h += sec("Outcome", o.outcome ? `<p>${esc(o.outcome)}</p>` : "");
@@ -700,7 +701,7 @@ $("#theme").addEventListener("click", () => {
   try { localStorage.setItem("taskboard-theme", root.dataset.theme); } catch (e) {}
   syncControls();
 });
-$("#reload").addEventListener("click", () => { loadScript(true); loadDashScript(true); });
+$("#reload").addEventListener("click", () => { loadScript(true); loadDashScript(true); loadLiveScript(true); });
 
 // The reload button and the timer (RELOAD_MS) share this path. Unchanged data is not drawn again;
 // changed data keeps the view, the filters, the open rows, the selection and the scroll position.
@@ -747,6 +748,34 @@ function loadDashScript(bust) {
   s.onerror = () => { s.remove(); if (dashText === null && D) render(); };
   document.head.appendChild(s);
 }
+// live.data.js is optional (D44): the watcher (scripts/run/nudge-watch.sh) writes it every "period"
+// seconds while a window of the release is live. A missing or unreadable file is no live data, with no
+// error shown. The page is drawn again when the file changes, and when it turns old (liveFresh).
+let LV = null, liveKey = null;
+// Fresh while "written" is at most three periods old: the watcher runs while a window is live, so an
+// old file means that none is.
+const LIVE_PERIODS = 3;
+function liveFresh() {
+  const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})/.exec(LV?.written || "");
+  if (!m || !(LV.period > 0)) return false;
+  const age = Date.now() - new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime();
+  return age <= LIVE_PERIODS * LV.period * 1000;
+}
+function loadLiveScript(bust) {
+  const s = document.createElement("script");
+  const done = (data) => {
+    s.remove();
+    LV = data && Array.isArray(data.sessions) ? data : null;
+    const key = JSON.stringify(LV) + liveFresh();
+    if (key === liveKey) return;
+    liveKey = key;
+    if (D) render();
+  };
+  s.src = DATA_DIR + "live.data.js" + (bust ? `?t=${Date.now()}` : "");
+  s.onload = () => done(window.LIVE_DATA);
+  s.onerror = () => { window.LIVE_DATA = undefined; done(null); };
+  document.head.appendChild(s);
+}
 // The page shows a status change within 2 seconds (D22): a status command writes the data files
 // and makes no commit, so the page is the place to see it. Two small script loads per tick, only
 // while the tab is visible; unchanged data is not drawn again.
@@ -756,5 +785,6 @@ addEventListener("DOMContentLoaded", () => {
   syncControls();
   loadDashScript(false);
   loadScript(false);
-  setInterval(() => { if (!document.hidden) { loadScript(true); loadDashScript(true); } }, RELOAD_MS);
+  loadLiveScript(false);
+  setInterval(() => { if (!document.hidden) { loadScript(true); loadDashScript(true); loadLiveScript(true); } }, RELOAD_MS);
 });
