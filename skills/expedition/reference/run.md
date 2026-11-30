@@ -123,7 +123,7 @@ The spec says what must be proven (`Acceptance:`); the runner decides how, per m
   - it is the release milestone;
   - the lead or the owner asked for one for this milestone, in the epic file, the spec or a `NOTE` line. Such a word, for a Workflow or against one, is one more fact for the judgment, whatever way it arrives.
 - Every other milestone: one `opus` agent, given the build prompt of [../templates/workflow.js](../templates/workflow.js), builds in the milestone worktree, runs the checks, fills the tracker and commits; the runner merges on green and runs `sprints/mark.py <release> <milestone> merge --commit <sha>`. No separate verifier: the builder's checks are the first run, CI the second.
-  - The runner adds one line to that build prompt: "When you start the checks of your task files, run `python3 -I <skill>/scripts/sprints/mark.py <release> <milestone> step checks`." The runner runs `sprints/mark.py <release> <milestone> step merge` when it starts the merge.
+  - The runner adds one line to that build prompt: "When you start the checks of your task files, run `python3 -I <skill>/scripts/sprints/mark.py <release> <milestone> step checks`." The runner runs `sprints/mark.py <release> <milestone> step merge` when it starts the merge of a milestone that is `in progress`. A milestone that is `blocked` because a task waits for the owner's look gets no step: `step` refuses it with one line and writes nothing, which is expected, and the runner goes on to the merge.
 - `ultracode` in a prompt permits a Workflow and never asks for one: this judgment decides.
 - A Workflow, when the judgment gives one: one per milestone, or one for several milestones of a sprint.
   - A failed stage of a Workflow: edit the script and resume with `resumeFromRunId` when that is possible, so the finished stages come from the cache. When it is not possible or costs more, a plain agent does the stage.
@@ -244,7 +244,7 @@ Where the sections above name a tracker `Status:` line, the status goes into the
   - `wait --reason "<text>"` and `stop --reason "<text>"`: blocked;
   - `stop --reason "D<n> ..."` (a SKIP, the superseding decision first): `archived`.
   - `step build|checks|review|merge`, on a milestone that is `in progress` only: the step the page shows on it (D44). `launch` sets `build`, and `resume` does when it gives `in progress`; `merge`, `wait` and `stop` clear it. Who sets the other steps:
-    - a milestone that one agent builds: the agent runs `step checks` when it starts the checks of its task files (the line of its build prompt, Orchestration); the runner runs `step merge` when it starts the merge;
+    - a milestone that one agent builds: the agent runs `step checks` when it starts the checks of its task files (the line of its build prompt, Orchestration); the runner runs `step merge` when it starts the merge, only on a milestone that is `in progress`: a milestone that is `blocked` for the owner's look gets no step (the refusal is expected), and the runner goes on to the merge;
     - a milestone that runs as a Workflow: its stages set `review`, `checks` and `merge` (the template [../templates/workflow.js](../templates/workflow.js)).
     - A step makes no commit and writes the page data; a repeat of the same step changes nothing.
   - The reason is a few words; its full text goes under `## Attention` of the tracker.
