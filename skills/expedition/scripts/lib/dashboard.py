@@ -16,15 +16,17 @@ reads. roots.plan and roots.status are both the release folder on this machine.
 One row per queue item (by number), per decision (per decision file, in the order of the
 numbers), then per epic,
 milestone and task (in the order of status/data/status.json). The fields of a row are FIELDS, in
-that order; "decision", "notes", "options" and "option_list" are on queue rows only, "progress" and "step" on epic rows only,
-"hold" on the decision rows only. A text field with no
+that order; "decision", "lookup", "notes", "options" and "option_list" are on queue rows only, "progress"
+and "milestones" on epic rows only, "step" on epic and milestone rows only, "hold" on the decision rows only. A text field with no
 value is "", ready is true or false. Where the values come from:
 - queue: the item file (lib/queue.py). status and decider are the stored lines (the blocked check
   has stored "blocked" already); reason "Waits for <ids>" on a blocked item, the depends_on ids
   that are not done; depends_on and decision the lines as written; notes, details and options
   the text under "## Notes", "## Details" and "## Options:" ("" for a section the file does not
   have; D21); option_list the same options as a list of option cards (option_list(), Q30), the
-  list the card code of board/src/views.js reads.
+  list the card code of board/src/views.js reads. lookup "running" while the item file has the
+  line "lookup: running" (queue/item.py --lookup, D44), else ""; a to-do item whose lookup runs
+  has the turn "agent".
 - decision (D9 and D16): the decision file. status
   and decider are its stored lines (decider "" when the file has none); reason on a blocked
   decision the words of lib/decisions.py blocked_reason ("Waits for E11, same file"), on every
@@ -35,10 +37,13 @@ value is "", ready is true or false. Where the values come from:
   turn() ("lead" for a to-do decision an epic file names).
 - epic, milestone, task: status, reason and decider as stored in the status file, and on an
   epic row its step ("specs", "run starts", "build" or ""; lib/status.py epic_state); nothing is
-  mapped and no decider is worked out again. An epic with no spec and no row in the Ownership
+  mapped and no decider is worked out again. A milestone row has its step too ("build",
+  "checks", "review", "merge" or ""; lib/status.py set_step). An epic row has milestones,
+  {"total", "started", "done"}: its milestones, those launched ("launched" in the status file) and
+  those done (D44). An epic with no spec and no row in the Ownership
   table of its file gives no row (stub_epic): the go writes such a file for the next epic.
 Worked out on every build and stored in no file: label, turn, ready, command, progress, root,
-file (turn()).
+file (turn()), milestones.
 """
 import datetime
 import importlib.util
@@ -61,8 +66,9 @@ C = _common()
 SCRIPT = "status/data/dashboard.data.js"
 JSON_FILE = "status/data/dashboard.json"
 FIELDS = ("kind", "id", "label", "title", "status", "turn", "ready", "command", "hold", "depends_on", "decider",
-          "decision", "reason", "progress", "step", "root", "file", "notes", "details", "options", "option_list")
-ONLY_GIVEN = ("hold", "decision", "progress", "step", "notes", "options", "option_list")  # fields a row has only when the builder gives them
+          "decision", "lookup", "reason", "progress", "milestones", "step", "root", "file", "notes", "details", "options",
+          "option_list")
+ONLY_GIVEN = ("hold", "decision", "lookup", "progress", "milestones", "step", "notes", "options", "option_list")  # fields a row has only when the builder gives them
 CLOSED = ("done", "archived", "backlog")  # no turn: nothing is left to move
 FINISHED = ("done", "archived")  # the tasks an epic's progress counts as done
 OWNER_PREFIX = "owner:"  # a milestone reason that names the owner as the one to move
@@ -128,11 +134,12 @@ def queue_rows(folder):
         waits = Q.waits_for(it, its) if st == "blocked" else []
         s = Q.sections(it["text"])
         who = turn("queue", st)
+        look = Q.LOOKUP_VALUE if it["lookup"] == Q.LOOKUP_VALUE else ""
         if st == "to-do":
-            who = "you" if "options" in s else "lead"
+            who = "agent" if look else "you" if "options" in s else "lead"
         out.append(row(kind="queue", id=f"Q{it['file_num']}", label=f"Q{it['file_num']}", title=it["title"],
                        status=st, turn=who, depends_on=Q.front(it["text"]).get("depends_on", ""),
-                       decider=it["decider"], decision=it["decision"],
+                       decider=it["decider"], decision=it["decision"], lookup=look,
                        reason=f"Waits for {', '.join(waits)}" if waits else "",
                        root="plan", file=it["path"].relative_to(folder).as_posix(), notes=s.get("notes", ""),
                        details=s.get("details", ""), options=s.get("options", ""), option_list=option_list(Q, it)))
@@ -186,18 +193,22 @@ def plan_rows(folder, data):
     for e in data.get("epics", []):
         if stub_epic(o, folder, data, e):
             continue
-        mids = {m["id"] for m in data.get("milestones", []) if m.get("epic") == e["id"]}
+        ms = [m for m in data.get("milestones", []) if m.get("epic") == e["id"]]
+        mids = {m["id"] for m in ms}
         mine = [t for t in data.get("tasks", []) if t.get("milestone") in mids]
         n = int(e["id"][1:])
         out.append(row(kind="epic", id=e["id"], label=e["id"], title=e.get("name", ""), status=e["status"],
                        turn=turn("epic", e["status"], e.get("reason", "")), decider=e.get("decider", ""),
                        reason=e.get("reason", ""), step=e.get("step", ""),
                        progress={"done": sum(1 for t in mine if t["status"] in FINISHED), "total": len(mine)},
+                       milestones={"total": len(ms), "started": sum(1 for m in ms if m.get("launched")),
+                                   "done": sum(1 for m in ms if m["status"] == "done")},
                        root="status", file=f"{C.EPICS_DIR}/E{n}.md" if o.epic_path(folder, n).is_file() else ""))
     for m in data.get("milestones", []):
         out.append(row(kind="milestone", id=m["id"], label=m.get("ref") or m.get("spec", ""), title=m.get("name", ""),
                        status=m["status"], turn=turn("milestone", m["status"], m.get("reason", "")),
-                       decider=m.get("decider", ""), reason=m.get("reason", ""), root="status"))
+                       decider=m.get("decider", ""), reason=m.get("reason", ""), step=m.get("step", ""),
+                       root="status"))
     for t in data.get("tasks", []):
         out.append(row(kind="task", id=t["id"], label=f"{t['spec']}-{t['number']}", title=t.get("title", ""),
                        status=t["status"], turn=turn("task", t["status"], t.get("reason", ""), t.get("ownerCheck")),
