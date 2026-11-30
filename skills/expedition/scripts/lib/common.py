@@ -472,8 +472,9 @@ def template(name):
 
 
 def tracker_text(num, title):
-    """templates/tracker.md with the header filled in, up to its first "## " section (Attention
-    and Notes are optional; empty is normal)."""
+    """templates/tracker.md with the header filled in. The template holds no "## " section
+    (Attention and Notes are optional parts, added when needed); a "## " line, if one is ever
+    added, ends the copy."""
     out = []
     for line in template("tracker.md").splitlines():
         if line.startswith("## "):

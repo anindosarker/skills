@@ -5,7 +5,7 @@ and status/data/dashboard.json. Library, no CLI. The contract is the page README
 
 lib/queue.py write_data() calls write() after its blocked check, so the two files are written in
 every step that writes status.data.js (lib/status.py write_page_data runs write_data), and the
-queue commands run write_data alone, after their commit. sprints/refresh.py rebuilds them through
+queue commands run write_data alone, after their write. sprints/refresh.py rebuilds them through
 the same step after a hand edit.
 
 Both files are renders, git-ignored with the rest of status/data/; nobody edits them by hand.
