@@ -165,7 +165,13 @@ Folded into stage 1: the run's items are queue items and come up through `queue/
 - Queue items and decisions: `queue/item.py` (`--decider` on each `D` call and on each call that closes an item, `--depends` for an item that waits for others), `queue/next.py`, `queue/list.py`, `decisions/close.py` (`--backlog` for a decision that moves to another release), `decisions/supersede.py`, `decisions/decider.py` (the decider of a decision file that has none), `decisions/hold.py` (the owner's `hold D<n>`, `--until <id>`, `--reason`, `--off`).
 - Epics: `epics/new.py`, `epics/overlap.py` (with no id: the lines of the Epic ready message; `D<n> --files` for a decision that no spec cites), `epics/table.py`, `run/go.py`, `sprints/check.py`, `sprints/refresh.py`, `sprints/grid.py` (prints the grid).
 - Statuses: `status/status.py` (set, get, list), `sprints/mark.py` (a milestone, by the run's verbs), `status/sync.py` (the sync).
-- A status change makes no commit. The release folder has uncommitted changes until `status/sync.py <release>` commits it in one commit. The sync runs by itself at a milestone merge and when an epic becomes `done`; a session runs it before a handoff and a roll over. Never `git checkout --`, `git restore` or `git stash` on the release folder: that throws statuses away.
+- No plan script commits by itself, and a hand edit of a plan file gets no commit of its own. The release folder has uncommitted changes until the next sync, `status/sync.py <release>`, commits it in one commit. The sync points:
+  - the go of an epic: `run/go.py` syncs before the RUN line;
+  - a new milestone sent to the runner: the lead syncs before the `NOTE` line, the runner before it launches a milestone it added itself, and `sprints/mark.py ... launch` syncs first when the release folder has uncommitted changes;
+  - a milestone merge and an epic that becomes `done`: the sync runs by itself;
+  - a handoff and a roll over: the session syncs;
+  - on demand: any session.
+- Never `git checkout --`, `git restore` or `git stash` on the release folder: that throws away statuses and plan changes the sync has not taken yet.
 - State: `status/report.py`, `status/progress.py`, `status/waits.py` (the Waits for you line; `--new` for a turn the owner did not start, `--held` for the held block).
 - The runner and the spec writer: `run/runner.sh start|list|stop|send|fork|resume|adopt`.
 - The skill's version is `metadata.version` in this file's front matter; what each version changed: [CHANGELOG.md](CHANGELOG.md).

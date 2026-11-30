@@ -27,9 +27,9 @@ Every item has an ID: the `# Q<n>.` title of an item file, the `# D<n>.` title o
 The decisions (`decisions.md` and the decision files in `decisions/`), the queue (`queue.md` and the item files in `queue/`) and the epic files are written by both sessions, lead and runner.
 
 - The front matter of a decision file and the list `decisions.md` are written by the scripts only: `queue/item.py` (a new file), `epics/tag.py` through `run/go.py` (`epic`), the status rule in every status chain (`sprints/refresh.py`, `sprints/mark.py`, `status/status.py`, `plan/milestone.py`) and every call that writes a decision, `decisions/close.py` (`done` or `backlog`), `decisions/supersede.py` (`archived`, `replaced_by`) and `decisions/decider.py` (`decider`). A session writes only the body of a decision file.
-- Re-read the file right before every write, make a targeted edit, commit at once. No held edits.
+- Re-read the file right before every write, make a targeted edit, write it at once. No held edits. No write gets a commit of its own: the next sync (`status/sync.py <release>`) commits the release folder.
 - The next D or Q number is read from the file at write time, never from memory.
-- Ids come only from `python3 -I <skill>/scripts/queue/item.py <release> D|Q "<title>"`, never typed. It locks, writes the decision file or the item file, commits and prints the id; the session then writes the body of the decision file.
+- Ids come only from `python3 -I <skill>/scripts/queue/item.py <release> D|Q "<title>"`, never typed. It locks, writes the decision file or the item file and prints the id, with no commit; the session then writes the body of the decision file.
 - No id is mentioned in chat or a tracker before it is allocated: refer to the item by its title.
 - An id never changes after allocation.
 - A duplicate filed twice keeps both ids. The later item gets the fact `Same as Q<n>.` and is closed with `queue/item.py <release> --move Q<n> Dropped --decider lead` (`status: archived`).
@@ -234,7 +234,7 @@ The rules of the file:
 
 How the scripts treat it:
 
-- `queue/item.py <release> D "<title>" --decider you|lead|agent` writes the file with `status: to-do`, the front matter it has and the `--bullet` line as the first body line. No script reads the body, and no script writes into it after that line. The session that recorded the decision writes the body by a targeted edit, then commits ([discuss.md](discuss.md), Item format, Recording). No `- Source:` line: `source` is in the front matter.
+- `queue/item.py <release> D "<title>" --decider you|lead|agent` writes the file with `status: to-do`, the front matter it has and the `--bullet` line as the first body line. No script reads the body, and no script writes into it after that line. The session that recorded the decision writes the body by a targeted edit; the next sync commits it ([discuss.md](discuss.md), Item format, Recording). No `- Source:` line: `source` is in the front matter.
 - The round of a decision is not in its file: it is `decisions.D<n>.round` in the status file. A new decision takes the highest round; `queue/item.py <release> D "<title>" --new-round` starts the next one.
 - The six status words of a decision:
 
@@ -364,7 +364,7 @@ Checks:
 ## Status
 
 - Every epic, spec, milestone and task has one of five of the six status words: `to-do`, `in progress`, `blocked`, `done`, `archived`. `backlog` is for a queue item only. `blocked` and `archived` carry a short reason; its full text is in the milestone's tracker under `## Attention`.
-- `status/data/status.json` is the only store, for every epic, spec, milestone and task, and it is committed by the sync: a status change writes the files and makes no commit, and `status/sync.py <release>` commits every change under the release folder in one commit (at a milestone merge and when an epic becomes `done` by itself, before a handoff and a roll over by the session). The release folder can have uncommitted changes between two syncs. Writers: `status/status.py <release> set <id> "<status>" [--reason "<text>"]` for a task or a milestone, and `sprints/mark.py` for a milestone by the run's verbs (Milestone status). Nobody edits a status by hand.
+- `status/data/status.json` is the only store, for every epic, spec, milestone and task, and it is committed by the sync: no plan script commits by itself (a status change too writes the files and makes no commit), and `status/sync.py <release>` commits every change under the release folder in one commit (at the go of an epic by `run/go.py`, at a launch with uncommitted changes by `sprints/mark.py`, at a milestone merge and when an epic becomes `done` by itself, before a new milestone's `NOTE` line, a handoff and a roll over by the session). The release folder can have uncommitted changes between two syncs. Writers: `status/status.py <release> set <id> "<status>" [--reason "<text>"]` for a task or a milestone, and `sprints/mark.py` for a milestone by the run's verbs (Milestone status). Nobody edits a status by hand.
 - Stored: the status, reason, changed time, merge commit, sprint and `launched` of a milestone; the status, reason and changed time of a task. Counted on every write: a sprint from its milestones, a spec from its milestones and its tasks together (a spec with no milestone is `to-do`), an epic from its specs. `done` when everything inside is done or archived (`archived` when all of it is archived), `in progress` when something inside is in work or part of it is done, `blocked` when nothing is in work and something is blocked, `to-do` otherwise. `archived` is closed, never started: archived and to-do items together are `to-do`.
 - The status of an epic is worked out on every build and never set (`status/status.py` refuses it):
 
