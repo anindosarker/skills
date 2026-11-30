@@ -15,6 +15,18 @@ The sidebar of the app shell. The owner reviews it in the live preview and gives
 - The sidebar matches what the owner asked for in each module.
 - Acceptance: every module is built and the owner has seen it in the preview.
 
+### 1.3 Current structure
+
+- `apps/web/src/components/sidebar/`: the sidebar, with no settings section and no shortcut.
+- `apps/web/src/app/settings/`: the settings pages, each with its own side menu.
+- `apps/web/src/lib/layouts.ts`: the layout picker, nine layout versions in a grid.
+
+### 1.4 Target structure
+
+- `apps/web/src/components/sidebar/`: a settings section, the shortcut, menus that keep their blur.
+- `apps/web/src/app/settings/`: the settings pages, with no side menu.
+- `apps/web/src/lib/layouts.ts`: seven layout versions in a numbered list.
+
 ### 1.5 Flow
 
 The sections of the sidebar, top to bottom, are drawn in [reference/sidebar-sections.md](../../../reference/sidebar-sections.md).
@@ -39,6 +51,10 @@ The sections of the sidebar, top to bottom, are drawn in [reference/sidebar-sect
 #### 1.6.4 Sidebar menus keep their blur (D62)
 
 - A translucent menu opened from the sidebar keeps its blur while its content scrolls.
+
+### 1.7 Dependencies and env
+
+- No new package. The shortcut uses the key handler the editor has already.
 
 ## 2. Instructions for AI
 

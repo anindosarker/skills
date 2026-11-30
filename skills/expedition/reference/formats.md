@@ -388,7 +388,7 @@ Checks:
   - `dashboard.json`: the same rows, indented, without `roots`: the file an agent reads.
 
   The three files are written together, by every command that changes a status or an item (`status/status.py`, `sprints/mark.py`, `queue/item.py`, `sprints/refresh.py` and the other commands of the status chain).
-- The tracker of a milestone has no `Status:` line and no task list: branch, Checks, `## Attention`, `## Notes` ([../templates/tracker.md](../templates/tracker.md)).
+- The tracker of a milestone has no `Status:` line and no task list: branch and Checks ([../templates/tracker.md](../templates/tracker.md)), then `## Attention` and `## Notes` when there is something to write ([../example/README.md](../example/README.md), Optional parts).
 - The process file has `updated:` in its front matter, the time its facts were last checked or changed. No other file has a timestamp.
 
 ## process.md
