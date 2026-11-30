@@ -29,8 +29,11 @@ the decision file; epics/overlap.py D<m> --files with --files; decisions/close.p
 --backlog; status/status.py render; the steps of compose with --compose; epics/overlap.py;
 queue/next.py; status/waits.py --skip <the next item>. With --option and nothing on stdin the body
 is the bullets of that option, word for word, and the title is the title of the option without
-"Recommended:"; a body on stdin and --title replace them. Prints the D id, the path of the decision
-file, the blocks of epics/overlap.py, "Next:" with the path and the text of the next item or "Next:
+"Recommended:"; a body on stdin and --title replace them. Refused before anything is written:
+--compose with --close or --backlog, and an item whose "decision:" already is a decision of the
+same title (a second run after a stop); a second decision of an item takes another --title.
+--decider takes you or lead only: queue/item.py D --source refuses agent. Prints the D id, the path
+of the decision file, the blocks of epics/overlap.py, "Next:" with the path and the text of the next item or "Next:
 none", the Waits for you line.
 
 compose: epics/new.py E<n> <D ids> (--go when given); epics/new.py E<n> --note with --note;
@@ -48,16 +51,17 @@ status/waits.py --held; status/waits.py --new. Prints "E<n>: done" (or "E<n>: bl
 --blocked, for a BLOCKED line), one line for each milestone with its status and its merge commit,
 the tracker lines, "Next:", the blocks of epics/overlap.py, the held block, the Waits for you line
 and its "new:" lines, and one "Push:" line: "<release>: E<n> done" (or blocked) and each "new:"
-entry joined by " · ", under 200 characters, ending with "· more in chat" when a part does not
-fit. The lead sends the push with its own tool; the script sends nothing.
+entry joined by " · ", under 200 characters (the text after "Push: "), ending with "· more in
+chat" when a part does not fit. The lead sends the push with its own tool; the script sends nothing.
 
 --new is given to status/waits.py in a turn the owner did not start; done always uses it. The
 Waits for you line is what status/waits.py prints, unchanged, at the end of the output; when it
 prints nothing, the verb prints no such line.
 
 A step that fails stops the verb with one line "<verb> stopped at step <i> (<name>): <the error
-of the script>", then one line that says what is written already and which command does the
-rest. Nothing is rolled back; the exit status is 1. runner.sh is scripts/run/runner.sh, or the
+of the script>", then one line "Written already: <what>. The rest, in order: <the command of
+each step not run, the failed one first>." (compose adds the epic a second run must name with
+--epic). Nothing is rolled back; the exit status is 1. runner.sh is scripts/run/runner.sh, or the
 path in the environment variable EXPEDITION_RUNNER_SH (a check points it at a stub). The script
 makes no commit, sends no push and decides nothing.
 """
@@ -146,24 +150,44 @@ class Step:
         self.runner = os.environ.get("EXPEDITION_RUNNER_SH") or str(C.SCRIPTS / "run" / "runner.sh")
         self.i = 0
         self.written = []  # what the steps that ran have written, in words
-        self.rest = []     # (name, command) of each step not run yet, for the stop line
+        self.tail = []     # the command of each step not run yet, in order, for the stop line
+        self.warn = ""     # a last sentence for the stop line (compose: the epic of a second run)
 
     def cmd(self, name, *args):
-        return f"{name} {self.release} " + " ".join(f'"{a}"' if (" " in a or not a) else a for a in args)
+        return (f"{name} {self.release} " + " ".join(f'"{a}"' if (" " in a or not a) else a for a in args)).rstrip()
 
-    def script(self, step, name, *args, wrote=None, ok=(0,)):
-        """Run scripts/<name> <release> <args> --owner --root; its stdout. A return code outside
-        ok stops the verb."""
+    def runner_cmd(self, *args):
+        return "run/runner.sh " + " ".join(f'"{a}"' if " " in a else a for a in args)
+
+    def plan(self, *steps):
+        """The commands of the steps the verb runs from here, in order, one for each step call
+        (None for a step left out); each step that ends well takes the first off."""
+        self.tail = [x for x in steps if x]
+
+    def fill(self, old, new):
+        """Put an id that a step printed (the D id, the Q id) into the commands still to run."""
+        self.tail = [t.replace(old, new) for t in self.tail]
+
+    def ran(self, wrote):
+        if self.tail:
+            self.tail.pop(0)
+        if wrote:
+            self.written.append(wrote)
+
+    def script(self, step, name, *args, wrote=None, partial=None):
+        """Run scripts/<name> <release> <args> --owner --root; its stdout. A return code other
+        than 0 stops the verb; partial is what the script may have written before its own stop."""
         self.i += 1
         r = subprocess.run([sys.executable, "-I", str(C.SCRIPTS / name), self.release, *args,
                             "--owner", self.owner, "--root", str(self.root)],
                            stdin=subprocess.DEVNULL, capture_output=True, text=True)
-        if r.returncode not in ok:
+        if r.returncode:
+            if partial:
+                self.written.append(partial)
             self.stop(step, last_line(r), self.cmd(name, *args))
         if r.stderr.strip():
             sys.stderr.write(r.stderr)
-        if wrote:
-            self.written.append(wrote)
+        self.ran(wrote)
         return r.stdout
 
     def runner_sh(self, step, *args, wrote=None):
@@ -171,10 +195,8 @@ class Step:
         cmd = [self.runner, *args] if os.access(self.runner, os.X_OK) else ["bash", self.runner, *args]
         r = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True)
         if r.returncode:
-            shown = "run/runner.sh " + " ".join(f'"{a}"' if " " in a else a for a in args)
-            self.stop(step, last_line(r), shown)
-        if wrote:
-            self.written.append(wrote)
+            self.stop(step, last_line(r), self.runner_cmd(*args))
+        self.ran(wrote)
         return r.stdout
 
     def own_step(self, step, fn, wrote=None):
@@ -183,17 +205,22 @@ class Step:
         try:
             out = fn()
         except Stop as e:
-            self.stop(step, str(e), "")
-        if wrote:
-            self.written.append(wrote)
+            self.stop(step, str(e), None)
+        self.ran(wrote)
         return out
 
     def stop(self, step, why, command):
+        """The two stop lines: the failed step, then what is written and every command still to
+        run, in order (the failed one first). Exit 1; nothing is rolled back."""
         print(f"{self.verb} stopped at step {self.i} ({step}): {why}", file=sys.stderr)
         done = ", ".join(self.written) or "nothing"
-        rest = f"{command}, then the steps after it" if command else \
-            "fix the cause, then run the steps after it by hand"
-        print(f"Written already: {done}. The rest: {rest}.", file=sys.stderr)
+        rest = list(self.tail)
+        if command and rest:
+            rest[0] = command
+        elif command:
+            rest = [command]
+        rest = "; ".join(rest) or "nothing"
+        print(f"Written already: {done}. The rest, in order: {rest}.{self.warn}", file=sys.stderr)
         sys.exit(1)
 
     def waits(self, *flags):
@@ -261,10 +288,12 @@ def put_body(text, body):
     return "\n".join(lines[:title + 1]) + "\n\n" + body.strip("\n") + "\n"
 
 
-def write_locked(folder, path, text):
+def write_locked(folder, path, change):
+    """Read path, write change(text) back, both under the release's write lock, so a write of
+    another session (a --fact) between the read and the write is not lost."""
     with open(C.lock_file(folder), "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        path.write_text(text, encoding="utf-8")
+        path.write_text(change(C.read(path)), encoding="utf-8")
         fcntl.flock(lock, fcntl.LOCK_UN)
 
 
@@ -303,21 +332,28 @@ def post(s, a):
     if a.item:
         if Q.find(s.folder, int(a.item[1:])) is None:
             die(f"{a.item} is not in {s.folder / Q.QUEUE_DIR}; nothing written")
-        ident = a.item
-    else:
-        args = ["Q", a.title] + (["--bullet", a.bullet] if a.bullet else [])
-        ident = s.script("file", "queue/item.py", *args, wrote="the item file").strip()
+    new = ["--new"] if a.new else []
+    args = ["Q", a.title] + (["--bullet", a.bullet] if a.bullet else [])
+    ident = a.item or "Q<new>"
+    s.plan(None if a.item else s.cmd("queue/item.py", *args),
+           *[s.cmd("queue/item.py", "--fact", ident, f) for f in a.fact],
+           f"the two sections of {ident} from the post, by hand",
+           s.cmd("status/status.py", "render"), s.cmd("status/waits.py", "--skip", ident, *new))
+    if not a.item:
+        ident = s.script("file", "queue/item.py", *args).strip()
+        s.written.append(f"the item file {ident}")
+        s.fill("Q<new>", ident)
     num = int(ident[1:])
     for f in a.fact:
         s.script("fact", "queue/item.py", "--fact", ident, f, wrote=f"a note of {ident}")
     path = Q.find(s.folder, num)["path"]
 
     def store():
-        write_locked(s.folder, path, put_sections(C.read(path), block))
+        write_locked(s.folder, path, lambda text: put_sections(text, block))
 
     s.own_step("sections", store, wrote=f"the two sections of {ident}")
     s.script("render", "status/status.py", "render", wrote="the dashboard page")
-    w = s.waits("--skip", ident, *(["--new"] if a.new else []))
+    w = s.waits("--skip", ident, *new)
     emit(ident, str(path), w)
 
 
@@ -337,6 +373,9 @@ def record(s, a):
         s.parser.error("--go goes with --compose")
     if a.compose and not a.lead:
         s.parser.error("--compose needs --from <lead>")
+    if a.compose and (a.close or a.backlog):
+        s.parser.error(f"--compose and --{'close' if a.close else 'backlog'} do not go together: "
+                       "a closed decision has nothing to run")
     if a.option is not None and not re.fullmatch(r"[1-9]\d*", a.option):
         s.parser.error(f"bad option '{a.option}', expected a number like 2")
     for f in a.fact:
@@ -351,6 +390,8 @@ def record(s, a):
     title = a.title or (opt["title"] if opt else "")
     if not body.strip():
         body = opt["body"] if opt else ""
+    if not body.strip() and opt:
+        die(f"option {a.option} of {a.item} has no bullets: give the body of the decision on stdin; nothing written")
     if not body.strip():
         die(f"record {a.item} needs --option <n> or the body of the decision on stdin; nothing written")
     if not title.strip():
@@ -358,11 +399,29 @@ def record(s, a):
     one_line(title, "the title")
     if "\u2014" in body:
         die("the body contains an em dash; nothing written")
-    for f in a.fact:
-        s.script("fact", "queue/item.py", "--fact", a.item, f, wrote=f"a note of {a.item}")
+    own = C.load("lib/ownership")
+    dm = D_RE.match(item["decision"] or "")
+    if dm and own.decision_titles(s.folder).get(int(dm.group(1))) == title.strip().replace("|", "/"):
+        die(f"{a.item} is recorded as {item['decision']} with this title already (a second run of record?); "
+            f"nothing written. A second decision of {a.item} takes another --title")
     args = ["D", title, "--source", a.item, "--decider", a.decider] + (["--option", a.option] if a.option else []) \
         + (["--new-round"] if a.new_round else [])
-    ident = s.script("decision", "queue/item.py", *args, wrote="the decision file").strip().split("\n")[-1]
+    new = ["--new"] if a.new else []
+    e = f"E{next_stub(own, s.folder)}" if a.compose else None
+    s.plan(*[s.cmd("queue/item.py", "--fact", a.item, f) for f in a.fact],
+           s.cmd("queue/item.py", *args),
+           "the body of D<m> in its decision file, by hand",
+           s.cmd("epics/overlap.py", "D<m>", "--files", a.files) if a.files is not None else None,
+           s.cmd("decisions/close.py", "D<m>", *(["--backlog"] if a.backlog else [])) if a.close or a.backlog else None,
+           s.cmd("status/status.py", "render"),
+           *(compose_plan(s, e, ["D<m>"], a.go, a.lead, None) if a.compose else []),
+           s.cmd("epics/overlap.py"), s.cmd("queue/next.py"),
+           f"status/waits.py {s.release} --skip <the next item>{' --new' if a.new else ''}")
+    for f in a.fact:
+        s.script("fact", "queue/item.py", "--fact", a.item, f, wrote=f"a note of {a.item}")
+    ident = s.script("decision", "queue/item.py", *args).strip().split("\n")[-1]
+    s.written.append(f"the decision file {ident}")
+    s.fill("D<m>", ident)
     dc = C.load("lib/decisions")
     path = dc.new_path(s.folder, int(ident[1:]), title)
     if not path.is_file():
@@ -371,24 +430,23 @@ def record(s, a):
     def write_body():
         if not path.is_file():
             raise Stop(f"{path} missing")
-        write_locked(s.folder, path, put_body(C.read(path), body))
+        write_locked(s.folder, path, lambda text: put_body(text, body))
 
     s.own_step("body", write_body, wrote=f"the body of {ident}")
     out = []
     if a.files is not None:
-        out.append(s.script("files", "epics/overlap.py", ident, "--files", a.files,
-                            wrote=f"the files of {ident}", ok=(0, 1)))
+        out.append(s.script("files", "epics/overlap.py", ident, "--files", a.files, wrote=f"the files of {ident}"))
     if a.close or a.backlog:
         out.append(s.script("close", "decisions/close.py", ident, *(["--backlog"] if a.backlog else []),
                             wrote=f"{ident} closed"))
     s.script("render", "status/status.py", "render", wrote="the dashboard page")
     emit(ident, str(path), *out)
     if a.compose:
-        compose_steps(s, [ident], None, a.go, a.lead, None)
+        compose_steps(s, [ident], e, a.go, a.lead, None)
     ready = s.script("overlap", "epics/overlap.py")
     nxt = s.script("next", "queue/next.py")
     skip = next_id(nxt)
-    w = s.waits(*(["--skip", skip] if skip else []), *(["--new"] if a.new else []))
+    w = s.waits(*(["--skip", skip] if skip else []), *new)
     emit(ready, next_line(nxt), w)
 
 
@@ -403,18 +461,25 @@ def next_stub(own, folder):
     return max(nums, default=0) + 1
 
 
-def compose_steps(s, ids, epic, go, lead, note):
-    """The steps of compose; prints Epic set, the decision lines and the fork line."""
+def compose_plan(s, e, ids, go, lead, note):
+    """The commands of the steps of compose, for the stop line."""
+    return [s.cmd("epics/new.py", e, *ids, *(["--go"] if go else [])),
+            s.cmd("epics/new.py", e, "--note", note) if note else None,
+            s.runner_cmd("fork", s.release, e, " ".join(ids), "--from", lead)]
+
+
+def compose_steps(s, ids, e, go, lead, note):
+    """The steps of compose for epic e; prints Epic set, the decision lines and the fork line."""
     own = C.load("lib/ownership")
-    n = int(E_RE.match(epic).group(1)) if epic else next_stub(own, s.folder)
-    e = f"E{n}"
     s.script("epic file", "epics/new.py", e, *ids, *(["--go"] if go else []),
              wrote=f"the epic file {own.EPICS_DIR}/{e}.md (its rows{', go: given' if go else ''})")
+    s.warn = f" A second compose takes a new epic: run the rest above, or compose again with --epic {e}."
     if note:
         s.script("note", "epics/new.py", e, "--note", note, wrote=f"the note in {e}.md")
     titles = own.decision_titles(s.folder)
     fork = s.runner_sh("fork", "fork", s.release, e, " ".join(ids), "--from", lead,
                        wrote="the spec writer window")
+    s.warn = ""
     emit(f"Epic set: {e}", *[f"- {d} {titles.get(int(d[1:]), '')}".rstrip() for d in ids], fork)
     return e
 
@@ -427,8 +492,11 @@ def compose(s, a):
         s.parser.error(f"bad epic '{a.epic}', expected like E3")
     if a.note is not None:
         one_line(a.note, "--note")
-    compose_steps(s, ids, a.epic, a.go, a.lead, a.note)
-    emit(s.waits(*(["--new"] if a.new else [])))
+    e = a.epic or f"E{next_stub(C.load('lib/ownership'), s.folder)}"
+    new = ["--new"] if a.new else []
+    s.plan(*compose_plan(s, e, ids, a.go, a.lead, a.note), s.cmd("status/waits.py", *new))
+    compose_steps(s, ids, e, a.go, a.lead, a.note)
+    emit(s.waits(*new))
 
 
 def milestones_of(folder, e):
@@ -440,13 +508,17 @@ def milestones_of(folder, e):
 def go(s, a):
     if not E_RE.match(a.epic):
         s.parser.error(f"bad epic '{a.epic}', expected like E3")
-    line = s.script("go", "run/go.py", a.epic, "--from", a.lead, wrote=f"the go of {a.epic}")
+    new = ["--new"] if a.new else []
+    s.plan(s.cmd("run/go.py", a.epic, "--from", a.lead), s.cmd("queue/next.py"), s.cmd("status/waits.py", *new))
+    line = s.script("go", "run/go.py", a.epic, "--from", a.lead, wrote=f"the go of {a.epic}",
+                    partial="the steps run/go.py ran before its stop (run it again: it goes on from status/data/go.log "
+                            "and its plan files)")
     ms = milestones_of(s.folder, a.epic)
     specs = sorted({m["spec"] for m in ms}, key=C.num_key)
     m = re.search(r" go: specs ([^;]*);", line)
     shown = m.group(1) if m else ", ".join(specs)
     nxt = s.script("next", "queue/next.py")
-    w = s.waits(*(["--new"] if a.new else []))
+    w = s.waits(*new)
     emit(line, f"Started: {a.epic}, specs {shown}, {len(ms)} milestones", next_line(nxt), w)
 
 
@@ -468,8 +540,8 @@ def tracker_lines(folder, mid):
 
 
 def push_line(release, head, new):
-    """The push text: "<release>: <head>" and each new entry joined by " · ", under PUSH_MAX
-    characters; parts that do not fit are left out and the text ends with "· more in chat"."""
+    """The push text, the part of the line after "Push: ": "<release>: <head>" and each new entry
+    joined by " · ", under PUSH_MAX characters; parts that do not fit are left out and the text ends with "· more in chat"."""
     text = f"{release}: {head}"
     left = list(new)
     while left:
@@ -495,6 +567,8 @@ def done(s, a):
         lines.append(f"- {m['id']}: {m.get('status', '')} {m.get('commit') or 'no merge commit'}{extra}")
     for m in ms:
         lines += tracker_lines(s.folder, m["id"])
+    s.plan(s.cmd("queue/next.py"), s.cmd("epics/overlap.py"), s.cmd("status/waits.py", "--held"),
+           s.cmd("status/waits.py", "--new"))
     nxt = s.script("next", "queue/next.py")
     ready = s.script("overlap", "epics/overlap.py")
     held = s.waits("--held")
