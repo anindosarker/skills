@@ -1,14 +1,13 @@
 ---
 status: to-do
 ---
-<!--
-In one line each
-- Module: what is wanted. Lives in the spec.
-- Task: the work. Lives in its own file, with its status.
-- Milestone: tasks built and merged together. Lives in the spec.
--->
 # [NN]: [Title]
 - Epic: E[n]
+
+<!--
+One spec of a release: its modules, tasks and milestones. The spec writer writes it from the copy that plan/new_spec.py makes.
+Example of a filled file: ../example/v1.0.x/owner/plan/specs/27-sidebar/27-sidebar.md.
+-->
 
 ## 1. Architecture
 
@@ -21,18 +20,6 @@ In one line each
 - [One line per outcome.]
 - Acceptance: [how to tell the whole spec is done.]
 
-### 1.3 Current structure
-
-[The files and parts as they are today. Left out when nothing exists yet.]
-
-### 1.4 Target structure
-
-[The files and parts as they will be.]
-
-### 1.5 Flow
-
-[How the parts work together. A sketch in `reference/` when it helps.]
-
 ### 1.6 Modules
 
 #### 1.6.1 [Module title] (D[n])
@@ -42,10 +29,6 @@ In one line each
 #### 1.6.2 [Module title] (D[n])
 
 [...]
-
-### 1.7 Dependencies and env
-
-[Packages, services, environment values. Left out when there are none.]
 
 ## 2. Instructions for AI
 
