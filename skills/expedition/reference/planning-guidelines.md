@@ -58,8 +58,9 @@ write one plan file (template below).
 15. **New work is the same three additions.** The next module, one or more task files, a
     milestone. Numbers only go up. Each new piece of work is its own milestone; a task joins
     an existing milestone only while that milestone is still to do.
-16. **A finished plan takes nothing.** A plan that is not done takes new modules, tasks and
-    milestones. Once it is done, later work on the same subject is a new plan.
+16. **A finished plan takes new work.** A plan takes new modules, tasks and milestones, also
+    when it is done; it is then in progress again until the new work is finished. Later work
+    on the same subject goes into the same plan.
 17. **Suggestions, not rules.** `Files owned` on a milestone is written when it could clash
     with other work in progress, `Depends on` only where two milestones touch the same thing.
     Sections 1.3, 1.4, 1.5 and 1.7 are left out when they would be empty.
