@@ -43,11 +43,28 @@
 # into a fork, never while the runner's transcript is fresh. Each typed line is logged. A check.py
 # failure is logged and passed over; the watcher goes on.
 #
+# Live page (D44): every NUDGE_LIVE_EVERY seconds (default 10: the page loads its data every 2 s,
+# a person reads a state 10 s old as now, and each period costs one tmux call per entry) it looks
+# at the release folder of each registry entry that is not stopped (status/status.py finds it from
+# the entry's folder, as every script does; an entry whose folder does not exist is passed over):
+#   - it writes status/data/live.data.js there, through a temporary file and a rename:
+#     window.LIVE_DATA = {"written": "<YYYY-MM-DD HH:MM:SS>", "period": <seconds>, "sessions":
+#     [{"name", "kind": "runner" | "fork", "epic": "E<n>" | "", "live": true | false}]};
+#     one session per entry of the release that is not stopped; live: its window exists and its
+#     pane runs a program that is not a shell; epic: of a fork the E<n> at the end of its name
+#     (Exp-2.1-E11, the old form "v2.1.x specs E11"), of a runner "";
+#   - when a file under queue/, decisions/ or plan/, or status/data/status.json, is newer than
+#     status/data/dashboard.data.js (a hand edit, a merge, a checkout), it runs
+#     "status/status.py <release> render" in the entry's folder and logs one line. A render that
+#     fails is logged and tried again in the next period; nothing is typed into a pane for it.
+# When it exits because no window is live, it writes each live file one last time, every session
+# live false. This job types no line into any pane.
+#
 # Usage: nudge-watch.sh          run the loop (runner.sh start and runner.sh watch start detach it)
 # Env overrides (tests): NUDGE_STORE, NUDGE_STATE, NUDGE_LOG, NUDGE_REGISTRY (else
 # EXPEDITION_REGISTRY), NUDGE_INTERVAL, NUDGE_RESUME_EVERY, NUDGE_STALE_MINUTES,
 # NUDGE_RESUME_STATE, EXPEDITION_STATE_DIR, EXPEDITION_PROJECTS (default ~/.claude/projects),
-# EXPEDITION_TMUX_SOCKET (tmux -L <socket>).
+# EXPEDITION_TMUX_SOCKET (tmux -L <socket>), NUDGE_LIVE_EVERY.
 # State keeps the seen list, the shown line of each session, the offered (id, turn) pairs, the
 # held notes and the session of each held note ("sources"), so a restart replays nothing; a first
 # run, or a state in the old form ("seen" a number), initialises from the current store without
@@ -66,6 +83,8 @@ RESUME_EVERY="${NUDGE_RESUME_EVERY:-60}"
 STALE_MINUTES="${NUDGE_STALE_MINUTES:-20}"
 RESUME_STATE="${NUDGE_RESUME_STATE:-$STATE_DIR/resume-watch.json}"
 CHECK="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/check.py"
+LIVE_EVERY="${NUDGE_LIVE_EVERY:-10}"
+SCRIPTS="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 export EXPEDITION_REGISTRY="$REGISTRY"
 
 # Every tmux call goes to the default server, or to "tmux -L $EXPEDITION_TMUX_SOCKET" in tests.
@@ -379,10 +398,132 @@ resume_check() {
   done < <(resume_targets)
 }
 
+# live_job [final]: the live page job (header). final: every session written as not live. Each
+# render and each failure is one log line; any other failure goes to the log too.
+live_job() {
+  python3 -I -B - "$REGISTRY" "$SCRIPTS" "$LIVE_EVERY" "${1:-}" <<'PY' >>"$LOG" 2>&1 || log "live page job failed"
+import contextlib, importlib.util, io, json, os, re, subprocess, sys, time
+from pathlib import Path
+registry, scripts, period, final = Path(sys.argv[1]), Path(sys.argv[2]), int(sys.argv[3]), sys.argv[4] == "final"
+SHELLS = {"zsh", "bash", "sh", "fish", "dash", "ksh", "tcsh"}
+
+def log(msg):
+    print(time.strftime("%Y-%m-%dT%H:%M:%S") + " " + msg)
+
+def tmux(*args):
+    sock = os.environ.get("EXPEDITION_TMUX_SOCKET")
+    cmd = ["tmux", "-L", sock] if sock else ["tmux"]
+    r = subprocess.run(cmd + list(args), capture_output=True, text=True)
+    return r.stdout if r.returncode == 0 else ""
+
+try:
+    reg = json.loads(registry.read_text())
+    assert isinstance(reg, dict)
+except Exception:
+    sys.exit(0)  # the loop logs an unreadable registry
+entries = {n: e for n, e in reg.items() if n != "lead" and isinstance(e, dict)
+           and e.get("state") != "stopped" and e.get("release")}
+if not entries:
+    sys.exit(0)
+spec = importlib.util.spec_from_file_location("expedition_lib_common", scripts / "lib" / "common.py")
+C = importlib.util.module_from_spec(spec)
+sys.modules["expedition_lib_common"] = C
+spec.loader.exec_module(C)
+windows = set(tmux("list-windows", "-a", "-F", "#{session_name}:#{window_id}").split())
+panes = {}  # window: [(pane id, dead, command)], one tmux call for every pane of the server
+for row in tmux("list-panes", "-a", "-F", "#{session_name}:#{window_id} #{pane_id} #{pane_dead} #{pane_current_command}").splitlines():
+    f = row.split(" ", 3) + [""] * 3
+    panes.setdefault(f[0], []).append((f[1], f[2], f[3].lstrip("-")))
+
+def live(e):
+    """The rule of the watcher: the window exists and its pane (the recorded one, else any pane
+    of the window) runs a program that is not a shell."""
+    if final or not e.get("tmux") or e["tmux"] not in windows:
+        return False
+    own = [p for p in panes.get(e["tmux"], []) if not e.get("pane") or p[0] == e["pane"]]
+    return any(dead == "0" and cmd and cmd not in SHELLS for _, dead, cmd in own)
+
+def folder_of(e):
+    """(root, release folder) the scripts write in for this entry, or None."""
+    cwd = e.get("cwd")
+    if not isinstance(cwd, str) or not os.path.isdir(cwd):
+        return None
+    here, err = os.getcwd(), io.StringIO()
+    try:
+        os.chdir(cwd)
+        with contextlib.redirect_stderr(err):
+            return C.find_folder(e["release"])
+    except SystemExit:
+        if (e["release"], cwd) not in failed:  # one line per release and folder
+            failed.add((e["release"], cwd))
+            why = (err.getvalue().strip().splitlines() or ["no release folder"])[-1]
+            log(f"render {e['release']} failed, tried again next period: {why}")
+        return None
+    finally:
+        os.chdir(here)
+
+def stale(folder):
+    """True when a plan file is newer than the page data (or the page data is missing)."""
+    page = folder / "status" / "data" / "dashboard.data.js"
+    if not page.is_file():
+        return True
+    mark = page.stat().st_mtime
+    files = [folder / "status" / "data" / "status.json"]
+    for d in ("queue", "decisions", "plan"):
+        files += [p for p in (folder / d).rglob("*") if p.is_file()]
+    return any(p.is_file() and p.stat().st_mtime > mark for p in files)
+
+done, failed = set(), set()
+for name, e in sorted(entries.items()):
+    found = folder_of(e)
+    if found is None or found[1] in done:
+        continue
+    root, folder = found
+    done.add(folder)
+    release = e["release"]
+    sessions = []
+    for n, x in sorted(entries.items()):
+        if x["release"] != release:
+            continue
+        kind = x.get("kind", "runner")
+        m = re.search(r"(E\d+)$", n) if kind == "fork" else None
+        sessions.append({"name": n, "kind": kind, "epic": m.group(1) if m else "", "live": live(x)})
+    data = {"written": time.strftime("%Y-%m-%d %H:%M:%S"), "period": period, "sessions": sessions}
+    out = folder / "status" / "data" / "live.data.js"
+    try:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        tmp = out.with_name(out.name + ".tmp")
+        tmp.write_text(f"window.LIVE_DATA = {json.dumps(data, ensure_ascii=False)};\n", encoding="utf-8")
+        os.replace(tmp, out)
+    except OSError as exc:
+        log(f"live page {release}: {out} not written ({exc})")
+    if final:
+        continue
+    try:
+        due = stale(folder)
+    except OSError:
+        due = True  # the render says what is wrong
+    if not due:
+        continue
+    try:  # 120 s: a render reads one release folder in a few seconds; more means it hangs
+        r = subprocess.run(["python3", "-I", str(scripts / "status" / "status.py"), release, "render"],
+                           cwd=e["cwd"], capture_output=True, text=True, timeout=120)
+    except Exception as exc:
+        log(f"render {release} failed, tried again next period: {exc}")
+        continue
+    if r.returncode == 0:
+        log(f"render: {r.stdout.strip()}")
+    else:
+        last = (r.stderr.strip() or r.stdout.strip()).splitlines()[-1:] or [f"exit {r.returncode}"]
+        log(f"render {release} failed, tried again next period: {last[0]}")
+PY
+}
+
 log "start pid $$ store $STORE"
 
 unreadable=0
 last_resume=0
+last_live=0
 while true; do
   # Registry and windows are read each poll: runners and forks start and stop.
   rc=0
@@ -394,7 +535,7 @@ while true; do
     continue
   fi
   unreadable=0
-  if [ "$out" = exit ]; then log "exit: no runner or fork window is live"; exit 0; fi
+  if [ "$out" = exit ]; then live_job final; log "exit: no runner or fork window is live"; exit 0; fi
   while IFS=$'\x1f' read -r kind name rpane rtmux line; do
     [ -n "$line" ] || continue
     if [ "$kind" = none ]; then
@@ -413,6 +554,10 @@ while true; do
   if [ $(( $(date +%s) - last_resume )) -ge "$RESUME_EVERY" ]; then
     last_resume="$(date +%s)"
     resume_check || log "resume check failed"
+  fi
+  if [ $(( $(date +%s) - last_live )) -ge "$LIVE_EVERY" ]; then
+    last_live="$(date +%s)"
+    live_job
   fi
   sleep "$INTERVAL"
 done
