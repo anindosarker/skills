@@ -40,10 +40,19 @@
 # from. A resumed runner or fork reopens in the folder stored in its registry entry. list, stop,
 # send, resume and watch never use the caller's folder.
 #
-# Lead: start, send and fork run inside tmux record the calling window as registry key "lead"
-# ({"tmux": "<session>:<window id>", "pane": "<pane id>", "session": $CLAUDE_CODE_SESSION_ID,
-# "name": --from, the "from <name>" of the sent line, or the name of a "LEAD <name>" line}), unless
-# called from a runner window (EXPEDITION_RUNNER set): a runner never takes the lead entry.
+# Lead (D39): start, send and fork run inside tmux record the calling window under registry key
+# "lead", unless called from a runner window (EXPEDITION_RUNNER set): a runner never takes the lead
+# entry. The entry is {"tmux": "<session>:<window id>", "pane": "<pane id>", "session":
+# $CLAUDE_CODE_SESSION_ID, "name": --from, the "from <name>" of the sent line, or the name of a
+# "LEAD <name>" line}. It is written twice in the key: under "releases" -> "<release>" for the
+# release of the call, and as the top-level fields (the lead that wrote last, the old form). No
+# name given: the name of the release's entry, else the top-level name. A reader of the lead of a
+# release takes its entry under "releases", else the top-level fields.
+#
+# LEAD line (D39): send refuses a "LEAD <name>" line whose name is not the name of the calling
+# session (its title, or the name run/name.py <release> lead --apply gave it), before anything is
+# typed or stored; scripts/run/name.py --check does the check. Called with no
+# CLAUDE_CODE_SESSION_ID, send types a LEAD line and stores no lead entry.
 #
 # start --new called from a runner window, without --model, runs the new runner on the calling
 # runner's model (the last model of its transcript). start and fork also start the nudge watcher
@@ -164,6 +173,26 @@ elif op == "put":
     write(change)
 elif op == "set":
     write(lambda d: d.__setitem__(sys.argv[3], json.loads(sys.argv[4])))
+elif op == "lead":
+    # lead <release or ""> <name or ""> <json of tmux, pane, session>: write the lead entry of the
+    # release under "releases" and as the top-level fields; the other releases keep their entries.
+    rel, name, new = sys.argv[3], sys.argv[4], json.loads(sys.argv[5])
+    def change(d):
+        old = d.get("lead") if isinstance(d.get("lead"), dict) else {}
+        rels = dict(old.get("releases")) if isinstance(old.get("releases"), dict) else {}
+        n = name
+        if not n:
+            mine = rels.get(rel) if rel else None
+            n = mine.get("name", "") if isinstance(mine, dict) else old.get("name", "")
+        entry = {"tmux": new.get("tmux", ""), "pane": new.get("pane", ""), "session": new.get("session", ""), "name": n}
+        lead = dict(old)
+        lead.update(entry)
+        if rel:
+            rels[rel] = entry
+        if rels:
+            lead["releases"] = rels
+        d["lead"] = lead
+    write(change)
 elif op == "uuid":
     print(next((n for n, e in data.items() if n != "lead" and isinstance(e, dict)
                 and e.get("uuid") == sys.argv[3] and e.get("state") != "stopped"), ""))
@@ -282,16 +311,15 @@ resolve_name() {
   echo "$1"
 }
 
-# record_lead [name]: inside tmux, store the calling window as registry key "lead"; an empty
-# name keeps the recorded one.
+# record_lead [name] [release]: inside tmux, store the calling window as the lead of the release
+# under registry key "lead" (Lead above); an empty name keeps the recorded one of the release.
 record_lead() {
   [ -n "${TMUX:-}" ] || return 0
   [ -z "${EXPEDITION_RUNNER:-}" ] || return 0
-  local target pane name="${1:-}"
+  local target pane name="${1:-}" release="${2:-}"
   target="$(tmux display-message -p -t "${TMUX_PANE:-}" '#{session_name}:#{window_id}')"
   pane="$(tmux display-message -p -t "${TMUX_PANE:-}" '#{pane_id}')"
-  [ -n "$name" ] || name="$(python3 -I -c 'import json,sys; from pathlib import Path; p=Path(sys.argv[1]); d=json.loads(p.read_text()) if p.is_file() else {}; print((d.get("lead") or {}).get("name", ""))' "$REGISTRY")"
-  reg set lead "$(python3 -I -c 'import json,sys; print(json.dumps({"tmux": sys.argv[1], "pane": sys.argv[4], "session": sys.argv[2], "name": sys.argv[3]}))' "$target" "${CLAUDE_CODE_SESSION_ID:-}" "$name" "$pane")"
+  reg lead "$release" "$name" "$(python3 -I -c 'import json,sys; print(json.dumps({"tmux": sys.argv[1], "pane": sys.argv[3], "session": sys.argv[2]}))' "$target" "${CLAUDE_CODE_SESSION_ID:-}" "$pane")"
 }
 
 # watch_running: the pid file names a live nudge-watch.sh process; a stale pid file (no such
@@ -423,7 +451,7 @@ cmd_start() {
   state="$(reg field "$name" state)"
   uuid="$(reg field "$name" uuid)"
   target="$(reg field "$name" tmux)"
-  record_lead "$from"
+  record_lead "$from" "$release"
   if [ -n "$uuid" ] && [ "$state" != "stopped" ]; then
     if window_alive "$target"; then
       echo "$name already running in $target (session $uuid)"
@@ -542,7 +570,7 @@ cmd_fork() {
   check_release "$release"
   [[ "$epic" =~ ^E[0-9]+$ ]] || die "bad epic '$epic', expected like E3"
   [ -n "$from" ] || die "--from <lead session name> is required"
-  record_lead "$from"
+  record_lead "$from" "$release"
   local name="$release specs $epic" cwd target uuid resume=0 parent="${CLAUDE_CODE_SESSION_ID:-}"
   cwd="$(new_cwd "$cwd_flag")"
   # Window name (D28): "<code>-<release>-E<n>" (scripts/run/name.py); a live or resumable entry
@@ -874,13 +902,22 @@ cmd_send() {
   done
   [ $# -eq 2 ] || usage
   [ "$confirm" = 0 ] || check_waits
-  local name line="ultracode $2" target i
-  # The lead name: --from, else the "from <name>" that ends a RUN or HELLO line, else the name
-  # of a "LEAD <name>" line.
-  [ -n "$from" ] || from="$(sed -nE 's/.* from ([^ ]+)$/\1/p' <<< "$2")"
-  [ -n "$from" ] || from="$(sed -nE 's/^LEAD (.+)$/\1/p' <<< "$2")"
-  record_lead "$from"
+  local name line="ultracode $2" target i release lead_name
   name="$(resolve_name "$1")"
+  # The release of the call: the argument, else the release of the entry it names.
+  if [[ "$1" =~ ^v[0-9]+\.[0-9]+\.x$ ]]; then release="$1"; else release="$(reg field "$name" release)"; fi
+  [[ "$release" =~ ^v[0-9]+\.[0-9]+\.x$ ]] || release=""
+  # A LEAD line holds the session name only (D39): checked before anything is typed or stored.
+  lead_name="$(sed -nE 's/^LEAD (.+)$/\1/p' <<< "$2")"
+  if [ -n "$lead_name" ] && [ -n "${CLAUDE_CODE_SESSION_ID:-}" ]; then
+    [ -n "$release" ] || die "$name has no release in the registry; nothing typed. Send the LEAD line to the release: runner.sh send <release> \"$2\""
+    python3 -I "$SKILL_DIR/scripts/run/name.py" "$release" lead --check "$lead_name" || exit 1
+  fi
+  # The lead name: --from, else the "from <name>" that ends a RUN or HELLO line, else the name
+  # of a "LEAD <name>" line. A LEAD line from outside a Claude session stores no lead entry.
+  [ -n "$from" ] || from="$(sed -nE 's/.* from ([^ ]+)$/\1/p' <<< "$2")"
+  [ -n "$from" ] || from="$lead_name"
+  if [ -z "$lead_name" ] || [ -n "${CLAUDE_CODE_SESSION_ID:-}" ]; then record_lead "$from" "$release"; fi
   [ -n "$(reg field "$name" uuid)" ] || die "no registry entry for $name"
   [ "$(reg field "$name" state)" != "stopped" ] || die "$name is stopped: runner.sh start $1"
   target="$(reg field "$name" tmux)"
