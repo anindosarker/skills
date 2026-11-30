@@ -67,7 +67,9 @@ def supersede_file(a, root, folder, old, new, dc):
         dc.set_fields(folder, old, status="archived", replaced_by=f"D{new}")
         got = next(c for c in dc.file_cards(folder) if c["num"] == old)["status"]
         if got != "archived":  # the status rule must keep what this command stored
-            die(f"{a.old} is {got} after the status rule, not archived: restore {cards[old]['path']} from git")
+            die(f"{a.old} is {got} after the status rule, not archived: the status rule gave another status "
+                f"than the one this command stored; look at \"git diff -- {cards[old]['path']}\", "
+                f"correct the line by hand, then run the call again")
         dc.write_data(folder)
         fcntl.flock(lock, fcntl.LOCK_UN)
     print(f"{a.old} superseded by {a.new}, to Done")
