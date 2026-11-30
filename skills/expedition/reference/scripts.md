@@ -255,8 +255,8 @@ For any session that is about to run a command of the skill: how to run them, th
 
 - Command: `python3 -I <skill>/scripts/plan/task.py add v0.<n>.x <spec> "<Title>" [--module 1.6.N] [--milestone "<name>"] [--type feat|bug]`
 - Does: writes the task file `tasks/NN-<slug>.md` (`status: to-do`) and its pointer line; with `--milestone` adds the number to that milestone's `Tasks` line.
-- A done spec takes the task and is `in progress` again.
-- Refuses an unknown module or milestone, a milestone that has started
+- A done spec has no `to-do` milestone, so its new work is `plan/milestone.py add`.
+- Refuses an unknown module or milestone, a milestone that has started, and a task without `--milestone` on a spec with no `to-do` milestone (a done spec, or one whose milestones have all started): the work is then `plan/milestone.py add <release> <spec> "<Name>"`
 - When: one more task for a module, or for a milestone not yet started
 
 ### status/status.py
