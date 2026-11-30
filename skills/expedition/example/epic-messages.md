@@ -56,3 +56,36 @@ Waits for you: D63 ready: compose · D64 ready: compose · 27-06: your look · H
 **Say:**
 - A. `delegate`: start.
 ```
+
+## Epic set
+
+```Markdown
+**Epic set: E11**
+- D42 No error line says to restore a file from git.
+- D43 An epic started with `compose delegate` never waits for delegate.
+```
+
+## Your look
+
+```Markdown
+**Your look: 23-08**
+- What: the new epic card on the dashboard.
+- Where: four screenshots in reference/dashboard-live-work/.
+- Check: the card shows its step, the counts and who works on it.
+
+**Say:**
+- A. `good`: it merges.
+- B. say what to change: it becomes a new item.
+```
+
+## Recorded
+
+```Markdown
+**Recorded: Q44 as D38**, option 1, by you.
+```
+
+## Started
+
+```Markdown
+**Started: E12**, specs 24 and 25, 2 milestones.
+```

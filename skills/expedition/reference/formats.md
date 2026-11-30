@@ -123,19 +123,20 @@ decider: you
 
 ## Settled list
 
-What the lead settled or closed without the owner (SKILL.md, Weight test; discuss.md, Screen and Lead-side close), one plain line per item: its id, what it is in words anyone gets, what was done. No paths or commit ids. The line of a decision the lead started ends with `started` ([discuss.md](discuss.md), Epics, Lead starts).
+What the lead settled or closed without the owner (SKILL.md, Weight test; discuss.md, Screen and Lead-side close): a bold head, then one bullet per item with its id first, what it is in words anyone gets, and what was done. No paths or commit ids. The bullet of a decision the lead started ends with `started` ([discuss.md](discuss.md), Epics, Lead starts). It is a default shape, as the messages of [../templates/epic-messages.md](../templates/epic-messages.md) are.
 
-```
-Settled without you:
+```Markdown
+**Settled without you**
 - D133 Filter chips keep their order after a reset: kept as built.
 - Q118 Select all with pinned rows drops virtualization: fix sent to the runner.
 - D134 The column menu closes on Escape: decided, started.
 - Q120 Same as Q84: dropped.
+
 Name one to reopen it.
 ```
 
 - Posted before the first real item of a round, and with every report of run items that settled something. Each item is listed once.
-- One line per item, never a grouped sentence ("seven kept as built (D133 to D139)").
+- One bullet per item, never a grouped sentence ("seven kept as built (D133 to D139)").
 - The owner naming a line reopens it as a normal item: an `archived` item goes back with `queue/item.py <release> --move Q<n> Open`; a settled decision is discussed as a re-decided decision (discuss.md, Changing a decision).
 
 ## Progress reply and reports
