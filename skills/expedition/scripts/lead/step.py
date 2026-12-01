@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """One command for each step of the lead (D49): post an item, record a decision, compose an epic,
-the go of an epic, the report of a done epic. The lead gives the judged parts one time, as flags
+the go of an epic, the report of a done epic, the handoff and the start of a lead (D51). The lead gives the judged parts one time, as flags
 and on stdin; the verb runs the small scripts of today in their fixed order, as subprocesses (the
 way run/go.py runs its steps), so every check and every refusal of those scripts holds.
 
@@ -13,6 +13,8 @@ Usage: python3 -I lead/step.py <release> post [Q<n> | --title "<title>" [--bulle
            [--note "<text>"] [--new]
        python3 -I lead/step.py <release> go E<n> --from <lead> [--new] [--text]
        python3 -I lead/step.py <release> done E<n> [--blocked] [--text]
+       python3 -I lead/step.py <release> handoff [--roll] [--fact "Q<n>: <text>"]... < the block of the lead
+       python3 -I lead/step.py <release> start [--handoff <path>] [--from <lead>]
        Every verb also takes [--owner X] [--root PATH].
 
 post: files the item with queue/item.py Q when --title is given (post Q<n> stores an item that
@@ -27,13 +29,49 @@ record: queue/item.py --fact for each --fact; queue/item.py D "<title>" --source
 option, the decider and --new-round when given (the first decision of a triage); writes the body of
 the decision file; epics/overlap.py D<m> --files with --files; decisions/close.py with --close or
 --backlog; status/status.py render; the steps of compose with --compose; epics/overlap.py;
-queue/next.py; status/waits.py --skip <the next item>. With --option and nothing on stdin the body
+queue/next.py; status/waits.py --skip <the next item>; the roll over line (below). With --option and nothing on stdin the body
 is the bullets of that option, word for word, and the title is the title of the option without
 "Recommended:"; a body on stdin and --title replace them. Refused before anything is written:
 --compose with --close or --backlog, and an item whose "decision:" already is a decision of the
 same title (a second run after a stop); a second decision of an item takes another --title.
 --decider takes you or lead only: queue/item.py D --source refuses agent. Prints the D id, the path
-of the decision file, the blocks of epics/overlap.py, the Next line, the Waits for you line.
+of the decision file, the blocks of epics/overlap.py, the Next line, the roll over line, the Waits
+for you line.
+
+The roll over line (D51), record only: the session of the lead is the id in CLAUDE_CODE_SESSION_ID,
+else "session" of the lead entry of the release in the registry (key "lead", "releases" ->
+"<release>"; the file EXPEDITION_REGISTRY, else ~/.claude/expedition-runners.json). Its size is
+the context of its last request (lib/sessions.py). Over the limit, one line directly before the
+Waits for you line: "Roll over due: <size in full thousands>k. Say roll over, or go on." The limit
+is 150000 tokens, or EXPEDITION_ROLLOVER_AT: a lead starts at about 64000 tokens, and held under
+150000 it reads about a third of the 300000 a step read on average before (D51). No session, no
+transcript or a size at or under the limit: no line, and the record goes on. The script never rolls
+over: the owner says roll over, or goes on.
+
+handoff (D51): queue/item.py --fact Q<n> "<text>" for each --fact "Q<n>: <text>" (the points of an
+item in talk, before the conversation is cleared); writes run/handoffs/handoff-<YYYY-MM-DD>-<HHMM>.md
+(reference/formats.md, Handoff) with "## State" (the four bullets Stage, Next, Runner, Writer from
+status/report.py, queue/next.py, the registry and this session; the epics in progress or blocked;
+the items in talk, posted and to-do; the held block; the Waits for you line), "## From the lead"
+(stdin, unchanged; left out when stdin is empty), "## Next steps", "## References" and "## Starter
+prompt" (the voice line EXPEDITION_VOICE, default /caveman:ultracave, set empty for none; then
+"/expedition discuss <release>" with the sentence that says to read reference/discuss.md and run
+start --handoff <path> in the same turn); status/sync.py. Prints the path on its first line, the
+line of the sync, the Waits for you line. With --roll it then runs the roll over script with
+--handoff <path> and prints its output: EXPEDITION_ROLLOVER_SH, else scripts/rollover.sh of the
+skill roll-over beside this skill. No such script: one line that says to use the roll-over skill
+with the handoff; exit 0. Exit 3 of the script (not in a tmux pane): its output only, which says
+what to type by hand; exit 0. A script that fails otherwise: its output, one line, exit 1 (the
+handoff is written). A --fact that does not start with "Q<n>: " is a usage error; nothing is written.
+
+start (D51): types "LEAD <name>" into the running runner of the release (a runner entry of the
+release in the registry that is not stopped) with run/runner.sh send --confirm; <name> is --from,
+else the name of the session of CLAUDE_CODE_SESSION_ID (lib/sessions.py). No name: no line is sent
+and one line says so. No running runner: no line is sent. Then status/waits.py --held,
+queue/next.py, status/waits.py. Prints the text of the handoff (--handoff), the line of the send,
+the held block, the Next line with the text of the item (as with --text), the Waits for you line.
+A --handoff path that is not a file stops the verb before anything is sent; exit 1. It does not
+read the stage file: the lead reads reference/discuss.md in the same turn.
 
 compose: epics/new.py E<n> <D ids> (--go when given); epics/new.py E<n> --note with --note;
 run/runner.sh fork <release> E<n> "<D ids>" --from <lead>; status/waits.py. With no --epic the
@@ -76,6 +114,7 @@ import os
 import re
 import subprocess
 import sys
+from datetime import datetime
 from pathlib import Path
 
 
@@ -100,6 +139,12 @@ PUSH_MAX = 200
 MORE = " · more in chat"
 DETAILS, OPTIONS = "## Details", "## Options:"
 TEXT_HELP = "print the text of a posted next item under Next: too (a lead that starts fresh)"
+# The roll over limit of the lead (D51): a lead starts at about 64000 tokens; held under 150000 it
+# reads about a third of the 300000 tokens a step read on average before. EXPEDITION_ROLLOVER_AT
+# sets another limit.
+ROLLOVER_AT = 150000
+FACT_RE = re.compile(r"^(Q[1-9]\d*):\s*(\S.*)$")
+VOICE = "/caveman:ultracave"  # the voice line (SKILL.md, Voice); EXPEDITION_VOICE, as runner.sh
 
 EXAMPLES = {
     "post": 'lead/step.py v0.9.x post --title "The sidebar has no shortcut" --bullet "Owner: add one." < Q12-post.md',
@@ -107,6 +152,8 @@ EXAMPLES = {
     "compose": "lead/step.py v0.9.x compose D14 D15 --go --from Exp-0.9-L1",
     "go": "lead/step.py v0.9.x go E3 --from Exp-0.9-L1",
     "done": "lead/step.py v0.9.x done E3",
+    "handoff": 'lead/step.py v0.9.x handoff --roll --fact "Q12: Owner leans to option 2." < lead-block.md',
+    "start": "lead/step.py v0.9.x start --handoff .ai/plans/v0.9.x/owner/run/handoffs/handoff-2026-12-01-0930.md --from Exp-0.9-L2",
 }
 USAGES = {
     "post": 'lead/step.py <release> post [Q<n> | --title "<title>" [--bullet "<remark>"]] [--fact "<text>"]... [--new] '
@@ -117,6 +164,8 @@ USAGES = {
                '[--owner X] [--root PATH]',
     "go": "lead/step.py <release> go E<n> --from <lead> [--new] [--text] [--owner X] [--root PATH]",
     "done": "lead/step.py <release> done E<n> [--blocked] [--text] [--owner X] [--root PATH]",
+    "handoff": 'lead/step.py <release> handoff [--roll] [--fact "Q<n>: <text>"]... [--owner X] [--root PATH] < the block of the lead',
+    "start": "lead/step.py <release> start [--handoff <path>] [--from <lead>] [--owner X] [--root PATH]",
 }
 
 
@@ -336,6 +385,74 @@ def emit(*parts):
             print(p.rstrip("\n"))
 
 
+# --- the session of the lead (D51) ---
+
+def registry():
+    """The runner registry: EXPEDITION_REGISTRY, else ~/.claude/expedition-runners.json; {} when it
+    cannot be read."""
+    p = Path(os.environ.get("EXPEDITION_REGISTRY") or Path.home() / ".claude" / "expedition-runners.json")
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def lead_entry(reg, release):
+    """The lead entry of the release: key "lead", "releases" -> release; the top-level fields of
+    key "lead" only in a registry without "releases" (the old form), as run/name.py lead_folder."""
+    lead = reg.get("lead") if isinstance(reg.get("lead"), dict) else {}
+    if isinstance(lead.get("releases"), dict):
+        mine = lead["releases"].get(release)
+        return mine if isinstance(mine, dict) else {}
+    return lead
+
+
+def lead_session(release):
+    """The session id of the lead: CLAUDE_CODE_SESSION_ID, else the registry; "" when neither."""
+    sid = os.environ.get("CLAUDE_CODE_SESSION_ID", "").strip()
+    if sid:
+        return sid
+    sid = lead_entry(registry(), release).get("session")
+    return sid if isinstance(sid, str) else ""
+
+
+def rollover_at():
+    raw = os.environ.get("EXPEDITION_ROLLOVER_AT", "").strip()
+    if not raw:
+        return ROLLOVER_AT
+    if raw.isdigit():
+        return int(raw)
+    print(f"warning: EXPEDITION_ROLLOVER_AT={raw!r} is not a number of tokens; the limit is {ROLLOVER_AT}",
+          file=sys.stderr)
+    return ROLLOVER_AT
+
+
+def roll_line(release):
+    """The roll over line of record, or "" (no session, no transcript, at or under the limit). A
+    fault in the read gives no line: the record is written already and must not fail on it."""
+    try:
+        S = C.load("lib/sessions")
+        path = S.transcript(lead_session(release))
+        size = S.size(path) if path else 0
+    except Exception as e:  # the line is a hint; the record stands without it
+        print(f"warning: the size of the lead session is not known ({e}); no roll over line", file=sys.stderr)
+        return ""
+    if size <= rollover_at():
+        return ""
+    return f"Roll over due: {size // 1000}k. Say roll over, or go on."
+
+
+def running_runner(reg, release):
+    """The name of a runner entry of the release that is not stopped, or ""."""
+    for n, e in reg.items():
+        if n == "lead" or not isinstance(e, dict) or e.get("state") == "stopped":
+            continue
+        if e.get("kind", "runner") == "runner" and e.get("release") == release:
+            return n
+    return ""
+
+
 # --- the verbs ---
 
 def post(s, a):
@@ -468,7 +585,7 @@ def record(s, a):
     nxt = s.script("next", "queue/next.py")
     skip = next_id(nxt)
     w = s.waits(*(["--skip", skip] if skip else []), *new)
-    emit(ready, next_line(nxt, a.text), w)
+    emit(ready, next_line(nxt, a.text), roll_line(s.release), w)
 
 
 def next_stub(own, folder):
@@ -599,15 +716,185 @@ def done(s, a):
          "Push: " + push_line(s.release, f"{a.epic} {word}", new))
 
 
-VERBS = {"post": post, "record": record, "compose": compose, "go": go, "done": done}
+def stage_of(s):
+    """The value of the Stage line of status/report.py, "discuss" when it prints none. A read only:
+    a report that fails does not stop the handoff."""
+    r = subprocess.run([sys.executable, "-I", str(C.SCRIPTS / "status" / "report.py"), s.release,
+                        "--owner", s.owner, "--root", str(s.root)],
+                       stdin=subprocess.DEVNULL, capture_output=True, text=True)
+    m = re.search(r"^Stage: (.+)$", r.stdout or "", re.M)
+    return m.group(1).strip() if m else "discuss"
+
+
+def item_title(Q, text):
+    return next((f"Q{m.group(1)} {m.group(2)}" for m in map(Q.TITLE_RE.match, Q.body(text).split("\n")) if m), "")
+
+
+def handoff_text(s, path, stdin, nxt, held, w):
+    """The handoff of the lead (reference/formats.md, Handoff), from the files and stdin."""
+    Q = C.load("lib/queue")
+    S = C.load("lib/sessions")
+    reg = registry()
+    reg_path = os.environ.get("EXPEDITION_REGISTRY") or "~/.claude/expedition-runners.json"
+    rel = lambda p: str(Path(p).relative_to(s.folder)) if str(p).startswith(str(s.folder)) else str(p)
+    start_cmd = f"lead/step.py {s.release} start --handoff {path}"
+    nxt_path, _, nxt_body = nxt.rstrip("\n").partition("\n")
+    nxt_item = "" if nxt.strip() == "none" else (item_title(Q, nxt_body) or nxt_path.strip())
+    talk = [it for it in Q.items(s.folder) if Q.status_of(it) == "to-do" and posted(it["text"])]
+
+    runner = running_runner(reg, s.release)
+    if runner:
+        e = reg[runner]
+        run_line = f"- Runner: window `{runner}` (`{e.get('tmux') or '-'}`), uuid `{e.get('uuid') or '-'}`; registry `{reg_path}`"
+    else:
+        run_line = f"- Runner: none; registry `{reg_path}`"
+    sid = lead_session(s.release)
+    t = S.transcript(sid)
+    me = (S.name(t) if t else "") or lead_entry(reg, s.release).get("name") or "unknown"
+    writer = (f"- Writer: session `{me}` `{sid}`, so the next session can ask it or grep its transcript (`/recall`)."
+              if sid else f"- Writer: session `{me}`, id not known (no CLAUDE_CODE_SESSION_ID)")
+    state = [f"- Stage: {stage_of(s)}",
+             f"- Next: `/expedition discuss {s.release}`, then `{start_cmd}`; "
+             + (f"next item {nxt_item}" if nxt_item else "no item is to-do"),
+             run_line, writer]
+    sp = s.folder / C.STATUS_FILE
+    try:
+        data = json.loads(C.read(sp)) if sp.is_file() else {}
+    except ValueError as e:
+        raise Stop(f"{sp} is not JSON: {e}")
+    for ep in data.get("epics", []):
+        if ep.get("status") in ("in progress", "blocked"):
+            how = ep.get("reason") if ep.get("status") == "blocked" else ep.get("step")
+            state.append(f"- {ep.get('id')} {ep.get('status')}{f' ({how})' if how else ''}: {ep.get('name', '')}".rstrip(": "))
+    for it in talk:
+        state.append(f"- In talk: {item_title(Q, it['text']) or it['path'].name}, posted and `to-do`, `{rel(it['path'])}`")
+    if not talk:
+        state.append("- In talk: no item")
+    for block in (held.strip("\n"), w.strip("\n")):  # each its own paragraph, as the lead posts it
+        if block.strip():
+            state += ["", block]
+
+    if talk:
+        second = "Go on with the item in talk: " + ", ".join(item_title(Q, it["text"]) or it["path"].name for it in talk) + "."
+    elif nxt_item:
+        second = f"Post the next item: {nxt_item}."
+    else:
+        second = "No item is to-do: ask the owner what comes next."
+    voice = os.environ.get("EXPEDITION_VOICE", VOICE)
+    starter = ([voice] if voice else []) + [
+        f"/expedition discuss {s.release} Read reference/discuss.md, then run {start_cmd} in the same turn."]
+    out = [f"# Handoff: lead of {s.release}, {datetime.now():%Y-%m-%d %H:%M}", "", "## State", "", *state]
+    if stdin.strip():
+        out += ["", "## From the lead", "", stdin.strip("\n")]
+    out += ["", "## Next steps", "", f"1. Read `reference/discuss.md` and run `{start_cmd}` in the same turn.",
+            f"2. {second}",
+            "", "## References", "", f"- Release folder: `{s.folder}`",
+            *[f"- {(item_title(Q, it['text']) or it['path'].name).split(' ', 1)[0]}: `{rel(it['path'])}`" for it in talk],
+            "", "## Starter prompt", "", *starter]
+    return "\n".join(out) + "\n"
+
+
+def roll_script():
+    return os.environ.get("EXPEDITION_ROLLOVER_SH") or str(C.SCRIPTS.parent.parent / "roll-over" / "scripts" / "rollover.sh")
+
+
+def handoff(s, a):
+    Q = C.load("lib/queue")
+    facts = []
+    for f in a.fact:
+        m = FACT_RE.match(f.strip())
+        if not m:
+            s.parser.error(f'bad --fact "{f}": start it with the item it belongs to, like "Q12: Owner leans to option 2."')
+        one_line(f, "--fact")
+        if Q.find(s.folder, int(m.group(1)[1:])) is None:
+            die(f"{m.group(1)} is not in {s.folder / Q.QUEUE_DIR}; nothing written")
+        facts.append((m.group(1), m.group(2)))
+    stdin = read_stdin()
+    hdir = s.folder / C.HANDOFFS_DIR
+    stamp = f"{datetime.now():%Y-%m-%d-%H%M}"
+    path, n = hdir / f"handoff-{stamp}.md", 2
+    while path.exists():  # a second handoff in the same minute keeps the first
+        path, n = hdir / f"handoff-{stamp}-{n}.md", n + 1
+    path = path.resolve() if hdir.exists() else path
+    msg = f"docs(plan): {s.release} handoff of the lead"
+    s.plan(*[s.cmd("queue/item.py", "--fact", q, x) for q, x in facts],
+           s.cmd("queue/next.py"), s.cmd("status/waits.py", "--held"), s.cmd("status/waits.py"),
+           f"the handoff {path}, by hand", s.cmd("status/sync.py", "-m", msg),
+           f"{roll_script()} --handoff {path}" if a.roll else None)
+    for q, x in facts:
+        s.script("fact", "queue/item.py", "--fact", q, x, wrote=f"a note of {q}")
+    nxt = s.script("next", "queue/next.py")
+    held = s.waits("--held")
+    w = s.waits()
+
+    def write():  # the text too, so a status file that is not JSON gives the stop lines
+        text = handoff_text(s, path, stdin, nxt, held, w)
+        hdir.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+        if C.read(path) != text:
+            raise Stop(f"{path} reads back different from what was written")
+
+    s.own_step("handoff", write, wrote=f"the handoff {path}")
+    sync = s.script("sync", "status/sync.py", "-m", msg, wrote="the sync commit")
+    emit(str(path), sync, w)
+    if not a.roll:
+        return
+    sh = roll_script()
+    if not Path(sh).is_file():
+        print(f"No roll over script at {sh}: use the roll-over skill with the handoff {path}.")
+        return
+    cmd = [sh] if os.access(sh, os.X_OK) else ["bash", sh]
+    r = subprocess.run([*cmd, "--handoff", str(path)], stdin=subprocess.DEVNULL, capture_output=True, text=True)
+    emit(r.stdout, r.stderr)
+    if r.returncode == 3:  # not in a tmux pane: the script printed what to type by hand
+        return
+    if r.returncode:
+        print(f"The roll over did not start ({sh} exit {r.returncode}). The handoff is written: "
+              f"use the roll-over skill with {path}.", file=sys.stderr)
+        sys.exit(1)
+
+
+def start(s, a):
+    hp = None
+    if a.handoff:
+        hp = Path(a.handoff).expanduser()
+        if not hp.is_file():
+            die(f"no handoff at {hp}: give the path that lead/step.py {s.release} handoff printed; no LEAD line sent")
+    S = C.load("lib/sessions")
+    name = a.lead
+    if not name:
+        t = S.transcript(os.environ.get("CLAUDE_CODE_SESSION_ID", "").strip())
+        name = S.name(t) if t else ""
+    runner = running_runner(registry(), s.release)
+    s.plan(s.runner_cmd("send", "--confirm", s.release, f"LEAD {name}") if runner and name else None,
+           s.cmd("status/waits.py", "--held"), s.cmd("queue/next.py"), s.cmd("status/waits.py"))
+    sent = ""
+    if not name:
+        sent = (f"No LEAD line sent: the name of this session is not known. Give --from <name>, "
+                f"or name it with run/name.py {s.release} lead --apply.")
+    elif runner:
+        s.i += 1
+        cmd = [s.runner] if os.access(s.runner, os.X_OK) else ["bash", s.runner]
+        r = subprocess.run([*cmd, "send", "--confirm", s.release, f"LEAD {name}"],
+                           stdin=subprocess.DEVNULL, capture_output=True, text=True)
+        s.ran(None)
+        sent = (r.stdout.strip() if not r.returncode else
+                f"No LEAD line sent: {last_line(r)}. Send it: {s.runner_cmd('send', '--confirm', s.release, f'LEAD {name}')}")
+    held = s.waits("--held")
+    nxt = s.script("next", "queue/next.py")
+    w = s.waits()
+    emit(C.read(hp) if hp else "", sent, held, next_line(nxt, True), w)
+
+
+VERBS = {"post": post, "record": record, "compose": compose, "go": go, "done": done, "handoff": handoff, "start": start}
 
 
 def build():
-    ap = C.Parser(usage="lead/step.py <release> post|record|compose|go|done ...",
+    ap = C.Parser(usage="lead/step.py <release> post|record|compose|go|done|handoff|start ...",
                   examples=[EXAMPLES[v] for v in VERBS],
                   description="One command for each step of the lead (D49).")
     ap.add_argument("release")
-    sub = ap.add_subparsers(dest="verb", metavar="post|record|compose|go|done")
+    sub = ap.add_subparsers(dest="verb", metavar="post|record|compose|go|done|handoff|start")
     sub.required = True
     subs = {}
 
@@ -660,6 +947,14 @@ def build():
     p.add_argument("epic", metavar="E<n>")
     p.add_argument("--blocked", action="store_true")
     p.add_argument("--text", action="store_true", help=TEXT_HELP)
+
+    p = verb("handoff", "write the handoff of the lead; --roll starts the roll over")
+    p.add_argument("--roll", action="store_true")
+    p.add_argument("--fact", action="append", default=[], help='"Q<n>: <text>", a point of an item in talk')
+
+    p = verb("start", "the start of a fresh lead")
+    p.add_argument("--handoff")
+    p.add_argument("--from", dest="lead")
     return ap, subs
 
 

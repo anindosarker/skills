@@ -428,7 +428,7 @@ Not in this file: commands (`package.json`), code rules (coding standards), orch
 
 ## Handoff
 
-Written with the `write-handoff` skill.
+A runner writes its handoff with the `write-handoff` skill. The lead's handoff is written by `lead/step.py <release> handoff` (The handoff of the lead, below).
 
 - Attended stages (discuss, plan, triage): never written on your own. Only when the owner asks.
 - Unattended run: one file per run, `run/handoffs/handoff-<run start YYYY-MM-DD-HHMM>.md`. Create it with `write-handoff` at the first milestone boundary. Rewrite it in place at each later milestone boundary and at the end.
@@ -442,11 +442,19 @@ Written with the `write-handoff` skill.
   ```
 
 - No release line: the folder gives the release.
-- A handoff that a new lead session starts from ends with `## Starter prompt`: two lines, each typed as its own prompt, the voice line and then the stage command:
+- A handoff that a new lead session starts from ends with `## Starter prompt`: two lines, each typed as its own prompt, the voice line and then the stage command with one sentence that says to read the stage file and to run the start command in the same turn. `lead/step.py handoff` writes them:
 
   ```
   /caveman:ultracave
-  /expedition discuss <release> Read <handoff path> and continue.
+  /expedition discuss <release> Read reference/discuss.md, then run lead/step.py <release> start --handoff <handoff path> in the same turn.
   ```
 
-  The `roll-over` skill types each line as its own message; a person pastes them one at a time. The handoff of a roll over: [run.md](run.md), Roll over.
+  The `roll-over` skill types each line as its own message; a person pastes them one at a time.
+- The handoff of the lead (D51): `lead/step.py <release> handoff [--roll] [--fact "Q<n>: <text>"]...` writes it from the files, with the lead's block on stdin ([scripts.md](scripts.md), lead/step.py). The sections, in this order:
+  - `## State`: the four bullets above, then the epics that are `in progress` or `blocked`, the items in talk (posted and `to-do`), the held block and the Waits for you line.
+  - `## From the lead`: the block on stdin, unchanged: what only the lead knows, such as a talk that is in no item file, a lean of the owner, a gotcha, an idle agent. With nothing on stdin the section is left out.
+  - `## Next steps`: the start command, then the item in talk or the next item.
+  - `## References`: the release folder and the item files in talk.
+  - `## Starter prompt`: the two lines above.
+
+  The points of each item in talk go into its `## Notes` first, with one `--fact "Q<n>: <text>"` each, so they are in the item file before the conversation is cleared. The handoff of a roll over: [run.md](run.md), Roll over.

@@ -32,7 +32,7 @@ expedition/
   board/        6: README.md, dashboard.html, src/ (core.js, parts.js, views.js, style.css)
   example/      31: README.md, epic-messages.md, v1.0.x/owner/ (29)
   scripts/
-    lib/        8: common, status, ownership, grid, queue, decisions, specs, dashboard
+    lib/        9: common, status, ownership, grid, queue, decisions, specs, dashboard, sessions
     plan/       6: new_release, new_spec, milestone, task, process, find_rules
     queue/      3: item, next, list
     decisions/  4: close, supersede, hold, decider

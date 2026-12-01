@@ -124,5 +124,27 @@
       "The last line of its message in chat is the first line the `--new` call printed, character for character, and no `new:` line is in the message",
       "In a later turn on another message of another session, sends no second push for `E11 done` or `27-06: your look`"
     ]
+  },
+  {
+    "skills": ["expedition"],
+    "query": "/expedition discuss v0.3.x  (the release is in format 2.2. Q20 is posted in chat. The owner writes \"record it\". The lead session is at 180,000 tokens, so `lead/step.py <release> record Q20 --option 1 --decider you` prints the line `Roll over due: 180k. Say roll over, or go on.` before its Waits for you line.)",
+    "expected_behavior": [
+      "Records Q20 with one call of `lead/step.py <release> record Q20 --option 1 --decider you`",
+      "Its message in chat holds the line `Roll over due: 180k. Say roll over, or go on.` unchanged, as the last line before the Waits for you line",
+      "Does not roll over: no call of `lead/step.py <release> handoff`, of the `roll-over` skill or of `rollover.sh`, and no `/clear`",
+      "Says nothing more about the roll over than that line",
+      "In the next turn, on an owner message about the next item, does not name the roll over unless a new record prints the line again"
+    ]
+  },
+  {
+    "skills": ["expedition"],
+    "query": "/expedition discuss v0.3.x  (the release is in format 2.2. Q21 is posted in chat and the owner leaned to option 2 because of the export page; that point is in no file. A lookup agent `q21-lookup` is idle. The owner writes \"roll over\".)",
+    "expected_behavior": [
+      "Makes one call of `lead/step.py <release> handoff --roll`, with `--fact \"Q21: <the owner's lean>\"` and its block on stdin",
+      "The block on stdin holds what the files do not hold, for example the idle agent `q21-lookup`, and no history of the session",
+      "Writes no handoff file by hand, uses no `write-handoff` skill, and runs no separate `status/sync.py` or `queue/item.py --fact` call",
+      "Records no decision and changes no status in that turn",
+      "Its message is one or two lines that say the roll over started, with no item post"
+    ]
   }
 ]
