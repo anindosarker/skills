@@ -48,7 +48,10 @@ Copy and fill:
 - The owner looks at <preview address>.
 - Full checks, once per batch and before a release: <commands>.
 - Full checks at once for: a backend change, a migration, a new package, a new page.
+- A task that waits for the owner's look is news. The runner runs `lead/step.py <release> news --add "<task id>: your look" --add "What: <what>" --add "Where: <where>" --add "Check: <check>"`, sends the push, and sends no `NOTE <task id>: waits for the owner's look` line.
 ```
+
+The last line makes a look news (D54): the next command of the lead prints it in a `News:` block, and the lead posts the `Your look` message on top of its reply. Without that line, a look wakes the lead with the `NOTE` line, as in long work.
 
 ## Stop
 

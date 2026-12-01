@@ -161,7 +161,7 @@ No question at the end: the item ends with its `Say:` block, and the options are
   - The push of a done epic is sent by the runner, with the `Push:` line of `done E<n> --news`: the lead sends none for a `News:` block. The `DONE E<n>` row above is for a runner that reads the old text.
   - A "not sent" result of the tool is not tried again.
   - Each call records what it printed, so no entry is pushed twice.
-  - The runner sends `NOTE <task id>: waits for the owner's look` when a task starts to wait for the owner's look ([run.md](run.md), Epics): the lead's turn on that note sends its push and posts the `Your look: <task id>` message ([../templates/epic-messages.md](../templates/epic-messages.md)): what to look at, where, and what to check.
+  - The runner sends `NOTE <task id>: waits for the owner's look` when a task starts to wait for the owner's look ([run.md](run.md), Epics): the lead's turn on that note sends its push and posts the `Your look: <task id>` message ([../templates/epic-messages.md](../templates/epic-messages.md)): what to look at, where, and what to check. When the process file says a look is news (quick iteration, D54), the runner sends the push and stores the look with `news --add`: on a `News:` block with a look, the lead posts the `Your look` message on top of its reply and sends no push.
 - Release is a spec. The owner decides which epic it joins.
 
 ## Changing a decision

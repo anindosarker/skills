@@ -5,18 +5,18 @@ and on stdin; the verb runs the small scripts of today in their fixed order, as 
 way run/go.py runs its steps), so every check and every refusal of those scripts holds.
 
 Usage: python3 -I lead/step.py <release> post [Q<n> | --title "<title>" [--bullet "<remark>"]]
-           [--fact "<text>"]... [--new] [--text] < the two sections
-       python3 -I lead/step.py <release> post Q<n> [--fact "<text>"]... [--new] [--text]   (after an edit)
+           [--fact "<text>"]... [--new] [--text] [--full] < the two sections
+       python3 -I lead/step.py <release> post Q<n> [--fact "<text>"]... [--new] [--text] [--full]   (after an edit)
        python3 -I lead/step.py <release> record Q<n> --decider you|lead [--option <n>]
            [--title "<title>"] [--fact "<text>"]... [--files "a, b"] [--new-round] [--close | --backlog]
-           [--compose [--go] --from <lead>] [--new] [--text] < the body
+           [--compose [--go] --from <lead>] [--new] [--text] [--full] < the body
        python3 -I lead/step.py <release> compose <D ids> [--epic E<n>] [--go] --from <lead>
-           [--note "<text>"] [--new]
-       python3 -I lead/step.py <release> go E<n> --from <lead> [--new] [--text]
-       python3 -I lead/step.py <release> done E<n> [--blocked | --news] [--text]
+           [--note "<text>"] [--new] [--full]
+       python3 -I lead/step.py <release> go E<n> --from <lead> [--new] [--text] [--full]
+       python3 -I lead/step.py <release> done E<n> [--blocked | --news] [--text] [--full]
        python3 -I lead/step.py <release> handoff [--roll] [--fact "Q<n>: <text>"]... < the block of the lead
        python3 -I lead/step.py <release> start [--handoff <path>] [--from <lead>]
-       python3 -I lead/step.py <release> news
+       python3 -I lead/step.py <release> news [--add "<text>"]...
        Every verb also takes [--owner X] [--root PATH].
 
 post: files the item with queue/item.py Q when --title is given (post Q<n> stores an item that
@@ -30,7 +30,7 @@ edit tool, so the verb writes no section and runs the other steps (--fact, rende
 writing nothing, when the file has no "## Details" or no "## Options:" section: the item goes on
 stdin. The verb keeps no copy of a post and prints no diff: the lead writes the diff in chat from
 its edit. --text prints the heading line "# Q<n>. <title>" and the two sections of the file after
-the path (the owner's word restate). Prints the Q id, the path of the item file, the item with
+the path (the owner's word restate). Prints the Q id and the path of the item file on one line, the item with
 --text, the Waits for you line.
 
 record: queue/item.py --fact for each --fact; queue/item.py D "<title>" --source Q<n> with the
@@ -42,15 +42,17 @@ is the bullets of that option, word for word, and the title is the title of the 
 "Recommended:"; a body on stdin and --title replace them. Refused before anything is written:
 --compose with --close or --backlog, and an item whose "decision:" already is a decision of the
 same title (a second run after a stop); a second decision of an item takes another --title.
---decider takes you or lead only: queue/item.py D --source refuses agent. Prints the D id, the path
-of the decision file, the blocks of epics/overlap.py, the Next line, the roll over line, the Waits
+--decider takes you or lead only: queue/item.py D --source refuses agent. Prints the D id and the
+path of the decision file on one line, the blocks of epics/overlap.py, the Next line, the roll over line, the Waits
 for you line.
 
 The roll over line (D51), record only: the session of the lead is the id in CLAUDE_CODE_SESSION_ID,
 else "session" of the lead entry of the release in the registry (key "lead", "releases" ->
 "<release>"; the file EXPEDITION_REGISTRY, else ~/.claude/expedition-runners.json). Its size is
 the context of its last request (lib/sessions.py). Over the limit, one line directly before the
-Waits for you line: "Roll over due: <size in full thousands>k. Say roll over, or go on." The limit
+Waits for you line: "Roll over due: <size in full thousands>k. Say roll over, or go on." With items
+in talk (to-do items whose file has "## Details": posted and not closed) the line names their count
+(D54): "Roll over due: 210k, 2 items in talk. Say roll over, or go on." ("1 item in talk"). The limit
 is 150000 tokens, or EXPEDITION_ROLLOVER_AT: a lead starts at about 64000 tokens, and held under
 150000 it reads about a third of the 300000 a step read on average before (D51). No session, no
 transcript or a size at or under the limit: no line, and the record goes on. The script never rolls
@@ -85,16 +87,19 @@ compose: epics/new.py E<n> <D ids> (--go when given); epics/new.py E<n> --note w
 run/runner.sh fork <release> E<n> "<D ids>" --from <lead>; status/waits.py. With no --epic the
 epic is the next epic stub (the epic file with no row, which run/go.py wrote ahead), else the
 number after the highest epic file. Prints "Epic set: E<n>", one line "- D<n> <title>" for each
-decision, the line of runner.sh fork (the spec writer window), the Waits for you line.
+decision, the line of runner.sh fork (the spec writer window) without its line "nudge watcher
+running", the Waits for you line.
 
-go: run/go.py E<n> --from <lead>; queue/next.py; status/waits.py. Prints the line of run/go.py,
+go: run/go.py E<n> --from <lead>; queue/next.py; status/waits.py. Prints the line of run/go.py
+(without "; ran: ...; skipped: none" when no step was skipped; a failed step stops the verb),
 "Started: E<n>, specs <numbers>, <count> milestones", "Next:", the Waits for you line.
 
 done: reads the status of each milestone of the epic (status/data/status.json) and the lines under
 "## Attention" and "## Notes" of their trackers; queue/next.py; epics/overlap.py;
 status/waits.py --held; status/waits.py --new. Prints "E<n>: done" (or "E<n>: blocked" with
 --blocked, for a BLOCKED line), one line for each milestone with its status and its merge commit,
-the tracker lines, "Next:", the blocks of epics/overlap.py, the held block, the Waits for you line
+the tracker lines (the lines under "## Attention", and one line "Notes: <count>, <tracker path>" for
+each tracker with lines under "## Notes", in place of those lines), "Next:", the blocks of epics/overlap.py, the held block, the Waits for you line
 and its "new:" lines, and one "Push:" line: "<release>: E<n> done" (or blocked) and each "new:"
 entry joined by " · ", under 200 characters (the text after "Push: "), ending with "· more in
 chat" when a part does not fit. The lead sends the push with its own tool; the script sends nothing.
@@ -111,8 +116,15 @@ and the lead write it from two sessions. post, record, compose, go and start pri
 one block, "News:" on a line and then its lines, the older first, after their own lines and
 before the Waits for you line (record: before the roll over line), and remove the entries they
 printed: an entry is printed one time. news prints the entries the same way and removes them;
-with none it prints "News: none". handoff prints no news and removes none: the fresh lead gets it
+with none it prints "News: none". news --add "<text>" (D54) stores one entry of its own, each line
+of each --add a line of it ({"time", "lines"}, no "epic"), prints "News stored: <path>", and prints
+and removes no news: the runner of a quick iteration stores a look this way (the playbook). handoff prints no news and removes none: the fresh lead gets it
 from start. done without --news stores nothing.
+
+--full (post, record, compose, go, done) prints the output as before D54: the id and the path on
+two lines, the line "nudge watcher running", the parts ran: and skipped: of the line of run/go.py,
+the lines under "## Notes" of a tracker. The roll over line, the Next line, a News: block and the
+Waits for you line are the same with and without it.
 
 The Next line (D50), the same for record, go and done: "Next: none" when no item is to-do; "Next:
 <path>" and the text of the item below it when its file has no "## Details" (the item was never
@@ -162,6 +174,7 @@ PUSH_MAX = 200
 MORE = " · more in chat"
 DETAILS, OPTIONS = "## Details", "## Options:"
 TEXT_HELP = "print the text of a posted next item under Next: too (a lead that starts fresh)"
+FULL_HELP = "print the output as before D54: the id and the path on two lines, every line of the scripts"
 # The roll over limit of the lead (D51): a lead starts at about 64000 tokens; held under 150000 it
 # reads about a third of the 300000 tokens a step read on average before. EXPEDITION_ROLLOVER_AT
 # sets another limit.
@@ -177,20 +190,20 @@ EXAMPLES = {
     "compose": "lead/step.py v0.9.x compose D14 D15 --go --from Exp-0.9-L1",
     "go": "lead/step.py v0.9.x go E3 --from Exp-0.9-L1",
     "done": "lead/step.py v0.9.x done E3",
-    "news": "lead/step.py v0.9.x news",
+    "news": 'lead/step.py v0.9.x news; the runner, for a look: lead/step.py v0.9.x news --add "23-08: your look"',
     "handoff": 'lead/step.py v0.9.x handoff --roll --fact "Q12: Owner leans to option 2." < lead-block.md',
     "start": "lead/step.py v0.9.x start --handoff .ai/plans/v0.9.x/owner/run/handoffs/handoff-2026-12-01-0930.md --from Exp-0.9-L2",
 }
 USAGES = {
     "post": 'lead/step.py <release> post [Q<n> | --title "<title>" [--bullet "<remark>"]] [--fact "<text>"]... [--new] [--text] '
-            '[--owner X] [--root PATH] < the two sections (none after an edit of Q<n>)',
+            '[--full] [--owner X] [--root PATH] < the two sections (none after an edit of Q<n>)',
     "record": 'lead/step.py <release> record Q<n> --decider you|lead [--option <n>] [--title "<title>"] [--fact "<text>"]... '
-              '[--files "a, b"] [--new-round] [--close | --backlog] [--compose [--go] --from <lead>] [--new] [--text] [--owner X] [--root PATH] < the body',
+              '[--files "a, b"] [--new-round] [--close | --backlog] [--compose [--go] --from <lead>] [--new] [--text] [--full] [--owner X] [--root PATH] < the body',
     "compose": 'lead/step.py <release> compose <D ids> [--epic E<n>] [--go] --from <lead> [--note "<text>"] [--new] '
-               '[--owner X] [--root PATH]',
-    "go": "lead/step.py <release> go E<n> --from <lead> [--new] [--text] [--owner X] [--root PATH]",
-    "done": "lead/step.py <release> done E<n> [--blocked | --news] [--text] [--owner X] [--root PATH]",
-    "news": "lead/step.py <release> news [--owner X] [--root PATH]",
+               '[--full] [--owner X] [--root PATH]',
+    "go": "lead/step.py <release> go E<n> --from <lead> [--new] [--text] [--full] [--owner X] [--root PATH]",
+    "done": "lead/step.py <release> done E<n> [--blocked | --news] [--text] [--full] [--owner X] [--root PATH]",
+    "news": 'lead/step.py <release> news [--add "<text>"]... [--owner X] [--root PATH]',
     "handoff": 'lead/step.py <release> handoff [--roll] [--fact "Q<n>: <text>"]... [--owner X] [--root PATH] < the block of the lead',
     "start": "lead/step.py <release> start [--handoff <path>] [--from <lead>] [--owner X] [--root PATH]",
 }
@@ -422,6 +435,27 @@ def next_id(out):
     return m.group(1) if m else None
 
 
+def id_lines(ident, path, full):
+    """The id and the path of the file a verb wrote: one line "<id> <path>" (D54), two lines with --full."""
+    return [ident, str(path)] if full else [f"{ident} {path}"]
+
+
+def quiet(out, full):
+    """out without the line "nudge watcher running ..." of runner.sh (D54), unless --full: the
+    watcher runs as before, and the line only adds to what the lead reads again in each step."""
+    if full:
+        return out
+    return "\n".join(l for l in out.split("\n") if not l.startswith("nudge watcher running"))
+
+
+def go_short(line, full):
+    """The line of run/go.py without "; ran: ...; skipped: none" when no step was skipped (D54), unless
+    --full. A failed step stops run/go.py before this line, so a printed line has no failure."""
+    if full:
+        return line
+    return re.sub(r"; ran: [^;\n]*; skipped: none(?=\s*$)", "", line.rstrip("\n"))
+
+
 def emit(*parts):
     for p in parts:
         if p and p.strip():
@@ -525,9 +559,15 @@ def rollover_at():
     return ROLLOVER_AT
 
 
-def roll_line(release):
+def in_talk(Q, folder):
+    """The items in talk (D54): to-do items whose file has "## Details", posted and not closed."""
+    return [it for it in Q.items(folder) if Q.status_of(it) == "to-do" and posted(it["text"])]
+
+
+def roll_line(release, folder):
     """The roll over line of record, or "" (no session, no transcript, at or under the limit). A
-    fault in the read gives no line: the record is written already and must not fail on it."""
+    fault in the read gives no line: the record is written already and must not fail on it. With
+    items in talk the line names their count (D54)."""
     try:
         S = C.load("lib/sessions")
         path = S.transcript(lead_session(release))
@@ -537,7 +577,13 @@ def roll_line(release):
         return ""
     if size <= rollover_at():
         return ""
-    return f"Roll over due: {size // 1000}k. Say roll over, or go on."
+    try:
+        n = len(in_talk(C.load("lib/queue"), folder))
+    except Exception as e:  # the count is a hint too; the line comes without it
+        print(f"warning: the items in talk are not counted ({e})", file=sys.stderr)
+        n = 0
+    talk = f", {n} item{'' if n == 1 else 's'} in talk" if n else ""
+    return f"Roll over due: {size // 1000}k{talk}. Say roll over, or go on."
 
 
 def running_runner(reg, release):
@@ -606,7 +652,7 @@ def post(s, a):
         item = path.read_text(encoding="utf-8")
         head = next((l.strip() for l in Q.body(item).split("\n") if Q.TITLE_RE.match(l)), f"# {ident}.")
         text = f"{head}\n\n{file_sections(item)[0]}"
-    emit(ident, str(path), text, news_blocks(s.folder), w)
+    emit(*id_lines(ident, path, a.full), text, news_blocks(s.folder), w)
 
 
 def option_of(Q, ident, text, key):
@@ -692,14 +738,14 @@ def record(s, a):
         out.append(s.script("close", "decisions/close.py", ident, *(["--backlog"] if a.backlog else []),
                             wrote=f"{ident} closed"))
     s.script("render", "status/status.py", "render", wrote="the dashboard page")
-    emit(ident, str(path), *out)
+    emit(*id_lines(ident, path, a.full), *out)
     if a.compose:
-        compose_steps(s, [ident], e, a.go, a.lead, None)
+        compose_steps(s, [ident], e, a.go, a.lead, None, a.full)
     ready = s.script("overlap", "epics/overlap.py")
     nxt = s.script("next", "queue/next.py")
     skip = next_id(nxt)
     w = s.waits(*(["--skip", skip] if skip else []), *new)
-    emit(ready, next_line(nxt, a.text), news_blocks(s.folder), roll_line(s.release), w)
+    emit(ready, next_line(nxt, a.text), news_blocks(s.folder), roll_line(s.release, s.folder), w)
 
 
 def next_stub(own, folder):
@@ -720,8 +766,9 @@ def compose_plan(s, e, ids, go, lead, note):
             s.runner_cmd("fork", s.release, e, " ".join(ids), "--from", lead)]
 
 
-def compose_steps(s, ids, e, go, lead, note):
-    """The steps of compose for epic e; prints Epic set, the decision lines and the fork line."""
+def compose_steps(s, ids, e, go, lead, note, full=False):
+    """The steps of compose for epic e; prints Epic set, the decision lines and the fork line (without
+    the line "nudge watcher running" unless full)."""
     own = C.load("lib/ownership")
     s.script("epic file", "epics/new.py", e, *ids, *(["--go"] if go else []),
              wrote=f"the epic file {own.EPICS_DIR}/{e}.md (its rows{', go: given' if go else ''})")
@@ -732,7 +779,7 @@ def compose_steps(s, ids, e, go, lead, note):
     fork = s.runner_sh("fork", "fork", s.release, e, " ".join(ids), "--from", lead,
                        wrote="the spec writer window")
     s.warn = ""
-    emit(f"Epic set: {e}", *[f"- {d} {titles.get(int(d[1:]), '')}".rstrip() for d in ids], fork)
+    emit(f"Epic set: {e}", *[f"- {d} {titles.get(int(d[1:]), '')}".rstrip() for d in ids], quiet(fork, full))
     return e
 
 
@@ -747,7 +794,7 @@ def compose(s, a):
     e = a.epic or f"E{next_stub(C.load('lib/ownership'), s.folder)}"
     new = ["--new"] if a.new else []
     s.plan(*compose_plan(s, e, ids, a.go, a.lead, a.note), s.cmd("status/waits.py", *new))
-    compose_steps(s, ids, e, a.go, a.lead, a.note)
+    compose_steps(s, ids, e, a.go, a.lead, a.note, a.full)
     w = s.waits(*new)
     emit(news_blocks(s.folder), w)
 
@@ -772,25 +819,33 @@ def go(s, a):
     shown = m.group(1) if m else ", ".join(specs)
     nxt = s.script("next", "queue/next.py")
     w = s.waits(*new)
-    emit(line, f"Started: {a.epic}, specs {shown}, {len(ms)} milestones", next_line(nxt, a.text),
+    emit(go_short(quiet(line, a.full), a.full), f"Started: {a.epic}, specs {shown}, {len(ms)} milestones",
+         next_line(nxt, a.text),
          news_blocks(s.folder), w)
 
 
-def tracker_lines(folder, mid):
-    """The lines under "## Attention" and "## Notes" of the tracker of milestone mid."""
+def tracker_lines(folder, mid, full=False):
+    """The lines under "## Attention" and "## Notes" of the tracker of milestone mid. Without full
+    (D54), the lines under "## Notes" give one line "Notes: <count>, <tracker path>" in their place;
+    the lines under "## Attention" stay."""
     p = folder / C.TRACKERS_DIR / f"{mid}-tracker.md"
     if not p.is_file():
         return []
-    out, keep = [], False
+    out, keep, notes = [], None, 0
     for line, inside in C.fence_flags(C.read(p)):
         if not inside and line.startswith("## "):
-            keep = line.strip().rstrip(":") in ("## Attention", "## Notes")
-            if keep:
+            head = line.strip().rstrip(":")
+            keep = head if head in ("## Attention", "## Notes") else None
+            if keep and (full or keep == "## Attention"):
                 out.append(f"{mid} {line.strip()}")
             continue
         if keep and line.strip():
-            out.append(line.rstrip())
-    return out if any(not l.startswith(f"{mid} ## ") for l in out) else []
+            if keep == "## Notes" and not full:
+                notes += 1
+            else:
+                out.append(line.rstrip())
+    out = out if any(not l.startswith(f"{mid} ## ") for l in out) else []
+    return out + ([f"Notes: {notes}, {p}"] if notes else [])
 
 
 def push_line(release, head, new):
@@ -822,7 +877,7 @@ def done(s, a):
         extra = f", {m['reason']}" if m.get("reason") and m.get("status") != "done" else ""
         lines.append(f"- {m['id']}: {m.get('status', '')} {m.get('commit') or 'no merge commit'}{extra}")
     for m in ms:
-        lines += tracker_lines(s.folder, m["id"])
+        lines += tracker_lines(s.folder, m["id"], a.full)
     s.plan(s.cmd("queue/next.py"), s.cmd("epics/overlap.py"), s.cmd("status/waits.py", "--held"),
            s.cmd("status/waits.py", "--new"))
     nxt = s.script("next", "queue/next.py")
@@ -861,7 +916,7 @@ def handoff_text(s, path, stdin, nxt, held, w):
     start_cmd = f"lead/step.py {s.release} start --handoff {path}"
     nxt_path, _, nxt_body = nxt.rstrip("\n").partition("\n")
     nxt_item = "" if nxt.strip() == "none" else (item_title(Q, nxt_body) or nxt_path.strip())
-    talk = [it for it in Q.items(s.folder) if Q.status_of(it) == "to-do" and posted(it["text"])]
+    talk = in_talk(Q, s.folder)
 
     runner = running_runner(reg, s.release)
     if runner:
@@ -1008,7 +1063,22 @@ def start(s, a):
 
 
 def news(s, a):
-    emit(news_blocks(s.folder) or "News: none")
+    if not a.add:
+        emit(news_blocks(s.folder) or "News: none")
+        return
+    # --add (D54): one entry of news, each line of each --add a line of it; the runner of a quick
+    # iteration stores a look this way. It prints no news and removes none: the lead gets it.
+    lines = [l.rstrip() for v in a.add for l in v.replace("\r\n", "\n").split("\n") if l.strip()]
+    if not lines:
+        s.parser.error('--add needs text, like --add "23-08: your look"')
+    if any("\u2014" in l for l in lines):
+        die("--add contains an em dash; nothing written")
+    entry = {"time": f"{datetime.now():%Y-%m-%d %H:%M}", "lines": lines}
+    try:
+        news_change(s.folder, lambda entries: (entries + [entry], None))
+    except (OSError, Stop) as e:
+        die(f"the news is not stored ({e}); nothing else written. Run the command again, or send the lines to the lead")
+    print(f"News stored: {s.folder / NEWS_FILE}")
 
 
 VERBS = {"post": post, "record": record, "compose": compose, "go": go, "done": done, "handoff": handoff, "start": start,
@@ -1038,6 +1108,7 @@ def build():
     p.add_argument("--fact", action="append", default=[])
     p.add_argument("--new", action="store_true")
     p.add_argument("--text", action="store_true", help="print the whole item from the file (the word restate)")
+    p.add_argument("--full", action="store_true", help=FULL_HELP)
 
     p = verb("record", "record a decision from an item")
     p.add_argument("item", metavar="Q<n>")
@@ -1055,6 +1126,7 @@ def build():
     p.add_argument("--from", dest="lead")
     p.add_argument("--new", action="store_true")
     p.add_argument("--text", action="store_true", help=TEXT_HELP)
+    p.add_argument("--full", action="store_true", help=FULL_HELP)
 
     p = verb("compose", "start an epic and its spec writer")
     p.add_argument("ids", nargs="+", metavar="D<n>")
@@ -1063,18 +1135,21 @@ def build():
     p.add_argument("--from", dest="lead", required=True)
     p.add_argument("--note")
     p.add_argument("--new", action="store_true")
+    p.add_argument("--full", action="store_true", help=FULL_HELP)
 
     p = verb("go", "the go of an epic")
     p.add_argument("epic", metavar="E<n>")
     p.add_argument("--from", dest="lead", required=True)
     p.add_argument("--new", action="store_true")
     p.add_argument("--text", action="store_true", help=TEXT_HELP)
+    p.add_argument("--full", action="store_true", help=FULL_HELP)
 
     p = verb("done", "the report of a done or blocked epic")
     p.add_argument("epic", metavar="E<n>")
     p.add_argument("--blocked", action="store_true")
     p.add_argument("--news", action="store_true", help="store the report as news for the lead (the runner)")
     p.add_argument("--text", action="store_true", help=TEXT_HELP)
+    p.add_argument("--full", action="store_true", help=FULL_HELP)
 
     p = verb("handoff", "write the handoff of the lead; --roll starts the roll over")
     p.add_argument("--roll", action="store_true")
@@ -1084,7 +1159,8 @@ def build():
     p.add_argument("--handoff")
     p.add_argument("--from", dest="lead")
 
-    verb("news", "print the news of done epics and remove it")
+    p = verb("news", "print the news and remove it; --add stores one entry")
+    p.add_argument("--add", action="append", default=[], help='a line of news, like "23-08: your look"')
     return ap, subs
 
 
