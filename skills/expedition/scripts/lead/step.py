@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """One command for each step of the lead (D49): post an item, record a decision, compose an epic,
-the go of an epic, the report of a done epic, the handoff and the start of a lead (D51). The lead gives the judged parts one time, as flags
+the go of an epic, the report of a done epic, the handoff and the start of a lead, the news (D51). The lead gives the judged parts one time, as flags
 and on stdin; the verb runs the small scripts of today in their fixed order, as subprocesses (the
 way run/go.py runs its steps), so every check and every refusal of those scripts holds.
 
@@ -12,9 +12,10 @@ Usage: python3 -I lead/step.py <release> post [Q<n> | --title "<title>" [--bulle
        python3 -I lead/step.py <release> compose <D ids> [--epic E<n>] [--go] --from <lead>
            [--note "<text>"] [--new]
        python3 -I lead/step.py <release> go E<n> --from <lead> [--new] [--text]
-       python3 -I lead/step.py <release> done E<n> [--blocked] [--text]
+       python3 -I lead/step.py <release> done E<n> [--blocked | --news] [--text]
        python3 -I lead/step.py <release> handoff [--roll] [--fact "Q<n>: <text>"]... < the block of the lead
        python3 -I lead/step.py <release> start [--handoff <path>] [--from <lead>]
+       python3 -I lead/step.py <release> news
        Every verb also takes [--owner X] [--root PATH].
 
 post: files the item with queue/item.py Q when --title is given (post Q<n> stores an item that
@@ -90,6 +91,21 @@ the tracker lines, "Next:", the blocks of epics/overlap.py, the held block, the 
 and its "new:" lines, and one "Push:" line: "<release>: E<n> done" (or blocked) and each "new:"
 entry joined by " · ", under 200 characters (the text after "Push: "), ending with "· more in
 chat" when a part does not fit. The lead sends the push with its own tool; the script sends nothing.
+With --news (the runner, when every milestone of the epic has merged; D51) it prints the same and
+also stores the report as one entry of the news file (below). --news with --blocked is a usage
+error: a blocked run still wakes the lead with a BLOCKED line.
+
+The news (D51): status/data/news.json holds {"entries": [{"time", "epic", "lines"}]}; "lines" are
+the lines of the report of done --news: the head line, the milestone lines, the tracker lines, the
+blocks of epics/overlap.py and the held block (not the Next line, the Waits for you line or the
+Push line). The file is local, git-ignored by the status/data/* line of .gitignore. It is read,
+changed and written under the release's write lock (status/data/.ids.lock), because the runner
+and the lead write it from two sessions. post, record, compose, go and start print each entry as
+one block, "News:" on a line and then its lines, the older first, after their own lines and
+before the Waits for you line (record: before the roll over line), and remove the entries they
+printed: an entry is printed one time. news prints the entries the same way and removes them;
+with none it prints "News: none". handoff prints no news and removes none: the fresh lead gets it
+from start. done without --news stores nothing.
 
 The Next line (D50), the same for record, go and done: "Next: none" when no item is to-do; "Next:
 <path>" and the text of the item below it when its file has no "## Details" (the item was never
@@ -144,6 +160,7 @@ TEXT_HELP = "print the text of a posted next item under Next: too (a lead that s
 # sets another limit.
 ROLLOVER_AT = 150000
 FACT_RE = re.compile(r"^(Q[1-9]\d*):\s*(\S.*)$")
+NEWS_FILE = "status/data/news.json"  # the report of a done epic, until a verb of the lead prints it (D51)
 VOICE = "/caveman:ultracave"  # the voice line (SKILL.md, Voice); EXPEDITION_VOICE, as runner.sh
 
 EXAMPLES = {
@@ -152,6 +169,7 @@ EXAMPLES = {
     "compose": "lead/step.py v0.9.x compose D14 D15 --go --from Exp-0.9-L1",
     "go": "lead/step.py v0.9.x go E3 --from Exp-0.9-L1",
     "done": "lead/step.py v0.9.x done E3",
+    "news": "lead/step.py v0.9.x news",
     "handoff": 'lead/step.py v0.9.x handoff --roll --fact "Q12: Owner leans to option 2." < lead-block.md',
     "start": "lead/step.py v0.9.x start --handoff .ai/plans/v0.9.x/owner/run/handoffs/handoff-2026-12-01-0930.md --from Exp-0.9-L2",
 }
@@ -163,7 +181,8 @@ USAGES = {
     "compose": 'lead/step.py <release> compose <D ids> [--epic E<n>] [--go] --from <lead> [--note "<text>"] [--new] '
                '[--owner X] [--root PATH]',
     "go": "lead/step.py <release> go E<n> --from <lead> [--new] [--text] [--owner X] [--root PATH]",
-    "done": "lead/step.py <release> done E<n> [--blocked] [--text] [--owner X] [--root PATH]",
+    "done": "lead/step.py <release> done E<n> [--blocked | --news] [--text] [--owner X] [--root PATH]",
+    "news": "lead/step.py <release> news [--owner X] [--root PATH]",
     "handoff": 'lead/step.py <release> handoff [--roll] [--fact "Q<n>: <text>"]... [--owner X] [--root PATH] < the block of the lead',
     "start": "lead/step.py <release> start [--handoff <path>] [--from <lead>] [--owner X] [--root PATH]",
 }
@@ -385,6 +404,49 @@ def emit(*parts):
             print(p.rstrip("\n"))
 
 
+# --- the news of a done epic (D51) ---
+
+def news_change(folder, change):
+    """Read the entries of the news file, write change(entries) back, both under the release's
+    write lock; returns what change returned beside the new list. A file that is not JSON counts
+    as no entry, with a warning: the news is a hint, the verb goes on."""
+    p = folder / NEWS_FILE
+    with open(C.lock_file(folder), "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            entries = []
+            if p.is_file():
+                try:
+                    data = json.loads(C.read(p))
+                    entries = [e for e in data.get("entries", []) if isinstance(e, dict)]
+                except (ValueError, AttributeError) as e:
+                    print(f"warning: {p} is not news JSON ({e}); its entries are dropped", file=sys.stderr)
+            entries, out = change(entries)
+            p.write_text(json.dumps({"entries": entries}, indent=2) + "\n", encoding="utf-8")
+            if json.loads(C.read(p)).get("entries") != entries:
+                raise Stop(f"{p} reads back different from what was written")
+        finally:
+            fcntl.flock(lock, fcntl.LOCK_UN)
+    return out
+
+
+def add_news(folder, epic, lines):
+    entry = {"time": f"{datetime.now():%Y-%m-%d %H:%M}", "epic": epic, "lines": lines}
+    news_change(folder, lambda entries: (entries + [entry], None))
+
+
+def news_blocks(folder):
+    """The stored entries as "News:" blocks, the older first, and removes them: "" when none."""
+    if not (folder / NEWS_FILE).is_file():
+        return ""
+    try:
+        got = news_change(folder, lambda entries: ([], entries))
+    except Stop as e:  # the news is a hint: the verb has done its steps and goes on
+        print(f"warning: the news is not read ({e})", file=sys.stderr)
+        return ""
+    return "\n".join("\n".join(["News:", *e.get("lines", [])]) for e in got)
+
+
 # --- the session of the lead (D51) ---
 
 def registry():
@@ -492,7 +554,7 @@ def post(s, a):
     s.own_step("sections", store, wrote=f"the two sections of {ident}")
     s.script("render", "status/status.py", "render", wrote="the dashboard page")
     w = s.waits("--skip", ident, *new)
-    emit(ident, str(path), w)
+    emit(ident, str(path), news_blocks(s.folder), w)
 
 
 def option_of(Q, ident, text, key):
@@ -585,7 +647,7 @@ def record(s, a):
     nxt = s.script("next", "queue/next.py")
     skip = next_id(nxt)
     w = s.waits(*(["--skip", skip] if skip else []), *new)
-    emit(ready, next_line(nxt, a.text), roll_line(s.release), w)
+    emit(ready, next_line(nxt, a.text), news_blocks(s.folder), roll_line(s.release), w)
 
 
 def next_stub(own, folder):
@@ -634,7 +696,8 @@ def compose(s, a):
     new = ["--new"] if a.new else []
     s.plan(*compose_plan(s, e, ids, a.go, a.lead, a.note), s.cmd("status/waits.py", *new))
     compose_steps(s, ids, e, a.go, a.lead, a.note)
-    emit(s.waits(*new))
+    w = s.waits(*new)
+    emit(news_blocks(s.folder), w)
 
 
 def milestones_of(folder, e):
@@ -657,7 +720,8 @@ def go(s, a):
     shown = m.group(1) if m else ", ".join(specs)
     nxt = s.script("next", "queue/next.py")
     w = s.waits(*new)
-    emit(line, f"Started: {a.epic}, specs {shown}, {len(ms)} milestones", next_line(nxt, a.text), w)
+    emit(line, f"Started: {a.epic}, specs {shown}, {len(ms)} milestones", next_line(nxt, a.text),
+         news_blocks(s.folder), w)
 
 
 def tracker_lines(folder, mid):
@@ -695,6 +759,8 @@ def push_line(release, head, new):
 def done(s, a):
     if not E_RE.match(a.epic):
         s.parser.error(f"bad epic '{a.epic}', expected like E3")
+    if a.blocked and a.news:
+        s.parser.error("--news goes with a done epic only: a blocked run wakes the lead with a BLOCKED line")
     word = "blocked" if a.blocked else "done"
     ms = sorted(milestones_of(s.folder, a.epic), key=lambda m: (C.num_key(m.get("spec")), m.get("number") or 0))
     if not ms:
@@ -712,6 +778,9 @@ def done(s, a):
     held = s.waits("--held")
     w = s.waits("--new")
     new = [l[len("new: "):] for l in w.splitlines() if l.startswith("new: ")]
+    if a.news:
+        stored = [l for part in ("\n".join(lines), ready, held) for l in part.rstrip("\n").split("\n") if l.strip()]
+        s.own_step("news", lambda: add_news(s.folder, a.epic, stored), wrote=f"the news of {a.epic}")
     emit("\n".join(lines), next_line(nxt, a.text), ready, held, w,
          "Push: " + push_line(s.release, f"{a.epic} {word}", new))
 
@@ -883,18 +952,23 @@ def start(s, a):
     held = s.waits("--held")
     nxt = s.script("next", "queue/next.py")
     w = s.waits()
-    emit(C.read(hp) if hp else "", sent, held, next_line(nxt, True), w)
+    emit(C.read(hp) if hp else "", sent, held, next_line(nxt, True), news_blocks(s.folder), w)
 
 
-VERBS = {"post": post, "record": record, "compose": compose, "go": go, "done": done, "handoff": handoff, "start": start}
+def news(s, a):
+    emit(news_blocks(s.folder) or "News: none")
+
+
+VERBS = {"post": post, "record": record, "compose": compose, "go": go, "done": done, "handoff": handoff, "start": start,
+         "news": news}
 
 
 def build():
-    ap = C.Parser(usage="lead/step.py <release> post|record|compose|go|done|handoff|start ...",
+    ap = C.Parser(usage="lead/step.py <release> post|record|compose|go|done|handoff|start|news ...",
                   examples=[EXAMPLES[v] for v in VERBS],
                   description="One command for each step of the lead (D49).")
     ap.add_argument("release")
-    sub = ap.add_subparsers(dest="verb", metavar="post|record|compose|go|done|handoff|start")
+    sub = ap.add_subparsers(dest="verb", metavar="post|record|compose|go|done|handoff|start|news")
     sub.required = True
     subs = {}
 
@@ -946,6 +1020,7 @@ def build():
     p = verb("done", "the report of a done or blocked epic")
     p.add_argument("epic", metavar="E<n>")
     p.add_argument("--blocked", action="store_true")
+    p.add_argument("--news", action="store_true", help="store the report as news for the lead (the runner)")
     p.add_argument("--text", action="store_true", help=TEXT_HELP)
 
     p = verb("handoff", "write the handoff of the lead; --roll starts the roll over")
@@ -955,6 +1030,8 @@ def build():
     p = verb("start", "the start of a fresh lead")
     p.add_argument("--handoff")
     p.add_argument("--from", dest="lead")
+
+    verb("news", "print the news of done epics and remove it")
     return ap, subs
 
 
