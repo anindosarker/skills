@@ -758,7 +758,10 @@ def handoff_text(s, path, stdin, nxt, held, w):
              + (f"next item {nxt_item}" if nxt_item else "no item is to-do"),
              run_line, writer]
     sp = s.folder / C.STATUS_FILE
-    data = json.loads(C.read(sp)) if sp.is_file() else {}
+    try:
+        data = json.loads(C.read(sp)) if sp.is_file() else {}
+    except ValueError as e:
+        raise Stop(f"{sp} is not JSON: {e}")
     for ep in data.get("epics", []):
         if ep.get("status") in ("in progress", "blocked"):
             how = ep.get("reason") if ep.get("status") == "blocked" else ep.get("step")
@@ -772,7 +775,7 @@ def handoff_text(s, path, stdin, nxt, held, w):
             state += ["", block]
 
     if talk:
-        second = "Go on with the item in talk: " + ", ".join(item_title(Q, it["text"]) for it in talk) + "."
+        second = "Go on with the item in talk: " + ", ".join(item_title(Q, it["text"]) or it["path"].name for it in talk) + "."
     elif nxt_item:
         second = f"Post the next item: {nxt_item}."
     else:
@@ -786,7 +789,7 @@ def handoff_text(s, path, stdin, nxt, held, w):
     out += ["", "## Next steps", "", f"1. Read `reference/discuss.md` and run `{start_cmd}` in the same turn.",
             f"2. {second}",
             "", "## References", "", f"- Release folder: `{s.folder}`",
-            *[f"- {item_title(Q, it['text']).split(' ', 1)[0]}: `{rel(it['path'])}`" for it in talk],
+            *[f"- {(item_title(Q, it['text']) or it['path'].name).split(' ', 1)[0]}: `{rel(it['path'])}`" for it in talk],
             "", "## Starter prompt", "", *starter]
     return "\n".join(out) + "\n"
 
@@ -823,9 +826,9 @@ def handoff(s, a):
     nxt = s.script("next", "queue/next.py")
     held = s.waits("--held")
     w = s.waits()
-    text = handoff_text(s, path, stdin, nxt, held, w)
 
-    def write():
+    def write():  # the text too, so a status file that is not JSON gives the stop lines
+        text = handoff_text(s, path, stdin, nxt, held, w)
         hdir.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
         if C.read(path) != text:
