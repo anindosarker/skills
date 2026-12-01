@@ -49,6 +49,7 @@ For any session that is about to run a command of the skill: how to run them, th
 - `status/report.py <release>`: state and gaps.
 - `status/progress.py <release>`: the progress reply for the owner (formats.md, Progress reply and reports).
 - `status/waits.py <release> [--new] [--skip <id>]`, `--held`: the Waits for you line under each message of the lead, and the held block.
+- `status/tokens.py <release> [--days <n> | --since <YYYY-MM-DD>] [--sessions]`: the tokens of each role for each day, from the session transcripts; writes nothing.
 - The runner's own: `run/runs.py` (the run id record) and `run/check.py` (the wake check).
 
 ## Each script
@@ -458,6 +459,17 @@ For any session that is about to run a command of the skill: how to run them, th
 - Does: builds the rows of the dashboard data at each call and prints the Waits for you line, or nothing when nothing waits and nothing is held ([formats.md](formats.md), Waits for you line). A ready decision with `decider: lead` or `decider: agent` has no entry: the lead starts it. `--skip <id>` leaves out the entries of one id. `--new` adds one line `new: <entry>` for each entry the call before did not print. The first two forms record the keys of what they printed in `status/data/waits.json` (git-ignored). `--held` prints the held block and reads and writes no key.
 - Refuses `--held` with `--skip`.
 - When: once for each message of the lead to the owner, with no flag in a turn the owner started and with `--new` in every other turn; `--held` in the first message of a session and in the message that reports a done epic (a `News:` block, or `DONE E<n>`) ([discuss.md](discuss.md), Discussing items, Waits for you line)
+
+### status/tokens.py
+
+- Command: `python3 -I <skill>/scripts/status/tokens.py v0.<n>.x [--days <n> | --since <YYYY-MM-DD>] [--sessions]`
+- Does: read-only. It finds the sessions of the release: the runners and spec writers of the registry with that release (`kind: fork` is a spec writer, `kind: runner` or no kind a runner), the lead session of the registry and each other transcript in its transcript folder with a lead name of the release (`<code>-<x.y>-L<n>`, or the old form `<release> lead ...`), and the sub-agents of each (`<session id>/subagents/agent-*.jsonl`, the agents of Workflow runs too). It reads each transcript with `lib/sessions.py`: one request for each `message.id`, its tokens the four usage numbers added, its day the local date of its timestamp.
+- Prints one line for each day and role (`lead`, `runner`, `spec writer`, `agents of lead`, `agents of runner`, `agents of spec writer`), the newest day first, then one `total` line for each role: the sessions, the requests, the tokens and the largest context. `--days <n>`: the last `<n>` days, today included (default 7). `--since <YYYY-MM-DD>`: the days from that date. `--sessions`: one line for each session in place of the roles, with its name and its role.
+- The last lines say how many sessions of the registry have no transcript, and how many Workflow runs are not counted because no agent of the run has a transcript with usage.
+- Reads the usage, the model, the time and the name lines only, never the text of a message. Writes no file and gives no price in money. Refuses `--days` with `--since` (exit 2).
+- Env (tests): `EXPEDITION_REGISTRY`, `EXPEDITION_PROJECTS`.
+- Example: `python3 -I <skill>/scripts/status/tokens.py v2.1.x --days 2`
+- When: the owner or the lead asks what each role spends in tokens
 
 ### run/guard.py
 
