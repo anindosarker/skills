@@ -408,8 +408,9 @@ def emit(*parts):
 
 def news_change(folder, change):
     """Read the entries of the news file, write change(entries) back, both under the release's
-    write lock; returns what change returned beside the new list. A file that is not JSON counts
-    as no entry, with a warning: the news is a hint, the verb goes on."""
+    write lock; returns what change returned beside the new list. A file that is not JSON, or an
+    "entries" that is not a list, counts as no entry, with a warning: the news is a hint, the verb
+    goes on."""
     p = folder / NEWS_FILE
     with open(C.lock_file(folder), "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
@@ -418,7 +419,10 @@ def news_change(folder, change):
             if p.is_file():
                 try:
                     data = json.loads(C.read(p))
-                    entries = [e for e in data.get("entries", []) if isinstance(e, dict)]
+                    got = data.get("entries", [])
+                    if not isinstance(got, list):
+                        raise ValueError('"entries" is not a list')
+                    entries = [e for e in got if isinstance(e, dict)]
                 except (ValueError, AttributeError) as e:
                     print(f"warning: {p} is not news JSON ({e}); its entries are dropped", file=sys.stderr)
             entries, out = change(entries)
@@ -436,15 +440,22 @@ def add_news(folder, epic, lines):
 
 
 def news_blocks(folder):
-    """The stored entries as "News:" blocks, the older first, and removes them: "" when none."""
-    if not (folder / NEWS_FILE).is_file():
-        return ""
+    """The stored entries as "News:" blocks, the older first, and removes them: "" when none.
+    Any error (a file that cannot be read or written, a bad entry) gives one warning on stderr and
+    "": the verb has done its steps and still prints its own lines and the Waits for you line."""
     try:
+        if not (folder / NEWS_FILE).is_file():
+            return ""
         got = news_change(folder, lambda entries: ([], entries))
-    except Stop as e:  # the news is a hint: the verb has done its steps and goes on
+        blocks = []
+        for e in got:
+            lines = e.get("lines")
+            lines = [l for l in lines if isinstance(l, str)] if isinstance(lines, list) else []
+            blocks.append("\n".join(["News:", *lines]))
+        return "\n".join(blocks)
+    except Exception as e:  # the news is a hint: the verb has done its steps and goes on
         print(f"warning: the news is not read ({e})", file=sys.stderr)
         return ""
-    return "\n".join("\n".join(["News:", *e.get("lines", [])]) for e in got)
 
 
 # --- the session of the lead (D51) ---
