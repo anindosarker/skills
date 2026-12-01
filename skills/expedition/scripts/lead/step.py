@@ -60,8 +60,9 @@ start --handoff <path> in the same turn); status/sync.py. Prints the path on its
 line of the sync, the Waits for you line. With --roll it then runs the roll over script with
 --handoff <path> and prints its output: EXPEDITION_ROLLOVER_SH, else scripts/rollover.sh of the
 skill roll-over beside this skill. No such script: one line that says to use the roll-over skill
-with the handoff; exit 0. A script that fails: its output, one line, exit 1 (the handoff is
-written). A --fact that does not start with "Q<n>: " is a usage error; nothing is written.
+with the handoff; exit 0. Exit 3 of the script (not in a tmux pane): its output only, which says
+what to type by hand; exit 0. A script that fails otherwise: its output, one line, exit 1 (the
+handoff is written). A --fact that does not start with "Q<n>: " is a usage error; nothing is written.
 
 start (D51): types "LEAD <name>" into the running runner of the release (a runner entry of the
 release in the registry that is not stopped) with run/runner.sh send --confirm; <name> is --from,
@@ -842,6 +843,8 @@ def handoff(s, a):
     cmd = [sh] if os.access(sh, os.X_OK) else ["bash", sh]
     r = subprocess.run([*cmd, "--handoff", str(path)], stdin=subprocess.DEVNULL, capture_output=True, text=True)
     emit(r.stdout, r.stderr)
+    if r.returncode == 3:  # not in a tmux pane: the script printed what to type by hand
+        return
     if r.returncode:
         print(f"The roll over did not start ({sh} exit {r.returncode}). The handoff is written: "
               f"use the roll-over skill with {path}.", file=sys.stderr)
