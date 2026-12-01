@@ -23,7 +23,8 @@ The loop prompt must be safe to fire at any time. Loop: the loop skill with no i
    - A tick with work (a mark, a merge, a launch) reports one line per action.
    - A tick that marks or merges nothing ends with exactly one line: `tick <HH:MM>: <milestone> <stage>, ..., <milestone> waiting on <dep>. Next <HH:MM>.` No table, no per-milestone bullets, no restating what was read.
    - No plan script commits by itself, and the release folder has uncommitted changes until the next sync: do not expect a commit after a status change or any other plan script; never `git checkout --`, `git restore` or `git stash` on the release folder. A mark other than `merge` and `launch` makes no commit; `launch` runs the sync first when the release folder has uncommitted changes. Before a launch of a milestone the runner added itself, and before a roll over: `status/sync.py <release>` ([run.md](run.md), Status and tasks).
-   - A line goes to the lead only when the lead has to act on it: `DONE`, `BLOCKED`, `NOTE <task id>: waits for the owner's look`, and `NOTE <id>: <one line>` when the meaning of an id changes ([run.md](run.md), Epics). Never sent: a merge, a launch, a ticked box, a status, an ack.
+   - A line goes to the lead only when the lead has to act on it: `BLOCKED`, `NOTE <task id>: waits for the owner's look`, and `NOTE <id>: <one line>` when the meaning of an id changes ([run.md](run.md), Epics). Never sent: a merge, a launch, a ticked box, a status, an ack.
+   - When every milestone of an epic has merged: no `DONE` line. Run `lead/step.py <release> done E<n> --news` and send its `Push:` line with `PushNotification`; with no such tool, no push and nothing said about it. The report waits as news for the next command of the lead. `DONE` stays a valid line that a lead handles as before ([run.md](run.md), Epics).
 
 ## Environment blockers
 

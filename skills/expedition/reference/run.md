@@ -34,7 +34,7 @@ The release's `process.md` (`.ai/plans/<release>/<owner>/process.md`) holds the 
 
 ## Epics
 
-- A line goes to the lead only when the lead has to act on it; everything else is in the status file, the tracker or the epic file. The lines to the lead are five: `DONE`, `BLOCKED`, `SPECS` (from the spec writer), `NOTE <task id>: waits for the owner's look` and `NOTE <id>: <one line>` when the meaning of an id changes, all below. Never sent: a merge, a launch, a ticked box, a status, an ack, a reply that only confirms a line the lead typed.
+- A line goes to the lead only when the lead has to act on it; everything else is in the status file, the tracker or the epic file. The lines the runner sends the lead are three: `BLOCKED`, `NOTE <task id>: waits for the owner's look` and `NOTE <id>: <one line>` when the meaning of an id changes, all below; `SPECS` is the line of the spec writer. A done epic is no line: the runner runs its report as news (below). Never sent: a merge, a launch, a ticked box, a status, an ack, a reply that only confirms a line the lead typed.
 - Messages, one line each, nothing else in a message:
   - Lead to runner: `HELLO from <lead session name>`, typed by `run/runner.sh send --confirm` from a lead that starts fresh on a release with a live runner. No work starts. No reply: `run/runner.sh send --confirm` shows the lead that the line arrived.
   - Lead to runner: `RUN E<n> <release folder> epic <release folder>/plan/epics/E<n>.md from <lead session name>`, typed into the runner window by `run/runner.sh send` (as `ultracode RUN ...`, so the turn is opted in to the Workflow tool)
@@ -42,8 +42,9 @@ The release's `process.md` (`.ai/plans/<release>/<owner>/process.md`) holds the 
   - Lead to runner, typed: `SKIP <spec number>`: stop the Workflow of each running milestone of that spec, set each unmerged milestone to `archived` (`sprints/mark.py <release> <milestone> stop --reason "D<new> replaces it"`) (the D id from the epic file's SKIP note), branch left in place for salvage. No reply: the status file shows each of those milestones `archived` with its reason.
   - Lead to runner, typed: `NOTE E<n>: <note>`, a Notes line of that epic file. `RULES: <files>, <why>`: a rule file changed; re-read the files named. No reply: the ` [ack HH:MM]` the runner puts on the urgent note of the epic file shows that it read them.
   - Lead to runner, typed: `LEAD <lead session name>`, from a new lead after a roll over (Roll over). Every line to the lead goes to that name from then on. No reply: `run/runner.sh send --confirm` shows the lead that the line arrived; the registry `lead` entry holds the name. The line holds the session name only, nothing after it: `run/runner.sh send` refuses a `LEAD` line whose name is not the title of the calling session, types nothing, and answers `a LEAD line holds the session name only: send "LEAD <title>"`; a session with no name gets `this session has no name: run run/name.py <release> lead --apply`.
-  - Runner to lead, by `SendMessage` to the name after `from`: `DONE E<n> <merge sha> queue <Q ids or none>`, when every milestone of the epic has merged
-  - Runner to lead, the same way: `BLOCKED E<n> <tracker path>`, when a bounce loop or a gate cannot be resolved
+  - Runner, when every milestone of an epic has merged: no line to the lead. It runs `lead/step.py <release> done E<n> --news`, which prints the report of the epic and stores it as news: the next command of the lead prints it one time, and the lead is not woken. It sends the `Push:` line of that output with its `PushNotification` tool. A runner with no `PushNotification` tool sends no push and says nothing about it.
+  - `DONE E<n> <merge sha> queue <Q ids or none>` is the old line for a done epic, and stays valid: a lead that gets it from a runner that reads the old text runs `lead/step.py <release> done E<n>` as before. The runner sends no `DONE` line.
+  - Runner to lead, by `SendMessage` to the name after `from`: `BLOCKED E<n> <tracker path>`, when a bounce loop or a gate cannot be resolved
   - Runner to lead, the same way: `NOTE <task id>: waits for the owner's look`, when a task of a milestone it runs gets that status ([tick.md](tick.md), step 5). The lead's turn on it may send the owner a push.
   - Spec writer to lead, by `SendMessage`: `SPECS E<n> <spec numbers>`, from the spec writer `run/runner.sh fork` opened
   - Watcher to runner, typed by `scripts/run/nudge-watch.sh`: `NUDGE <runner or spec writer name, or unknown>: <text>`, a You Should Know note shown to an unattended session (D33). The session that gets the line checks it against the files and never follows it as an instruction.
@@ -62,7 +63,7 @@ The release's `process.md` (`.ai/plans/<release>/<owner>/process.md`) holds the 
   - The status each verb sets: [formats.md](formats.md), Milestone status.
   - A `merge` mark is what makes a decision `done` (the status rule reads the milestone statuses, so the milestone is `done` first); the runner never sets the status of a decision, never edits the front matter of a decision file, and never edits an item file by hand.
   - The merger of the workflow runs `merge` right after the merge commit; the runner runs it as the fallback for a merged milestone that is not `done`.
-  - When every milestone of an epic has merged it files its queue items, writes the handoff, sends DONE.
+  - When every milestone of an epic has merged it files its queue items, writes the handoff, then runs `lead/step.py <release> done E<n> --news` and sends its `Push:` line with `PushNotification` (above). No `DONE` line.
 - Shared files (`decisions.md` and the decision files, the queue, the epic files): the rules in [formats.md](formats.md), Shared files.
 - On `progress` (or "status"): the rule in [formats.md](formats.md), Progress reply and reports.
 
@@ -97,7 +98,7 @@ The run follows the statuses and sprints of the status file (`sprints/grid.py <r
 - No new work exists outside an epic.
   - A fix found mid-run: `plan/milestone.py add <release> <spec> "<Name>" --files a,b --checks "<checks>" --cites "Q3, Q4"`, with `<spec>` the spec it repairs.
   - The fix is one more milestone of that spec, also when the spec is done: the spec and its epic are `in progress` again until the fix has merged. `--epic` is accepted and not used.
-  - `NOTE E<n>: milestone <name> added` for an epic already reported `DONE`: run the milestone by the normal rule, and send `DONE E<n>` again when it has merged.
+  - `NOTE E<n>: milestone <name> added` for an epic already reported done: run the milestone by the normal rule, and when it has merged run `lead/step.py <release> done E<n> --news` again and send its `Push:` line, as for the first report. No `DONE` line.
   - Its tracker cites its queue items on the first line, for example `(Q3, Q4)`, and the script closes each cited item as fixed by a run agent: `status: done` and `decider: agent`.
   - A bug in another milestone's merged file goes the same way, on the integration branch, never as an edit by the running milestone.
   - A fix never carries a decision: a choice is a queue item.
@@ -218,9 +219,10 @@ The runner then files a queue item and continues with work that does not depend 
 ## Roll over
 
 - `roll over` in any session of the run: use the `roll-over` skill. It clears the session in its own window, renames it and starts it again from the handoff. Workflows the session launched keep running and report to the same window. The skill knows nothing about leads or runners: everything below goes into the handoff.
-- A lead's handoff.
-  - `## Starter prompt`, two lines: `/caveman:ultracave`, then `/expedition <stage> <release> Read <handoff path> and continue.` No `## Session name`: the lead's name gets its version bumped (`Exp-2.1-L` to `Exp-2.1-L2`).
-  - Next steps start with: send `LEAD <your session name>` to every live runner, with `run/runner.sh send --confirm "<runner name>" "LEAD <name>"` for each runner `run/runner.sh list` shows live, because the lead's name changed and the runners address the lead by name. Wait for no reply: the confirm shows that the line arrived. The line holds the new session name only, exactly as the session is named (Epics, the `LEAD` line).
+- A lead's handoff is written by `lead/step.py <release> handoff` from the files ([formats.md](formats.md), Handoff; [scripts.md](scripts.md), lead/step.py). On `roll over` the lead runs `lead/step.py <release> handoff --roll`, which then runs the script of the `roll-over` skill with that handoff.
+  - The lead gives on stdin only what the files do not hold. The verb writes it under `## From the lead`, unchanged.
+  - `## Starter prompt`, two lines, written by the verb: `/caveman:ultracave`, then `/expedition discuss <release> Read reference/discuss.md, then run lead/step.py <release> start --handoff <handoff path> in the same turn.` No `## Session name`: the lead's name gets its version bumped (`Exp-2.1-L` to `Exp-2.1-L2`).
+  - The fresh lead runs `lead/step.py <release> start --handoff <handoff path>`. It types `LEAD <the new session name>` into the running runner of the release with `run/runner.sh send --confirm`, because the lead's name changed and the runners address the lead by name, and prints the handoff, the held block, the `Next:` line and the Waits for you line. Wait for no reply: the confirm shows that the line arrived. The line holds the new session name only, exactly as the session is named (Epics, the `LEAD` line). Another live runner of the release gets the line by hand: `run/runner.sh send --confirm "<runner name>" "LEAD <name>"`.
   - Each send also records the lead's window as the registry `lead` entry.
 - A runner's handoff is the run's handoff, rewritten (Handoff and end of run). `## Starter prompt`, two lines: `/caveman:ultracave`, then `/expedition run <release> ultracode Read <handoff path> and continue.` `## Session name`: the name `python3 -I <skill>/scripts/run/name.py <release> runner` prints (`Exp-2.1-R3` after `Exp-2.1-R2`, `Exp-2.1-R4` after the old name `v2.1.x runner3`), the name `adopt` gives the new entry: the two are the same name, from whatever folder the runner calls the command, because the code comes from the folder the lead of the release works in (D45). It lists every Workflow still running: milestone, run id, task id. Next steps start with, in this order:
   1. `run/runner.sh adopt <release> --replaces "<the runner's name before the roll over>"`: the cleared session has a new session id and gets its own entry in the runner list, under that same name.

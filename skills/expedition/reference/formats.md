@@ -399,6 +399,7 @@ Checks:
   - `live.data.js` (`window.LIVE_DATA`): the live sessions of the release, written by the note watcher (`run/nudge-watch.sh`) every `NUDGE_LIVE_EVERY` seconds while a window of the release is live, not by the commands below; the page reads it for "who works on it" ([../board/README.md](../board/README.md), Live work).
 
   The three files are written together, by every command that changes a status or an item (`status/status.py`, `sprints/mark.py`, `queue/item.py`, `sprints/refresh.py` and the other commands of the status chain).
+- `status/data/news.json` (D51): the reports of done epics that wait for the lead, `{"entries": [{"time", "epic", "lines"}]}`. `lead/step.py <release> done E<n> --news` (the runner) adds one entry; the next verb of the lead prints it as a `News:` block and removes it ([scripts.md](scripts.md), lead/step.py). A local file like `waits.json`: the line `status/data/*` of `.gitignore` covers it, so no sync commits it, and the page does not read it.
 - The tracker of a milestone has no `Status:` line and no task list: branch and Checks ([../templates/tracker.md](../templates/tracker.md)), then `## Attention` and `## Notes` when there is something to write ([../example/README.md](../example/README.md), Optional parts).
 - The process file has `updated:` in its front matter, the time its facts were last checked or changed. No other file has a timestamp.
 
