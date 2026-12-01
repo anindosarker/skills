@@ -63,7 +63,7 @@ What changes for a release in work:
 - To use the new words and the dashboard page, migrate the release. The migration is one commit, keeps every id and every line of the item files and of the decision cards, and can be undone with `git revert`. A migrated `decided` or `dropped` item, and a migrated decision, has no `decider` line, because the files of format 2.1 do not say who made the call.
 - A release of format 2.2 whose `decisions.md` is still the board is refused too (Old formats removed, below). The same migration command moves only its decisions to decision files: [scripts/migrate/v2.1-v2.2/README.md](scripts/migrate/v2.1-v2.2/README.md), A release of format 2.2 with the board.
 - A session that read the skill before this version re-reads it before it creates a release or migrates one.
-- A live runner reads `reference/run.md`, `reference/tick.md` and its brief again on the `RULES` line, and from then on runs `done E<n> --news` for a done epic instead of sending `DONE`. A runner that has not read them yet still sends `DONE`, and the lead runs `done E<n>` on it as before.
+- A live runner reads `reference/run.md`, `reference/tick.md` and its brief again on the `RULES` line, and from then on runs `done E<n> --news` for a done epic instead of sending `DONE`. The new rule is in `reference/run.md` and `reference/tick.md`: the brief of a live runner is the copy written at its start, which still names `DONE`, until the runner starts again. A runner that has not read them yet still sends `DONE`, and the lead runs `done E<n>` on it as before; an epic that comes both ways is reported one time ([reference/discuss.md](reference/discuss.md), On a `News:` block).
 
 What stops working:
 
