@@ -81,6 +81,8 @@ There are six status words: to-do, in progress, blocked, done, backlog, archived
 
 Run `/expedition discuss` in the project. On the first run the lead shows a suggested folder layout and asks one question about where the plans should be. After that it creates the first release folder and the conversation starts. `example/` shows what a release looks like once it is in work.
 
+Start the lead with the short tool list: `claude --settings '{"env":{"ENABLE_TOOL_SEARCH":"true"}}'`. With the value `auto` in the user settings, a session sends every tool definition, about 167, while its MCP tools are under 10 percent of the context window; the sessions that `scripts/run/runner.sh` starts get `true` from `templates/runner-settings.json` (D51).
+
 ## After a skill update
 
 Read `CHANGELOG.md` first: it says what is new and what a release in work has to do. The scripts read a release of format 2.2 only: every command refuses a release in an older format with one line that names the guide of the next migration step. Each migration folder under `scripts/migrate/` has a guide with the commands, a way to check the result, a way to undo it, and a prompt to paste into the lead session.
