@@ -178,7 +178,7 @@ Folded into stage 1: the run's items are queue items and come up through `queue/
   - a handoff and a roll over: the session syncs;
   - on demand: any session.
 - Never `git checkout --`, `git restore` or `git stash` on the release folder: that throws away statuses and plan changes the sync has not taken yet.
-- State: `status/report.py`, `status/progress.py`, `status/waits.py` (the Waits for you line; `--new` for a turn the owner did not start, `--held` for the held block).
+- State: `status/report.py`, `status/progress.py`, `status/waits.py` (the Waits for you line; `--new` for a turn the owner did not start, `--held` for the held block), `status/tokens.py` (the tokens of each role for each day).
 - The runner and the spec writer: `run/runner.sh start|list|stop|send|fork|resume|adopt`.
 - The skill's version is `metadata.version` in this file's front matter; what each version changed: [CHANGELOG.md](CHANGELOG.md).
 
