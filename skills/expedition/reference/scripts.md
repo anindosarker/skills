@@ -135,7 +135,7 @@ For any session that is about to run a command of the skill: how to run them, th
 - Does, with spec numbers or D ids: check mode, writes nothing, reports each file shared with a milestone of a running epic, exit 1 on a shared file. A D id that no spec cites is checked with the files given for it (`D14 given files: ... shared with <milestone> (E<n>)`), or prints `no spec cites it yet, files unknown`.
 - Does, with `D<n> --files "a, b"`: stores the files of a decision that no spec cites yet in the status file (it replaces the list; `""` removes it), runs the status rule, writes the dashboard data, makes no commit, and prints `D14: blocked. Waits for E2, same file: <files>` or `D14: to-do, no shared file`. The files are dropped once a spec cites the decision, it has a row in an epic file, or it is no longer `to-do` or `blocked`.
 - Does, with no id: writes nothing and prints `Ready:` (or `Ready: none`) with a line `- D<n>: <title>` per decision of the owner (`decider: you`, or no `decider` line) that is `to-do` with no `epic` line, no row in an epic file and no hold that is not over; then, only when a ready decision has `decider: lead` or `decider: agent`, `Lead starts:` with a line in the same shape per decision the lead starts itself ([discuss.md](discuss.md), Epics, Lead starts); then, only when a decision is blocked, `Blocked:` with a line `- D<n>: <title>. Waits for E<n>, same file.` per blocked decision.
-- When: with no id after each recorded decision (the Epic hint) and in each turn on a `DONE`, `BLOCKED` or `NOTE` of the runner; `--files` when the lead records a decision whose files it knows and that no spec cites
+- When: with no id after each recorded decision (the Epic hint) and in each turn on a `News:` block, or a `DONE`, `BLOCKED` or `NOTE` of the runner; `--files` when the lead records a decision whose files it knows and that no spec cites
 
 ### sprints/swimlanes.py
 
@@ -160,7 +160,7 @@ For any session that is about to run a command of the skill: how to run them, th
 
 - Command: `python3 -I <skill>/scripts/sprints/grid.py v0.<n>.x`
 - Does: prints the grid on stdout, built from the status file, in the shape of [formats.md](formats.md), The grid: `# <release> sprints`, an `Updated:` line, the table and the `Marks:` legend. Writes nothing.
-- When: the lead on `DONE` or `BLOCKED`, the runner in its tick, any session that wants the grid
+- When: the lead on a `News:` block, or `DONE` or `BLOCKED`, the runner in its tick, any session that wants the grid
 
 ### run/runner.sh
 
