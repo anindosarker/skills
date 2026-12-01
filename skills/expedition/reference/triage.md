@@ -1,6 +1,6 @@
 # Stage 4: triage
 
-Folded into stage 1: the run's items in the queue are queue items like any other, read when the runner sends DONE or BLOCKED. An item the run fixed itself is closed already, by the run agent (`queue/item.py <release> --move Q<n> Autofix --decider agent`: `status: done`, `decider: agent`); every other item is closed in triage with `--decider you` or `--decider lead`, below.
+Folded into stage 1: the run's items in the queue are queue items like any other, read when a `News:` block reports a done epic (or the runner sends `DONE` or `BLOCKED`). An item the run fixed itself is closed already, by the run agent (`queue/item.py <release> --move Q<n> Autofix --decider agent`: `status: done`, `decider: agent`); every other item is closed in triage with `--decider you` or `--decider lead`, below.
 
 ## Steps
 
