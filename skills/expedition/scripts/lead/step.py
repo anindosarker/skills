@@ -5,7 +5,8 @@ and on stdin; the verb runs the small scripts of today in their fixed order, as 
 way run/go.py runs its steps), so every check and every refusal of those scripts holds.
 
 Usage: python3 -I lead/step.py <release> post [Q<n> | --title "<title>" [--bullet "<remark>"]]
-           [--fact "<text>"]... [--new] < the two sections
+           [--fact "<text>"]... [--new] [--text] < the two sections
+       python3 -I lead/step.py <release> post Q<n> [--fact "<text>"]... [--new] [--text]   (after an edit)
        python3 -I lead/step.py <release> record Q<n> --decider you|lead [--option <n>]
            [--title "<title>"] [--fact "<text>"]... [--files "a, b"] [--new-round] [--close | --backlog]
            [--compose [--go] --from <lead>] [--new] [--text] < the body
@@ -24,7 +25,13 @@ into the item file (stdin holds the item as posted in chat, from the line "## De
 of the last option; a "Say:" block after it is left out); status/status.py render;
 status/waits.py --skip Q<n>. The two sections of the file are replaced; the front matter, the
 title and "## Notes" stay as they are. Stdin without one of the two headings writes nothing.
-Prints the Q id, the path of the item file, the Waits for you line.
+post Q<n> with nothing on stdin (D53): the lead changed the two sections of the item file with its
+edit tool, so the verb writes no section and runs the other steps (--fact, render, waits). Refused,
+writing nothing, when the file has no "## Details" or no "## Options:" section: the item goes on
+stdin. The verb keeps no copy of a post and prints no diff: the lead writes the diff in chat from
+its edit. --text prints the heading line "# Q<n>. <title>" and the two sections of the file after
+the path (the owner's word restate). Prints the Q id, the path of the item file, the item with
+--text, the Waits for you line.
 
 record: queue/item.py --fact for each --fact; queue/item.py D "<title>" --source Q<n> with the
 option, the decider and --new-round when given (the first decision of a triage); writes the body of
@@ -164,7 +171,8 @@ NEWS_FILE = "status/data/news.json"  # the report of a done epic, until a verb o
 VOICE = "/caveman:ultracave"  # the voice line (SKILL.md, Voice); EXPEDITION_VOICE, as runner.sh
 
 EXAMPLES = {
-    "post": 'lead/step.py v0.9.x post --title "The sidebar has no shortcut" --bullet "Owner: add one." < Q12-post.md',
+    "post": 'lead/step.py v0.9.x post --title "The sidebar has no shortcut" --bullet "Owner: add one." < Q12-post.md; '
+            'after an edit of the item file: lead/step.py v0.9.x post Q12 < /dev/null',
     "record": 'lead/step.py v0.9.x record Q12 --option 1 --decider you --fact "Owner: as in the editor." < /dev/null',
     "compose": "lead/step.py v0.9.x compose D14 D15 --go --from Exp-0.9-L1",
     "go": "lead/step.py v0.9.x go E3 --from Exp-0.9-L1",
@@ -174,8 +182,8 @@ EXAMPLES = {
     "start": "lead/step.py v0.9.x start --handoff .ai/plans/v0.9.x/owner/run/handoffs/handoff-2026-12-01-0930.md --from Exp-0.9-L2",
 }
 USAGES = {
-    "post": 'lead/step.py <release> post [Q<n> | --title "<title>" [--bullet "<remark>"]] [--fact "<text>"]... [--new] '
-            '[--owner X] [--root PATH] < the two sections',
+    "post": 'lead/step.py <release> post [Q<n> | --title "<title>" [--bullet "<remark>"]] [--fact "<text>"]... [--new] [--text] '
+            '[--owner X] [--root PATH] < the two sections (none after an edit of Q<n>)',
     "record": 'lead/step.py <release> record Q<n> --decider you|lead [--option <n>] [--title "<title>"] [--fact "<text>"]... '
               '[--files "a, b"] [--new-round] [--close | --backlog] [--compose [--go] --from <lead>] [--new] [--text] [--owner X] [--root PATH] < the body',
     "compose": 'lead/step.py <release> compose <D ids> [--epic E<n>] [--go] --from <lead> [--note "<text>"] [--new] '
@@ -321,6 +329,22 @@ def item_block(text):
             block = block[:i]
             break
     return "\n".join(block).strip("\n")
+
+
+def file_sections(text):
+    """The "## Details" and "## Options:" sections of an item file, each from its heading to the
+    line before the next "## " heading, in the order of the file; and the headings it lacks."""
+    lines = text.rstrip("\n").split("\n")
+    flags = list(C.fence_flags("\n".join(lines)))
+    parts, found = [], set()
+    for i, (line, inside) in enumerate(flags):
+        head = line.strip()
+        if inside or not line.startswith("## ") or head not in (DETAILS, "## Details:", OPTIONS, "## Options"):
+            continue
+        end = next((j for j in range(i + 1, len(lines)) if not flags[j][1] and lines[j].startswith("## ")), len(lines))
+        parts.append("\n".join(lines[i:end]).strip("\n"))
+        found.add(DETAILS if head.startswith(DETAILS) else OPTIONS)
+    return "\n\n".join(parts), [h for h in (DETAILS, OPTIONS) if h not in found]
 
 
 def put_sections(text, block):
@@ -539,16 +563,27 @@ def post(s, a):
     if a.title:
         one_line(a.title, "--title")
         one_line(a.bullet or "", "--bullet")
-    block = item_block(read_stdin())
+    stdin = read_stdin()
+    # post Q<n> with nothing on stdin (D53): the lead edited the two sections of the item file in
+    # place, so no section is written; the rest of the steps run as with stdin.
+    edited = bool(a.item) and not stdin.strip()
+    block = None if edited else item_block(stdin)
     if a.item:
-        if Q.find(s.folder, int(a.item[1:])) is None:
+        found = Q.find(s.folder, int(a.item[1:]))
+        if found is None:
             die(f"{a.item} is not in {s.folder / Q.QUEUE_DIR}; nothing written")
+        if edited:
+            missing = file_sections(found["text"])[1]
+            if missing:
+                die(f"{found['path']} has no {' and no '.join(repr(h) for h in missing)} section, so there is "
+                    f"no posted item to edit: give the item on stdin, from the line {DETAILS} to the end "
+                    f"of the last option; nothing written")
     new = ["--new"] if a.new else []
     args = ["Q", a.title] + (["--bullet", a.bullet] if a.bullet else [])
     ident = a.item or "Q<new>"
     s.plan(None if a.item else s.cmd("queue/item.py", *args),
            *[s.cmd("queue/item.py", "--fact", ident, f) for f in a.fact],
-           f"the two sections of {ident} from the post, by hand",
+           None if edited else f"the two sections of {ident} from the post, by hand",
            s.cmd("status/status.py", "render"), s.cmd("status/waits.py", "--skip", ident, *new))
     if not a.item:
         ident = s.script("file", "queue/item.py", *args).strip()
@@ -562,10 +597,16 @@ def post(s, a):
     def store():
         write_locked(s.folder, path, lambda text: put_sections(text, block))
 
-    s.own_step("sections", store, wrote=f"the two sections of {ident}")
+    if not edited:
+        s.own_step("sections", store, wrote=f"the two sections of {ident}")
     s.script("render", "status/status.py", "render", wrote="the dashboard page")
     w = s.waits("--skip", ident, *new)
-    emit(ident, str(path), news_blocks(s.folder), w)
+    text = ""
+    if a.text:  # the whole item from the file, for the owner's word restate (D53)
+        item = path.read_text(encoding="utf-8")
+        head = next((l.strip() for l in Q.body(item).split("\n") if Q.TITLE_RE.match(l)), f"# {ident}.")
+        text = f"{head}\n\n{file_sections(item)[0]}"
+    emit(ident, str(path), text, news_blocks(s.folder), w)
 
 
 def option_of(Q, ident, text, key):
@@ -996,6 +1037,7 @@ def build():
     p.add_argument("--bullet")
     p.add_argument("--fact", action="append", default=[])
     p.add_argument("--new", action="store_true")
+    p.add_argument("--text", action="store_true", help="print the whole item from the file (the word restate)")
 
     p = verb("record", "record a decision from an item")
     p.add_argument("item", metavar="Q<n>")

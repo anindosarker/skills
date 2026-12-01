@@ -78,6 +78,23 @@ Waits for you: D63 ready: compose · D64 ready: compose · 27-06: your look · H
 - B. say what to change: it becomes a new item.
 ```
 
+## Changed item
+
+````Markdown
+# Q57. The lead rolls over by itself after a record
+
+```diff
+   - A lead over 150k adds one line: `Roll over due: 180k.`
+-  - The lead rolls over by itself after a record.
++  - The lead never rolls over by itself.
+   - On `roll over`, a script writes the handoff.
+```
+
+**Say:**
+- A. `record it`: record.
+- B. `iterate`: record and start now.
+````
+
 ## Recorded
 
 ```Markdown
