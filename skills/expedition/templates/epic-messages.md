@@ -53,6 +53,25 @@ When a task waits for the owner's look.
 - B. say what to change: it becomes a new item.
 ```
 
+## Changed item
+
+When the talk on a posted item ended and the proposal changed: the heading, the diff of the lead's edit of the item file, the `Say:` block. The lead writes the diff from the edit it just made: each removed line with `-`, each added line with `+`, one line that stays before and after each change. The whole item comes only on the owner's word `restate` (../reference/discuss.md, Item format, Repost).
+
+````Markdown
+# Q<n>. <title>
+
+```diff
+ <a line that stays>
+-<the removed line>
++<the added line>
+ <a line that stays>
+```
+
+**Say:**
+- A. `record it`: record.
+- B. `iterate`: record and start now.
+````
+
 ## Recorded
 
 After a decision is recorded: one line.
