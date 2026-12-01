@@ -4,12 +4,15 @@
 # windows (runners, spec forks, builders) never reach a reader. This loop polls the plugin's
 # store every 5 s and types each new note, as one line "NUDGE <name or unknown>: <text>" (same
 # typing method as runner.sh send), into the pane of the session that owns it (D33):
-#   - a note of a runner, a fork or an unknown session (a builder): the live runner of its release;
-#     an unknown session has no release, so it goes to the one live runner, or with several
-#     live runners to the runner whose transcript folder (<projects>/<folder>/) holds the
-#     session's transcript, also as a sub-agent transcript under <runner uuid>/;
+#   - a note of a runner or a fork: the live runner of its release;
+#   - a note of an unknown session (in no registry entry; a builder a runner started): the live
+#     runner whose transcript folder (<projects>/<folder>/) holds the session's transcript, also
+#     as a sub-agent transcript under <runner uuid>/ (D52). There is no other rule: a session of
+#     another project is in the folder of no live runner, also when only one runner is live;
 #   - a note of a fork whose release has no live runner: that fork's own pane;
 #   - no such pane: the note is written to the log and marked seen; it is not held or typed later.
+#     An unknown session in the folder of no live runner gets one log line "not typed" with its
+#     session id and the first words of the note.
 # A note is never typed into the lead's pane. A note shown to the session of the lead of any
 # release (registry key "lead": field "session", and field "session" of each entry under
 # "releases", D39) is passed over: the plugin shows it to the owner there.
@@ -158,6 +161,8 @@ live_windows() {
 # fields split by the unit separator (0x1f, never in a cleaned line):
 #   new|held <US> <target name> <US> <recorded pane> <US> <window> <US> <line>
 #   none <US> <US> <US> <US> <line>     no target pane: dropped from the state (logged by the loop)
+#   other <US> <session id> <US> <US> <US> <first words>   an unknown session in the folder of no
+#                                        live runner (D52): dropped from the state, typed nowhere
 # The target is picked again on each poll (header, D33). Prints "exit" alone when no runner or
 # fork window is live. First run (no state file) initialises and prints nothing. Exit 3, and no
 # change, when the registry cannot be parsed.
@@ -218,8 +223,7 @@ def target(sid):
         return None
     if entry is not None or not sid:
         return None
-    if len(runners) == 1:
-        return runners[0]
+    # D52: no "one live runner gets it" rule; a note of another project reached a runner that way.
     held_in = folders(sid)
     for n in runners:
         ruuid = entries[n].get("uuid") or ""
@@ -281,6 +285,12 @@ for kind, line in [("held", h) for h in held] + [("new", n) for n in new]:
         m = re.match(r"NUDGE (.*?): ", line)
         sid = next((u for u, n in names.items() if m and n == m.group(1)), "")
     name = target(sid)
+    if name is None and sid and sid not in names:
+        # 12 words: enough to tell the project and the subject, short enough for one log line.
+        words = line.split()
+        short = " ".join(words[:12]) + (" ..." if len(words) > 12 else "")
+        out.append(US.join(["other", clean(sid, 100), "", "", short]))
+        continue
     if name is None:
         out.append(US.join(["none", "", "", "", line]))
         continue
@@ -540,6 +550,10 @@ while true; do
     [ -n "$line" ] || continue
     if [ "$kind" = none ]; then
       log "no target (no live runner or fork pane for its session): $line"
+      continue
+    fi
+    if [ "$kind" = other ]; then
+      log "not typed (session $name is in no registry entry and in the folder of no live runner): $line"
       continue
     fi
     pane="$(entry_pane "$rpane" "$rtmux")"
