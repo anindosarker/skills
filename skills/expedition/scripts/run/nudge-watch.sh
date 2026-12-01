@@ -63,6 +63,14 @@
 # When it exits because no window is live, it writes each live file one last time, every session
 # live false. This job types no line into any pane.
 #
+# Old formats (D56): the dead loop and the live page pass over a registry entry whose release is
+# not in the format the scripts read (format 2.2; a lower format, a folder older than format 1.0,
+# or a format 2.2 folder that still keeps the decisions.md board): no check.py, no render and no
+# live file for it. The watcher writes one log line "old format: <release> in <folder> is in
+# format <format> ..." the first time it sees such a release folder after its start (state
+# nudge-watch.old-formats, emptied at start), and no line after that. The registry stays as it is,
+# and the notes of such an entry are forwarded as before.
+#
 # Usage: nudge-watch.sh          run the loop (runner.sh start and runner.sh watch start detach it)
 # Env overrides (tests): NUDGE_STORE, NUDGE_STATE, NUDGE_LOG, NUDGE_REGISTRY (else
 # EXPEDITION_REGISTRY), NUDGE_INTERVAL, NUDGE_RESUME_EVERY, NUDGE_STALE_MINUTES,
@@ -88,6 +96,7 @@ RESUME_STATE="${NUDGE_RESUME_STATE:-$STATE_DIR/resume-watch.json}"
 CHECK="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/check.py"
 LIVE_EVERY="${NUDGE_LIVE_EVERY:-10}"
 SCRIPTS="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+OLD_SEEN="$STATE_DIR/nudge-watch.old-formats"
 export EXPEDITION_REGISTRY="$REGISTRY"
 
 # Every tmux call goes to the default server, or to "tmux -L $EXPEDITION_TMUX_SOCKET" in tests.
@@ -323,10 +332,11 @@ PY
 # resume_targets: one line "<name>\t<pane>\t<window>\t<rows>" per runner to wake (see the header);
 # nothing on any failure, which goes to the log.
 resume_targets() {
-  python3 -I - "$REGISTRY" "$CHECK" "$RESUME_STATE" "$STALE_MINUTES" "${EXPEDITION_PROJECTS:-$HOME/.claude/projects}" <<'PY' 2>>"$LOG" || true
+  python3 -I - "$REGISTRY" "$CHECK" "$RESUME_STATE" "$STALE_MINUTES" "${EXPEDITION_PROJECTS:-$HOME/.claude/projects}" "${1:-}" <<'PY' 2>>"$LOG" || true
 import glob, json, os, subprocess, sys, time
 from pathlib import Path
 registry, check, state, stale, projects = sys.argv[1], sys.argv[2], Path(sys.argv[3]), float(sys.argv[4]) * 60, sys.argv[5]
+old = set(sys.argv[6].split("\n")) - {""}  # entries of a release in an old format (D56)
 now = time.time()
 
 def log(msg):
@@ -340,7 +350,7 @@ except Exception:
 # An entry whose folder is gone is passed over without a log line: check.py would run in the
 # watcher's own folder and fail each period. The registry stays as it is (runner.sh writes it).
 runners = {n: e for n, e in reg.items() if n != "lead" and isinstance(e, dict) and e.get("kind", "runner") != "fork"
-           and e.get("state") != "stopped" and e.get("uuid") and e.get("release")
+           and e.get("state") != "stopped" and e.get("uuid") and e.get("release") and n not in old
            and isinstance(e.get("cwd"), str) and e["cwd"] and os.path.isdir(e["cwd"])}
 try:
     typed = json.loads(state.read_text())
@@ -393,8 +403,8 @@ p.write_text(json.dumps(d) + "\n")
 PY
 }
 
-# resume_check: type "ultracode resume" into each runner resume_targets names, when its pane runs
-# claude (never a shell).
+# resume_check <old entries>: type "ultracode resume" into each runner resume_targets names, when
+# its pane runs claude (never a shell). An entry named in <old entries> is passed over (D56).
 resume_check() {
   local name rpane rtmux rows pane
   while IFS=$'\t' read -r name rpane rtmux rows; do
@@ -405,16 +415,95 @@ resume_check() {
       resume_typed "$name"
       log "resume typed into $name ($pane): $rows"
     fi
-  done < <(resume_targets)
+  done < <(resume_targets "${1:-}")
 }
 
-# live_job [final]: the live page job (header). final: every session written as not live. Each
-# render and each failure is one log line; any other failure goes to the log too.
+# old_entries: the name of each registry entry that is not stopped and whose release folder is
+# not in the format the scripts read (D56), one per line. The folder is found as find_folder of
+# lib/common.py finds it, without its refusal. A release folder seen for the first time since the
+# start (not in $OLD_SEEN) gets one log line. An entry whose folder cannot be found is not named:
+# the jobs log that as before. Prints nothing on any failure, which goes to the log.
+old_entries() {
+  python3 -I -B - "$REGISTRY" "$SCRIPTS" "$OLD_SEEN" <<'PY' 2>>"$LOG" || true
+import contextlib, importlib.util, io, json, os, sys, time
+from pathlib import Path
+registry, scripts, seen_file = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3])
+try:
+    reg = json.loads(registry.read_text())
+    assert isinstance(reg, dict)
+except Exception:
+    sys.exit(0)  # the loop logs an unreadable registry
+entries = {n: e for n, e in reg.items() if n != "lead" and isinstance(e, dict)
+           and e.get("state") != "stopped" and e.get("release")
+           and isinstance(e.get("cwd"), str) and os.path.isdir(e["cwd"])}
+if not entries:
+    sys.exit(0)
+spec = importlib.util.spec_from_file_location("expedition_lib_common", scripts / "lib" / "common.py")
+C = importlib.util.module_from_spec(spec)
+sys.modules["expedition_lib_common"] = C
+spec.loader.exec_module(C)
+want = ".".join(map(str, C.FORMAT))
+
+def old_format(release, cwd):
+    """(folder, format) when the release folder of this entry is not in format C.FORMAT, else None."""
+    here = os.getcwd()
+    try:
+        os.chdir(cwd)
+        with contextlib.redirect_stderr(io.StringIO()):
+            root = C.repo_root(None, release)
+            folder = root / ".ai" / "plans" / release / C.detect_owner(root, None)
+            if not folder.is_dir():
+                return None
+            if (not (folder / "plan").is_dir() or (folder / C.LEGACY_OWNERSHIP_MD).is_file()
+                    or C.legacy_fixes(folder)):
+                return folder, "older than 1.0"
+            fmt = C.release_format(folder)
+            if C.version(fmt) < C.FORMAT:
+                return folder, fmt
+            if C.decisions_board(folder):
+                return folder, f"{fmt} with the decisions.md board"
+            return None
+    except SystemExit:
+        return None  # no folder, or a status file that is not JSON: the jobs log it
+    finally:
+        os.chdir(here)
+
+try:
+    seen = set(seen_file.read_text().splitlines()) if seen_file.is_file() else set()
+except OSError:
+    seen = set()
+found = {}
+for name, e in sorted(entries.items()):
+    key = (e["release"], e["cwd"])
+    if key not in found:
+        found[key] = old_format(*key)
+    if found[key] is None:
+        continue
+    print(name)
+    folder, fmt = found[key]
+    mark = f"{e['release']}\t{folder}"
+    if mark not in seen:
+        seen.add(mark)
+        print(time.strftime("%Y-%m-%dT%H:%M:%S") + f" old format: {e['release']} in {folder} is in format "
+              f"{fmt}, and the scripts read format {want} only: no render, no check.py and no live "
+              f"file for it while this watcher runs", file=sys.stderr)
+        try:
+            with seen_file.open("a") as f:
+                f.write(mark + "\n")
+        except OSError as exc:
+            print(f"old format: {seen_file} not written ({exc})", file=sys.stderr)
+PY
+}
+
+# live_job [final] [old entries]: the live page job (header). final: every session written as not
+# live. An entry named in <old entries> is passed over (D56). Each render and each failure is one
+# log line; any other failure goes to the log too.
 live_job() {
-  python3 -I -B - "$REGISTRY" "$SCRIPTS" "$LIVE_EVERY" "${1:-}" <<'PY' >>"$LOG" 2>&1 || log "live page job failed"
+  python3 -I -B - "$REGISTRY" "$SCRIPTS" "$LIVE_EVERY" "${1:-}" "${2:-}" <<'PY' >>"$LOG" 2>&1 || log "live page job failed"
 import contextlib, importlib.util, io, json, os, re, subprocess, sys, time
 from pathlib import Path
 registry, scripts, period, final = Path(sys.argv[1]), Path(sys.argv[2]), int(sys.argv[3]), sys.argv[4] == "final"
+old = set(sys.argv[5].split("\n")) - {""}
 SHELLS = {"zsh", "bash", "sh", "fish", "dash", "ksh", "tcsh"}
 
 def log(msg):
@@ -432,7 +521,7 @@ try:
 except Exception:
     sys.exit(0)  # the loop logs an unreadable registry
 entries = {n: e for n, e in reg.items() if n != "lead" and isinstance(e, dict)
-           and e.get("state") != "stopped" and e.get("release")}
+           and e.get("state") != "stopped" and e.get("release") and n not in old}
 if not entries:
     sys.exit(0)
 spec = importlib.util.spec_from_file_location("expedition_lib_common", scripts / "lib" / "common.py")
@@ -530,6 +619,7 @@ PY
 }
 
 log "start pid $$ store $STORE"
+: > "$OLD_SEEN" 2>/dev/null || log "old format: $OLD_SEEN not emptied"
 
 unreadable=0
 last_resume=0
@@ -545,7 +635,7 @@ while true; do
     continue
   fi
   unreadable=0
-  if [ "$out" = exit ]; then live_job final; log "exit: no runner or fork window is live"; exit 0; fi
+  if [ "$out" = exit ]; then live_job final "$(old_entries)"; log "exit: no runner or fork window is live"; exit 0; fi
   while IFS=$'\x1f' read -r kind name rpane rtmux line; do
     [ -n "$line" ] || continue
     if [ "$kind" = none ]; then
@@ -565,13 +655,19 @@ while true; do
       log "held ($name pane ${pane:-unknown} is not a claude session): $line"
     fi
   done <<< "$out"
-  if [ $(( $(date +%s) - last_resume )) -ge "$RESUME_EVERY" ]; then
-    last_resume="$(date +%s)"
-    resume_check || log "resume check failed"
-  fi
-  if [ $(( $(date +%s) - last_live )) -ge "$LIVE_EVERY" ]; then
-    last_live="$(date +%s)"
-    live_job
+  # The old-format list is read once per poll in which a job is due: a release can be migrated
+  # (or a runner start on an old one) while the watcher runs.
+  now="$(date +%s)"
+  if [ $(( now - last_resume )) -ge "$RESUME_EVERY" ] || [ $(( now - last_live )) -ge "$LIVE_EVERY" ]; then
+    old="$(old_entries)"
+    if [ $(( now - last_resume )) -ge "$RESUME_EVERY" ]; then
+      last_resume="$now"
+      resume_check "$old" || log "resume check failed"
+    fi
+    if [ $(( now - last_live )) -ge "$LIVE_EVERY" ]; then
+      last_live="$now"
+      live_job "" "$old"
+    fi
   fi
   sleep "$INTERVAL"
 done
