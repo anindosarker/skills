@@ -19,7 +19,7 @@
 2. Confirm the stage 2 readiness check passed.
 3. The runner session runs every epic: started by `scripts/run/runner.sh start <release>` (its flags and the folder the window opens in: [scripts.md](scripts.md)) as a window named `<code>-<release>-R<n>` by default (`Exp-2.1-R`, then `Exp-2.1-R2`; also its session name; `start` reuses the live runner, `--new` opens another beside it, a stopped number is never reused; a runner of the old name form `<release> runner<n>` keeps its name) in the lead's own tmux session (outside tmux the script prints the command), brief from `templates/runner-brief.md`.
    - Its first prompt starts with `ultracode`, so the Workflow tool is opted in from the first turn.
-   - Each go sends one RUN line; the turn it arrives in starts the epic: autopilot start script, loop scheduled, worktrees assigned, the epic's ready milestones launched.
+   - Each go sends one RUN line; the turn it arrives in starts the epic: autopilot start script, loop scheduled, worktrees assigned, the epic's ready milestones launched (the launch mark first, then the worktree: Workflow per milestone, Worktrees).
    - The loop and its wake signal: [tick.md](tick.md).
    - The owner never has to type a command.
 4. A runner that died: `run/runner.sh start` finds its entry in `~/.claude/expedition-runners.json` and resumes it with `claude --resume <uuid>`. `run/runner.sh list` shows each runner busy or idle (Stop and UserPromptSubmit hooks of `templates/runner-settings.json`).
@@ -244,7 +244,7 @@ The runner then files a queue item and continues with work that does not depend 
 Where the sections above name a tracker `Status:` line, the status goes into the status file instead, with the commands below ([formats.md](formats.md), Status); the rest of this file holds as written.
 
 - A milestone's status is set with `sprints/mark.py <release> <milestone> launch|wait|resume|merge|stop [--reason "<text>"] [--commit <sha>]`:
-  - `launch`: in progress; it first runs the sync of the release folder when the folder has uncommitted changes, so the builder finds its task files in git (the order of a launch: Orchestration, Worktrees);
+  - `launch`: in progress; it first runs the sync of the release folder when the folder has uncommitted changes, so the builder finds its task files in git (the order of a launch: Workflow per milestone, Worktrees);
   - `resume`, on a blocked milestone only: `in progress` when it was launched before (`launched` in the status file), `to-do` when it never was;
   - `merge --commit <sha>`: done;
   - `wait --reason "<text>"` and `stop --reason "<text>"`: blocked;
@@ -267,7 +267,7 @@ Where the sections above name a tracker `Status:` line, the status goes into the
 - Commits: no plan script commits by itself (a status change, `queue/item.py`, `plan/milestone.py add`, `plan/task.py add`, `epics/new.py`, the decision scripts): each writes the files and makes no commit. Do not expect a commit after it, and do not commit it by hand.
   - `status/sync.py <release>` commits every change under the release folder in one commit: statuses, ticked boxes, trackers, new milestones and task files, queue items. The sync points are listed in [../SKILL.md](../SKILL.md), Scripts. In a run: `sprints/mark.py ... launch` runs it first when the release folder has uncommitted changes, and `sprints/mark.py ... merge` and a change that makes an epic `done` end with it. The runner runs no sync before a launch, before or after a merge, at a milestone boundary or at the end of a run.
   - A merge that git refuses because a file under the release folder has an uncommitted change (example: the lead ticked an `Owner:` box of a task of that milestone): the session that merges runs `status/sync.py <release>`, then the merge again. Beside the roll over, this is the one sync a runner makes by itself.
-  - The task files of a milestone in build (launched, `in progress` or `blocked`) get no `status:` line in the main checkout: `sprints/mark.py ... merge` or `stop` writes it. The status file and the page show the status of the task at once.
+  - The task files of a milestone in build (launched, `in progress` or `blocked`) get no `status:` line in the main checkout: `sprints/mark.py ... merge` or a `stop` with a decision (`archived`) writes it. A plain `stop --reason "<text>"` leaves the milestone `blocked`, still in build, and writes no task line. The status file and the page show the status of the task at once.
   - Between two syncs the release folder has uncommitted changes; that is normal. `status/report.py` names them in one `Uncommitted:` line.
   - Never `git checkout -- <path>`, `git restore` or `git stash` on the release folder: that throws away statuses and plan changes the sync has not taken yet.
 - After a merge that adds routes into a worktree where a dev server runs, the runner tells the owner that the server may need a restart.
