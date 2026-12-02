@@ -47,8 +47,8 @@ term_caller() {
 # term_open <name> <folder> <command line> [resumed]: a new tab titled <name> in the Orca
 # workspace of the caller, running the command line (which holds the cd into <folder>); its
 # handle two times and the pid of its login process. The tab of the registry entry <name> is
-# closed first when its program has ended (Orca keeps such a tab open; a tab in which a session
-# still runs is kept). No tab opened: one line "<name>: no Orca terminal opened; nothing started"
+# closed first when its program has ended and Orca still shows the tab (connected false, orphaned
+# false); a tab in which a session still runs is kept. No tab opened: one line "<name>: no Orca terminal opened; nothing started"
 # ("nothing resumed" with the fourth argument) and exit 1.
 term_open() {
   local target="" pid=""
@@ -116,6 +116,7 @@ term_type() {
   while :; do
     err="$(ot send "$1" "$2" 2>&1 >/dev/null)" && return 0
     case "$err" in
+      # A person needs seconds to answer the dialog; one orca call a second costs nothing.
       *agent_prompt_blocked*) if [ "$SECONDS" -lt "$end" ]; then sleep 1; continue; fi ;;
     esac
     break

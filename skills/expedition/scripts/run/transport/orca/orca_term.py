@@ -28,8 +28,8 @@ Usage: python3 -I orca_term.py <op> [args]
   login <handle>                 "<login pid>\t<folder>" of any terminal: the folder its foreground
                                  program runs in; exit 1 when the login process is not found
   retire <registry> <name>       close the terminal of the registry entry <name> when its program
-                                 has ended (Orca keeps such a tab open); a terminal in which a
-                                 program still runs is kept
+                                 has ended and Orca still shows the tab (connected false, orphaned
+                                 false); a terminal in which a program still runs is kept
   worktree                       the workspace selector of the caller's Orca workspace
 
 Env: EXPEDITION_ORCA_CMD (the orca command; tests point it at a stub), ORCA_TERMINAL_HANDLE and
@@ -212,7 +212,10 @@ def heal(registry):
         return
     live = {n: e for n, e in data.items() if n != "lead" and isinstance(e, dict) and e.get("state") != "stopped"}
     stale = {n: e for n, e in live.items() if str(e.get("tmux") or "").startswith("term_")}
-    empty = {n: e for n, e in live.items() if not e.get("tmux") or not e.get("pane")}
+    # An entry with no handle, or an Orca handle and no pane; a tmux entry of the older form (a
+    # window and no pane) is not of this tool and is left alone.
+    empty = {n: e for n, e in live.items()
+             if not e.get("tmux") or (str(e.get("tmux")).startswith("term_") and not e.get("pane"))}
     if not stale and not empty:
         return
     res = terminals(layouts=True)
@@ -297,9 +300,9 @@ def login_info(handle):
 
 
 def retire(registry, name):
-    """Close the terminal of the registry entry name when its program has ended: Orca keeps such
-    a tab open (connected false), where a tmux window closes with its command. A terminal that is
-    still connected (a session runs in it) is kept, and so is one that Orca closed (orphaned)."""
+    """Close the terminal of the registry entry name when its program has ended and Orca still
+    shows the tab (connected false, orphaned false). A terminal that is still connected (a session
+    runs in it) is kept, and so is one that Orca closed (orphaned)."""
     try:
         e = json.loads(Path(registry).read_text()).get(name)
     except (OSError, ValueError, AttributeError):
