@@ -63,10 +63,13 @@ KEEP = ("CHANGELOG.md", "scripts/migrate/", "example/")
 # Files the copy leaves out: caches of the worktree.
 SKIP_PARTS = {"__pycache__", ".DS_Store"}
 # Variables that win over the paths of the copy: each names the runner.sh, the registry, the state
-# folder or a file of the live skill when it is set. The sessions of the live skill export
-# EXPEDITION_RUNNER_SH, so a shell they started has it.
+# folder or a file of the live skill when it is set. A shell that another session of the skill
+# started can have one of them.
 PATH_VARS = ("EXPEDITION_RUNNER_SH", "EXPEDITION_REGISTRY", "EXPEDITION_STATE_DIR", "EXPEDITION_ROLLOVER_SH",
              "NUDGE_REGISTRY", "NUDGE_STATE", "NUDGE_LOG", "NUDGE_RESUME_STATE")
+# Set in each window that runner.sh starts: with it, a session is a runner, so a lead of the copy
+# does not record itself in the registry of the copy. Not a path, so not in PATH_VARS.
+RUNNER_VAR = "EXPEDITION_RUNNER"
 # A note watcher that got SIGTERM ends within a second; five seconds leaves room for a busy machine.
 WATCH_STOP_WAIT = 5.0
 # Five looks per second: the wait ends soon after the process ends, with no busy loop.
@@ -275,6 +278,9 @@ def cmd_install(name):
     if found:
         print(f"warning: this shell sets {', '.join(found)}; each wins over the paths of the copy. Start the "
               f"session of the copy in a shell without them (env -u {' -u '.join(found)} claude ...)", file=sys.stderr)
+    if os.environ.get(RUNNER_VAR):
+        print(f"warning: this shell sets {RUNNER_VAR}, so a session started in it is a runner; start a lead of the "
+              f"copy in a shell without it (env -u {RUNNER_VAR} claude ...)", file=sys.stderr)
 
 
 def read_registry(name):
