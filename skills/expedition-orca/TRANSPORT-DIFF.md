@@ -787,3 +787,40 @@ Diffed against master's file. Every tmux line is unchanged. The Orca code is add
 ```
 
 roll-over/SKILL.md: text only. The places that say tmux window or not inside tmux now also name the Orca terminal tab, the tab title and the `/expedition-orca` swap.
+
+### roll-over: an Orca tab skips the title guess
+
+A session in an Orca tab can also be open in a tmux pane with the same title. own_pane()'s last fallback (the pane whose title is the session's name) then picked that tmux pane, and the roll over typed into tmux (a real log showed `pane=%109`). With `$ORCA_TERMINAL_HANDLE` set, own_pane() now runs with `current` empty, so it uses only `$TMUX_PANE` and the process tree. When neither finds a pane, the Orca block takes over. own_pane() itself is unchanged, and without the handle the call is the same as before.
+
+1. Header comment: the Orca condition names which tmux checks still count.
+2. The call site: with the handle, `pane="$(current=""; own_pane)"`; without it, `pane="$(own_pane)"` as before.
+
+```diff
+diff --git a/skills/roll-over/scripts/rollover.sh b/skills/roll-over/scripts/rollover.sh
+index 00fba5d..3bca0c0 100755
+--- a/skills/roll-over/scripts/rollover.sh
++++ b/skills/roll-over/scripts/rollover.sh
+@@ -1,7 +1,8 @@
+ #!/usr/bin/env bash
+ # Roll over in place: clear this Claude Code session in its own tmux window, rename it and start
+ # it again from a handoff file. Role-blind: everything specific is in the handoff.
+-# Orca: with no tmux pane and $ORCA_TERMINAL_HANDLE set, the same steps go through the orca CLI
++# Orca: with $ORCA_TERMINAL_HANDLE set and no tmux pane ($TMUX_PANE or the process tree; no
++# title guess), the same steps go through the orca CLI
+ # ($EXPEDITION_ORCA_CMD, else orca) into that terminal, the tab title is set to the next name, and
+ # a starter line "/expedition <args>" is typed as "/expedition-orca <args>".
+ #
+@@ -225,7 +226,11 @@ own_pane() {
+   [ "$(wc -l <<<"$m" | tr -d ' ')" = 1 ] && echo "$m"
+   return 0
+ }
+-pane="$(own_pane)"
++if [ -n "${ORCA_TERMINAL_HANDLE:-}" ]; then
++  pane="$(current=""; own_pane)"   # in an Orca tab: the real tmux checks only, no title guess
++else
++  pane="$(own_pane)"
++fi
+ # No tmux pane, inside an Orca terminal: Orca mode. Its starter lines load expedition-orca in
+ # place of expedition (same arguments).
+ if [ -z "$pane" ] && [ -n "${ORCA_TERMINAL_HANDLE:-}" ]; then
+```

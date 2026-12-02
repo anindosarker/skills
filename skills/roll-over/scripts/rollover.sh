@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Roll over in place: clear this Claude Code session in its own tmux window, rename it and start
 # it again from a handoff file. Role-blind: everything specific is in the handoff.
-# Orca: with no tmux pane and $ORCA_TERMINAL_HANDLE set, the same steps go through the orca CLI
+# Orca: with $ORCA_TERMINAL_HANDLE set and no tmux pane ($TMUX_PANE or the process tree; no
+# title guess), the same steps go through the orca CLI
 # ($EXPEDITION_ORCA_CMD, else orca) into that terminal, the tab title is set to the next name, and
 # a starter line "/expedition <args>" is typed as "/expedition-orca <args>".
 #
@@ -225,7 +226,11 @@ own_pane() {
   [ "$(wc -l <<<"$m" | tr -d ' ')" = 1 ] && echo "$m"
   return 0
 }
-pane="$(own_pane)"
+if [ -n "${ORCA_TERMINAL_HANDLE:-}" ]; then
+  pane="$(current=""; own_pane)"   # in an Orca tab: the real tmux checks only, no title guess
+else
+  pane="$(own_pane)"
+fi
 # No tmux pane, inside an Orca terminal: Orca mode. Its starter lines load expedition-orca in
 # place of expedition (same arguments).
 if [ -z "$pane" ] && [ -n "${ORCA_TERMINAL_HANDLE:-}" ]; then
