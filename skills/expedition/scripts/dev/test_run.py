@@ -18,7 +18,8 @@ time limit, and prints one line "step <n> <what>: pass|fail|skip (<seconds> s)" 
   3 item         one remark typed (a second line "second" in hello.txt), then "iterate" once the
                  lead posted the item; an item file and a decision file with "decider: you"
   4 spec writer  the registry of the copy has the fork entry <code>-9.9-E1, its window is alive
-                 in the tool of the run, and the voice line is its first typed line
+                 in the tool of the run, the voice line is its first typed line, and each reply
+                 of its own in its transcript is of the model opus (D68)
   5 specs and go a spec folder with a task file; E1.md has its Ownership table; the fork entry
                  is stopped and its window is closed
   6 runner       the runner entry <code>-9.9-R, its window alive, "RUN E1" in its transcript
@@ -46,8 +47,10 @@ through runner.sh of the copy) get none of them. orca: the run opens its tabs in
 workspace of the caller; a tab gets no variable from its caller. The lead is started by a small
 launcher in the scratch folder that unsets every EXPEDITION_* and NUDGE_* variable in both tools:
 such a variable of the caller wins over the paths of the copy (test_skill.py PATH_VARS), and
-EXPEDITION_RUNNER makes a session a runner. Every script of the copy that this script runs gets
-the same clean environment.
+EXPEDITION_RUNNER makes a session a runner. The launcher then sets one variable for the lead only:
+EXPEDITION_FORK_MODEL=opus, the model that run/runner.sh fork gives the spec writer when the lead
+starts it with no --model (through run/go.py), so the spec writer is on opus too (D68). Every
+script of the copy that this script runs gets the same clean environment.
 
 <root> is expedition-test-run/ in the temporary folder of the user, the same path for each run; a
 run deletes it first. claude asks once whether it trusts the folder of a project and keeps the yes
@@ -55,8 +58,9 @@ for that path: the tmux part answers it; in an Orca tab the orca command sends n
 question, so the person answers it there, or the tmux part runs first.
 
 The sessions are real: claude --model opus --dangerously-skip-permissions in the project folder
-(spec 32, section 2.3), and the process file of the release asks for opus for the spec writer
-and the runner. The script reaches a window only through the steps of run/transport/<tool>/steps.sh
+(spec 32, section 2.3): the lead by the launcher, the runner by the default of run/runner.sh
+start, the spec writer by EXPEDITION_FORK_MODEL of the lead (D68); the process file of the release
+also asks for opus for the spec writer and the runner. The script reaches a window only through the steps of run/transport/<tool>/steps.sh
 of the copy (open, type, read, close, is it alive), so the run also tests those steps. Its only
 own calls of a terminal tool are the start and the end of the tmux server of the run.
 
@@ -99,6 +103,9 @@ OWNER = "owner"
 # no live session uses, so a window title of the run is never taken for one of a live session.
 FOLDER = "zzt"
 MODEL = "opus"  # spec 32, section 2.3: the test is of the scripts and the rules; opus costs less
+# The variable that run/runner.sh fork reads for the model of a spec writer started with no
+# --model (its default is fable). The launcher of the lead sets it to MODEL (D68).
+FORK_MODEL_VAR = "EXPEDITION_FORK_MODEL"
 VOICE = "caveman:ultracave"  # the default voice line that runner.sh types first into a new window
 REMARK = ("Remark: I want a second line, with the one word second, in hello.txt, below the line "
           "that is there now. This is my choice to make: file it as an item and post it to me with its options.")
@@ -118,6 +125,7 @@ ITEM = 900           # the lead files the remark as an item and posts it
 DECISION = 900       # after "iterate" the lead writes the decision file
 FORK = 1200          # the lead makes the epic and opens the spec writer with runner.sh fork
 FORK_VOICE = 180     # the voice line reaches the transcript of the new spec writer
+FORK_REPLY = 300     # the first reply of the spec writer reaches its transcript: its first turn starts at once
 SPECS = 3600         # the spec writer writes the spec, the task file and the milestone, then go
 RUNNER = 1200        # run/go.py opens the runner, which gets "RUN E1"
 BUILD = 5400         # the runner builds the milestone through a builder, checks it and merges it
@@ -482,7 +490,8 @@ A test release that scripts/dev/test_run.py of the skill runs: the script types 
             print(f"  note: claude does not trust {self.repo} yet: answer 'Yes, I trust this folder' in the tab "
                   f"{self.lead_name}, or run the tmux part first", flush=True)
         settings = json.dumps({"env": {"ENABLE_TOOL_SEARCH": "true"}})  # README: the short tool list
-        launcher = self.launcher("lead.sh", self.repo, "--session-id", self.lead_uuid, "--settings", settings)
+        launcher = self.launcher("lead.sh", self.repo, "--session-id", self.lead_uuid, "--settings", settings,
+                                 env={FORK_MODEL_VAR: MODEL})  # the spec writer that the lead starts is on MODEL (D68)
         r = self.term("term_open", self.lead_name, str(self.repo), f"/bin/bash {shlex.quote(str(launcher))}", "started")
         if r.returncode or not r.stdout.strip():
             self.waited = f"a window for the lead: {(r.stdout + r.stderr).strip()}"
@@ -518,15 +527,17 @@ A test release that scripts/dev/test_run.py of the skill runs: the script types 
         e = rels.get(RELEASE) if isinstance(rels.get(RELEASE), dict) else (lead if lead.get("name") and not rels else {})
         return e
 
-    def launcher(self, file, folder, *args):
+    def launcher(self, file, folder, *args, env=None):
         """A script in the scratch folder that starts claude in <folder>: no variable of another
-        session of the skill reaches it."""
+        session of the skill reaches it; then the variables of <env>, set by the run, are exported."""
         path = self.root / file
         cmd = " ".join(shlex.quote(a) for a in (self.claude, "--model", MODEL, "--dangerously-skip-permissions", *args))
+        exports = "".join(f"export {k}={shlex.quote(v)}\n" for k, v in (env or {}).items())
         path.write_text(
             "#!/bin/bash\n"
             "# A session of a test run: no variable of another session of the skill reaches it.\n"
             "for v in $(compgen -e); do case \"$v\" in EXPEDITION_*|NUDGE_*) unset \"$v\" ;; esac; done\n"
+            f"{exports}"
             f"cd {shlex.quote(str(folder))} || exit 1\n"
             f"exec {cmd}\n", encoding="utf-8")
         return path
@@ -582,7 +593,26 @@ A test release that scripts/dev/test_run.py of the skill runs: the script types 
         if not first or VOICE not in first:
             self.waited = f"the voice line {VOICE} as the first typed line of {name}; it is {first!r}"
             return False, ""
-        return True, f"spec writer {name} in {e['tmux']}, session {e.get('uuid')}"
+
+        def own_models():
+            # The models of the replies of the spec writer itself: the records copied from the lead
+            # are left out, and "<synthetic>" (a line that claude writes, not a model) too.
+            copied = {r.get("uuid") for r in self.records(e.get("parent") or self.lead_uuid)} - {None}
+            found = []
+            for r in self.records(e.get("uuid")):
+                m = (r.get("message") or {}).get("model") if r.get("type") == "assistant" else None
+                if m and m != "<synthetic>" and r.get("uuid") not in copied and m not in found:
+                    found.append(m)
+            return found or None
+        models = self.wait(f"a reply of {name} in its transcript", FORK_REPLY, own_models)
+        if not models:
+            return False, ""
+        other = [m for m in models if MODEL not in m]
+        if other:
+            self.waited = (f"the spec writer {name} on the model {MODEL}; its transcript has the model "
+                           f"{', '.join(models)} (run/runner.sh fork reads {FORK_MODEL_VAR})")
+            return False, ""
+        return True, f"spec writer {name} in {e['tmux']}, session {e.get('uuid')}, model {', '.join(models)}"
 
     def step_specs(self):
         name = self.run_entry("fork", "E1")[0]
