@@ -59,8 +59,8 @@ cycle); a milestone of an epic with no "sprint" in the status file (fix: sprints
 critical path, computed on the fly. A release of a format lower than 2.2, and a folder older
 than format 1.0, is refused with one line (lib/common.py release_folder).
 After the "Release" line, when the release folder has uncommitted changes (a status change makes
-no commit, D22): "Uncommitted: <n> file(s) in the release folder: run status/sync.py <release>";
-no such line with a clean folder.
+no commit, D22): "Uncommitted: <n> file(s) in the release folder: the next launch or merge of a
+milestone commits them (D59)"; no such line with a clean folder.
 """
 import collections
 import importlib.util
@@ -479,12 +479,13 @@ def main():
     rules = C.find_rules(root)
     print(f"Planning rules: {', '.join(rules) if rules else 'none, bundled default'}")
     print(f"Release {a.release} ({rel})")
-    # D22: a status change makes no commit; the folder is dirty until the next sync.
+    # D22, D59: a status change makes no commit; the folder is dirty until the next launch or merge.
     repo, (where,) = C.plan_repo(root, [folder])
     dirty = subprocess.run(["git", "-C", str(repo), "status", "--porcelain", "--untracked-files=all", "--", where],
                            capture_output=True, text=True).stdout.splitlines()
     if dirty:
-        print(f"Uncommitted: {len(dirty)} file(s) in the release folder: run status/sync.py {a.release}")
+        print(f"Uncommitted: {len(dirty)} file(s) in the release folder: the next launch or merge of a "
+              "milestone commits them (D59)")
 
     plan = folder / f"{a.release}-plan.md"
     index = plan

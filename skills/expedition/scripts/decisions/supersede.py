@@ -9,7 +9,7 @@ Under the .ids.lock lock. Refuses an id with no file, the same id twice, and an 
 a "replaced_by" line already. Then the status rule on every decision file and the list, and the
 dashboard data written again (lib/dashboard.py). It makes no commit (D38): the files stay written
 until the next sync. Sending "NOTE D<old>: superseded by D<new>" to the other session stays a
-session step, after status/sync.py <release>. Prints one line.
+session step, with no sync before it (D59). Prints one line.
 """
 import fcntl
 import importlib.util

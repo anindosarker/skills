@@ -38,10 +38,10 @@ milestones that no longer schedule. Then each cited item is closed as done by an
 done" and "decider: agent", losing a "decision" and "option" line; the words come from
 lib/queue.py, as queue/item.py --move Autofix writes them), the blocked check runs, so an item
 that waited for it becomes to-do, and queue.md is written again; the refresh chain (lib/grid.py
-refresh, which also writes status.json) and the page data run. It makes no commit (D38): the lead
-runs status/sync.py <release> before the NOTE line, and sprints/mark.py launch syncs a release
-folder with uncommitted changes. Prints one line naming the spec, the milestone, its sprint and
-its tracker.
+refresh, which also writes status.json) and the page data run. It makes no commit (D38): the
+launch of the milestone (sprints/mark.py launch) syncs the release folder, so no session runs a
+sync for the NOTE line (D59). Prints one line naming the spec, the milestone, its sprint and its
+tracker.
 """
 import contextlib
 import fcntl

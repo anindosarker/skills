@@ -170,6 +170,7 @@ The spec says what must be proven (`Acceptance:`); the runner decides how, per m
 - Models: the runner session runs on `opus` unless it is started with `--model` or `$EXPEDITION_RUNNER_MODEL`. `opus` for the shared milestone, build, fix, verify, check, baselines, lookups. `fable` for review, judges, plan writing. Judges run inside the script (`agent()` calls in parallel, majority in the script); a plain sub-agent has no agent tool, so a judged clause outside a workflow falls to the main session.
 - The loop tick reads the trackers; where they fall short, which stage runs and the commits so far come from `<transcriptDir>/journal.jsonl` through a sandboxed read, never from a raw transcript. A run whose tracker has not changed since the previous tick gets "what is blocking you". Pause with the loop's stop; resume a workflow with `resumeFromRunId`.
 - Worktrees: one per milestone, assigned at launch and recorded in its tracker (the `Branch` line names the milestone's branch; `status/progress.py` finds the milestone's own worktree by it), as `process.md` P1 says.
+  - The order of a launch: first `sprints/mark.py <release> <milestone> launch`, then the branch and the worktree of the milestone. The launch commits the release folder (Status and tasks, Commits); push that commit where the project's `process.md` pushes a plan commit. The builder then finds its task files in git.
   - A project with a worktree pool (numbered, clean, dependencies installed) reuses it: `git -C <wt> fetch origin && git -C <wt> checkout -B <branch> origin/<integration branch> && git -C <wt> push -u origin <branch>`, create a new numbered one only when every pool worktree is in use, and it joins the pool; never remove one.
   - Without a pool: create one per milestone, install dependencies per P5, remove it after the merge.
   - Keep them clean (no build output, no ignore-file churn).
@@ -236,14 +237,14 @@ The runner then files a queue item and continues with work that does not depend 
 ## Handoff and end of run
 
 - One handoff per run, `run/handoffs/handoff-<run start YYYY-MM-DD-HHMM>.md`. Create it with the `write-handoff` skill at the first milestone boundary. Rewrite it in place at each later milestone boundary and at the end. Its State section starts with the `Stage:` and `Next:` bullets ([formats.md](formats.md)).
-- Every epic merged or stopped and no RUN pending: rewrite the handoff, release resources (stop every server, watcher and browser the run started, remove worktrees only where `process.md` has no pool, delete throwaway apps, end finished sub-agents), then autopilot section 4 (the sync `status/sync.py <release>`, stop the loop, report).
+- Every epic merged or stopped and no RUN pending: rewrite the handoff, release resources (stop every server, watcher and browser the run started, remove worktrees only where `process.md` has no pool, delete throwaway apps, end finished sub-agents), then stop the loop and report. No sync: the changes wait for the next sync.
 
 ## Status and tasks
 
 Where the sections above name a tracker `Status:` line, the status goes into the status file instead, with the commands below ([formats.md](formats.md), Status); the rest of this file holds as written.
 
 - A milestone's status is set with `sprints/mark.py <release> <milestone> launch|wait|resume|merge|stop [--reason "<text>"] [--commit <sha>]`:
-  - `launch`: in progress; it first runs the sync of the release folder when the folder has uncommitted changes, so the builder finds its task files in git;
+  - `launch`: in progress; it first runs the sync of the release folder when the folder has uncommitted changes, so the builder finds its task files in git (the order of a launch: Orchestration, Worktrees);
   - `resume`, on a blocked milestone only: `in progress` when it was launched before (`launched` in the status file), `to-do` when it never was;
   - `merge --commit <sha>`: done;
   - `wait --reason "<text>"` and `stop --reason "<text>"`: blocked;
@@ -261,10 +262,12 @@ Where the sections above name a tracker `Status:` line, the status goes into the
   - The milestone merges as usual once every other task is done or archived: `sprints/mark.py <release> <milestone> merge --commit <merge sha>` is refused only while a task is `to-do`, `in progress` or blocked for another reason.
   - The spec then shows blocked until the lead sets the task done after the owner's word.
 - A builder reads what it read before (the spec whole, `process.md`, its tracker) and the task files its milestone lists in `- Tasks:`. Each task file's Goals, Instructions and Verification list are the task.
-- A milestone added to a spec in progress (`plan/milestone.py add`, by the lead after a decision, or by the runner for a fix) is placed in the current sprint. It is launched like any other milestone, at the same time as the others unless a `Depends on` line says otherwise. The runner runs `status/sync.py <release>` before it launches a milestone it added itself, after it filled the task files: a builder in a worktree reads the plan from git.
+- A milestone added to a spec in progress (`plan/milestone.py add`, by the lead after a decision, or by the runner for a fix) is placed in the current sprint. It is launched like any other milestone, at the same time as the others unless a `Depends on` line says otherwise. The runner fills its task files, then launches it: the launch commits them, and a builder in a worktree reads the plan from git.
 - `status/status.py <release> list --status blocked` shows what waits; `list --kind task` every task.
 - Commits: no plan script commits by itself (a status change, `queue/item.py`, `plan/milestone.py add`, `plan/task.py add`, `epics/new.py`, the decision scripts): each writes the files and makes no commit. Do not expect a commit after it, and do not commit it by hand.
-  - `status/sync.py <release>` commits every change under the release folder in one commit: statuses, ticked boxes, trackers, new milestones and task files, queue items. `sprints/mark.py ... merge` and a change that makes an epic `done` end with it; `sprints/mark.py ... launch` runs it first when the release folder has uncommitted changes.
+  - `status/sync.py <release>` commits every change under the release folder in one commit: statuses, ticked boxes, trackers, new milestones and task files, queue items. The sync points are listed in [../SKILL.md](../SKILL.md), Scripts. In a run: `sprints/mark.py ... launch` runs it first when the release folder has uncommitted changes, and `sprints/mark.py ... merge` and a change that makes an epic `done` end with it. The runner runs no sync before a launch, before or after a merge, at a milestone boundary or at the end of a run.
+  - A merge that git refuses because a file under the release folder has an uncommitted change (example: the lead ticked an `Owner:` box of a task of that milestone): the session that merges runs `status/sync.py <release>`, then the merge again. Beside the roll over, this is the one sync a runner makes by itself.
+  - The task files of a milestone in build (launched, `in progress` or `blocked`) get no `status:` line in the main checkout: `sprints/mark.py ... merge` or `stop` writes it. The status file and the page show the status of the task at once.
   - Between two syncs the release folder has uncommitted changes; that is normal. `status/report.py` names them in one `Uncommitted:` line.
   - Never `git checkout -- <path>`, `git restore` or `git stash` on the release folder: that throws away statuses and plan changes the sync has not taken yet.
 - After a merge that adds routes into a worktree where a dev server runs, the runner tells the owner that the server may need a restart.
