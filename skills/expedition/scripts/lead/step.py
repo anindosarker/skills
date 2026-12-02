@@ -77,9 +77,14 @@ handoff is written). A --fact that does not start with "Q<n>: " is a usage error
 start (D51): types "LEAD <name>" into the running runner of the release (a runner entry of the
 release in the registry that is not stopped) with run/runner.sh send --confirm; <name> is --from,
 else the name of the session of CLAUDE_CODE_SESSION_ID (lib/sessions.py). No name: no line is sent
-and one line says so. No running runner: no line is sent. Then status/waits.py --held,
-queue/next.py, status/waits.py. Prints the text of the handoff (--handoff), the line of the send,
-the held block, the Next line with the text of the item (as with --text), the Waits for you line.
+and one line says so. No running runner: no line is sent. Then the check of the note watcher
+(D67): when runner.sh watch status says that none runs and runner.sh list shows a live runner or
+spec writer window of any release, runner.sh watch start, and one line "Note watcher was not
+running: started." (a start that fails: "Note watcher was not running, and it did not start:
+<reason>. Run run/runner.sh watch start."; exit 0 all the same); a running watcher, or no live
+window: no line, nothing started. Then status/waits.py --held, queue/next.py, status/waits.py.
+Prints the text of the handoff (--handoff), the line of the send, the line of the watcher, the
+held block, the Next line with the text of the item (as with --text), the Waits for you line.
 A --handoff path that is not a file stops the verb before anything is sent; exit 1. It does not
 read the stage file: the lead reads reference/discuss.md in the same turn.
 
@@ -1056,10 +1061,57 @@ def start(s, a):
         s.ran(None)
         sent = (r.stdout.strip() if not r.returncode else
                 f"No LEAD line sent: {last_line(r)}. Send it: {s.runner_cmd('send', '--confirm', s.release, f'LEAD {name}')}")
+    watch = watch_line(s)
     held = s.waits("--held")
     nxt = s.script("next", "queue/next.py")
     w = s.waits()
-    emit(C.read(hp) if hp else "", sent, held, next_line(nxt, True), news_blocks(s.folder), w)
+    emit(C.read(hp) if hp else "", sent, watch, held, next_line(nxt, True), news_blocks(s.folder), w)
+
+
+def watch_line(s):
+    """The check of the note watcher at the start of a lead session (D67): when runner.sh watch
+    status says that none runs and runner.sh list shows a live runner or spec writer window of any
+    release, run runner.sh watch start. A watcher with no live window ends at once by itself, so
+    none is started then. The line for the lead, or "" when nothing was done. A call that fails
+    does not stop start: its line says what to run by hand."""
+    def call(*args):
+        cmd = [s.runner] if os.access(s.runner, os.X_OK) else ["bash", s.runner]
+        try:
+            return subprocess.run([*cmd, *args], stdin=subprocess.DEVNULL, capture_output=True, text=True)
+        except OSError as e:
+            return subprocess.CompletedProcess(cmd, 1, "", f"error: {e}")
+
+    def why(r):
+        return last_line(r).rstrip(".")
+
+    r = call("watch", "status")
+    if r.returncode:
+        return f"Note watcher not checked: {why(r)}. Run run/runner.sh watch status."
+    if r.stdout.strip().startswith("nudge watcher running"):
+        return ""
+    r = call("list")
+    if r.returncode:
+        return f"Note watcher not checked: {why(r)}. Run run/runner.sh list."
+    if not any_live_window(r.stdout):
+        return ""
+    r = call("watch", "start")
+    if r.returncode:
+        return f"Note watcher was not running, and it did not start: {why(r)}. Run run/runner.sh watch start."
+    return "Note watcher was not running: started."
+
+
+def any_live_window(listing):
+    """True when a line of runner.sh list is a runner or a fork (the spec writer) entry that is not
+    stopped and whose window is alive. The fields: name, state, status, window, uuid, started,
+    release, kind; status is "-" for a live fork and for a stopped entry, "dead (...)" for an entry
+    whose window is gone."""
+    for line in listing.splitlines():
+        f = line.split("\t")
+        if len(f) < 8 or f[1] == "stopped" or f[2].startswith("dead"):
+            continue
+        if f[7] in ("runner", "fork"):
+            return True
+    return False
 
 
 def news(s, a):
