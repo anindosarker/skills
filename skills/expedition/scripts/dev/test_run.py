@@ -10,7 +10,7 @@ owner's words into a real lead of the copy, and reads each result from the files
 the registry of the copy and the git repository of the project. It runs eleven steps, each with a
 time limit, and prints one line "step <n> <what>: pass|fail|skip (<seconds> s)" as each ends:
 
-  1 project      a new git repository <runs>/run-*/zzt with hello.txt, the release v9.9.x from
+  1 project      a new git repository <root>/zzt with hello.txt, the release v9.9.x from
                  plan/new_release.py of the copy, and a process file; status/report.py exits 0
   2 lead         a window with claude in the project; "/<name> discuss v9.9.x" typed; the
                  registry of the copy has the lead entry of that window, named <code>-9.9-L
@@ -48,10 +48,10 @@ such a variable of the caller wins over the paths of the copy (test_skill.py PAT
 EXPEDITION_RUNNER makes a session a runner. Every script of the copy that this script runs gets
 the same clean environment.
 
-<runs> is expedition-test-runs/ in the temporary folder of the user. claude asks once whether it
-trusts a new folder, and its yes for <runs> holds for every folder below it: the tmux part answers
-it (claude in <runs> in a window of its own, then closed); in an Orca tab the orca command sends
-no key into that question, so the person answers it there, or runs the tmux part first.
+<root> is expedition-test-run/ in the temporary folder of the user, the same path for each run; a
+run deletes it first. claude asks once whether it trusts the folder of a project and keeps the yes
+for that path: the tmux part answers it; in an Orca tab the orca command sends no key into that
+question, so the person answers it there, or the tmux part runs first.
 
 The sessions are real: claude --model opus --dangerously-skip-permissions in the project folder
 (spec 32, section 2.3), and the process file of the release asks for opus for the spec writer
@@ -103,11 +103,12 @@ MODEL = "opus"  # spec 32, section 2.3: the test is of the scripts and the rules
 VOICE = "caveman:ultracave"  # the default voice line that runner.sh types first into a new window
 REMARK = ("Remark: I want a second line, with the one word second, in hello.txt, below the line "
           "that is there now. This is my choice to make: file it as an item and post it to me with its options.")
-SCRUB = ("EXPEDITION_", "NUDGE_")
-# The folder of every run. claude trusts a folder when it or a folder above it is trusted, so one
-# yes for this folder covers every later run: the tmux part gives it (wait_box); in an Orca tab
-# the orca command does not send a key into the question (the person answers it there).
-RUNS = Path(tempfile.gettempdir()).resolve() / f"{BASE}-test-runs"  # the variables that no session of the run may get
+SCRUB = ("EXPEDITION_", "NUDGE_")  # the variables that no session of the run may get
+# The scratch folder of every run, the same path each time: claude asks once whether it trusts the
+# folder of a project, and keeps the yes for that path. The tmux part gives the yes (wait_box); in
+# an Orca tab the orca command sends no key into that question, so the person answers it there, or
+# the tmux part runs first. A run deletes the scratch folder of the run before it.
+ROOT = Path(tempfile.gettempdir()).resolve() / f"{BASE}-test-run"
 
 # Time limits, in seconds. A real session of claude on opus takes from seconds to minutes for a
 # turn; a spec writer and a builder each take some minutes. Each limit is about three times the
@@ -202,6 +203,7 @@ class Run:
         self.claude = os.environ.get("EXPEDITION_CLAUDE") or shutil.which("claude") or "claude"
         self.socket = f"{BASE}-test-run-{os.getpid()}"
         self.root = self.repo = self.rel = None
+        self.since = "9"  # later than every "started": no entry is of the run before step 1
         self.lead_name = self.prefix = ""
         self.lead_handle = self.lead_pane = self.lead_pid = ""
         self.lead_uuid = str(uuid.uuid4())
@@ -300,11 +302,12 @@ class Run:
             return f"{old.get('name')} (session {old.get('session')})"
 
     def run_entries(self):
-        """The runner and fork entries of the copy that are of this run: release v9.9.x and a
-        folder in the scratch folder."""
+        """The runner and fork entries of the copy that are of this run: release v9.9.x, a folder
+        in the scratch folder, and started after the run started (the scratch folder has the same
+        path in each run, and a tmux handle such as zzt:@3 comes again in each new server)."""
         return {n: e for n, e in self.registry().items()
                 if n != "lead" and isinstance(e, dict) and e.get("release") == RELEASE
-                and str(e.get("cwd", "")).startswith(str(self.root))}
+                and str(e.get("cwd", "")).startswith(str(self.root)) and str(e.get("started", "")) >= self.since}
 
     def run_entry(self, kind, role):
         """(name, entry) of the newest entry of the run of that kind whose name is <code>-9.9-<role>,
@@ -430,8 +433,11 @@ class Run:
     # --- the steps ---
 
     def step_project(self):
-        RUNS.mkdir(parents=True, exist_ok=True)
-        self.root = Path(tempfile.mkdtemp(prefix="run-", dir=RUNS)).resolve()
+        self.root = ROOT
+        self.since = time.strftime("%Y-%m-%dT%H:%M:%S")  # the form of "started" in the registry
+        if self.root.exists():
+            shutil.rmtree(self.root)  # the scratch folder of an earlier run; its windows are closed
+        self.root.mkdir(parents=True)
         self.repo = self.root / FOLDER
         self.repo.mkdir()
         git = lambda *a: subprocess.run(["git", "-C", str(self.repo), *a], capture_output=True, text=True, check=True)
@@ -499,8 +505,9 @@ A test release that scripts/dev/test_run.py of the skill runs: the script types 
             return False, ""
         self.prefix = self.lead_name[:-1]
         dropped = self.drop_lead()
-        if not self.trusted(RUNS) and not self.trust_runs():
-            return False, ""
+        if self.tool == "orca" and not self.trusted(self.repo):
+            print(f"  note: claude does not trust {self.repo} yet: answer 'Yes, I trust this folder' in the tab "
+                  f"{self.lead_name}, or run the tmux part first", flush=True)
         settings = json.dumps({"env": {"ENABLE_TOOL_SEARCH": "true"}})  # README: the short tool list
         launcher = self.launcher("lead.sh", self.repo, "--session-id", self.lead_uuid, "--settings", settings)
         r = self.term("term_open", self.lead_name, str(self.repo), f"/bin/bash {shlex.quote(str(launcher))}", "started")
@@ -539,30 +546,9 @@ A test release that scripts/dev/test_run.py of the skill runs: the script types 
 
     @staticmethod
     def trusted(folder):
-        """claude trusts the folder: it or a folder above it has hasTrustDialogAccepted in
-        ~/.claude.json (read only)."""
+        """claude trusts the folder: it has hasTrustDialogAccepted in ~/.claude.json (read only)."""
         projects = read_json(Path.home() / ".claude.json", {}).get("projects") or {}
-        return any((projects.get(str(p)) or {}).get("hasTrustDialogAccepted") for p in [folder, *folder.parents])
-
-    def trust_runs(self):
-        """tmux: claude in RUNS once, its trust question answered yes (wait_box), the window closed.
-        Orca: one line for the person, who answers the question in the tab of the lead."""
-        if self.tool == "orca":
-            print(f"  note: claude does not trust {RUNS} yet: answer 'Yes, I trust this folder' in the tab "
-                  f"{self.lead_name} (or run the tmux part first)", flush=True)
-            return True
-        launcher = self.launcher("trust.sh", RUNS)
-        r = self.term("term_open", "trust", str(RUNS), f"/bin/bash {shlex.quote(str(launcher))}", "started")
-        handle, pane = (r.stdout.rstrip("\n").split("\x1f") + [""])[:2]
-        if r.returncode or not handle:
-            self.waited = f"a window to answer the trust question of claude for {RUNS}: {(r.stdout + r.stderr).strip()}"
-            return False
-        ok = self.wait_box(pane, LEAD_READY)
-        self.term("term_close", handle)
-        if ok and not self.trusted(RUNS) and self.claude == shutil.which("claude"):
-            self.waited = f"claude to trust {RUNS} after the yes"
-            return False
-        return bool(ok)
+        return bool((projects.get(str(folder)) or {}).get("hasTrustDialogAccepted"))
 
     def lead_waits(self):
         return self.idle(self.lead_uuid, self.lead_pane)
