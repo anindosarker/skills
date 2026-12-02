@@ -195,6 +195,9 @@ elif op == "put":
             print(f"error: session {uuid} is already the registry entry '{clash[0]}'; one session is one entry", file=sys.stderr)
             sys.exit(4)
         e = d.get(sys.argv[3], {})
+        # A new window given with no pid drops the pid of the old window.
+        if "tmux" in new and "orca_pid" not in new and new["tmux"] != e.get("tmux"):
+            e.pop("orca_pid", None)
         e.update(new)
         d[sys.argv[3]] = e
     write(change)
