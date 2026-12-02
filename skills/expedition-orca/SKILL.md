@@ -41,9 +41,8 @@ export EXPEDITION_RUNNER_SH=~/.claude/skills/expedition-orca/scripts/run/runner.
 claude --settings '{"env":{"ENABLE_TOOL_SEARCH":"true"}}'
 ```
 
-Then `/expedition-orca <stage> <release>`. A handoff's starter prompt says `/expedition ...`: type `/expedition-orca ...` in its place, with the same arguments.
+Then `/expedition-orca <stage> <release>`. A handoff's starter prompt says `/expedition ...`. In an Orca terminal the `roll-over` skill types it as `/expedition-orca ...`. When you type it by hand, use `/expedition-orca ...` with the same arguments.
 
 ## Known gaps
 
-- A runner and a spec writer load expedition's text, not this file. A runner's roll over runs expedition's `run/runner.sh adopt`, which records no Orca terminal. After a runner roll over, the lead runs `runner.sh adopt <release> --uuid <the new entry's uuid> --pane <the runner's term_ handle>` with the Orca runner.sh: the entry follows that terminal (`runner.sh list` shows the uuid, `orca terminal list --json` the handle).
-- The `roll-over` skill types into tmux. In Orca it prints the lines to type by hand.
+- A runner and a spec writer load expedition's text, not this file. A runner's roll over registers its new entry with expedition's `run/runner.sh adopt`, which records no terminal. The `roll-over` skill sets the tab title to the new name, and the Orca runner.sh and watcher then fill in that entry's handle and `orca_pid` from the tab with that title. No manual adopt is needed.

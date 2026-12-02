@@ -680,3 +680,110 @@ Registry: same file and fields. `tmux` and `pane` hold the Orca terminal handle;
                                                     "cwd": os.path.abspath(folder)}))
      write_json(STATE_DIR / "lead-names.json", lambda d: d.__setitem__(release, {"name": name, "session": sid}))
 ```
+
+## orca_term.py heal (roll-over follow-up)
+
+`heal` also fills an entry that is not stopped and has an empty `tmux` or `pane` (a rolled-over runner registered by expedition's tmux `runner.sh adopt`). It takes the one connected terminal in the tab titled with the entry name and sets `tmux`, `pane` and `orca_pid`. The pid is the login process whose program has `ORCA_PANE_KEY=<tabId>:<leafId>` in its environment. orca_term.py is a new file, so it has no diff against expedition.
+
+## roll-over/scripts/rollover.sh
+
+Diffed against master's file. Every tmux line is unchanged. The Orca code is added in new branches only.
+
+1. Header comment: three lines added on the Orca mode. Existing lines unchanged.
+2. New Orca worker block (runs only when the worker's pane argument is `orca:<handle>`), placed before the tmux worker. It does the same steps, in this order: wait for a quiet transcript with no `esc to interrupt` on the screen (`terminal read --screen` in place of `capture-pane`), then `/clear`, then `/rename <name>` (`terminal send --text --enter` in place of `send-keys -l` + `Enter`), then `terminal rename --title <name>` in place of tmux `automatic-rename`, then each starter line after the input box shows. A failed or refused send (for example `agent_prompt_blocked` or `terminal_not_writable`) is logged to last.log and the worker stops. The tmux worker that follows is byte-identical.
+3. After `pane="$(own_pane)"` (own_pane itself is unchanged): when no tmux pane is found and `$ORCA_TERMINAL_HANDLE` is set, the pane becomes `orca:<handle>` and each starter line `/expedition <args>` becomes `/expedition-orca <args>`. With neither, exit 3 as before.
+
+```diff
+--- master:roll-over/scripts/rollover.sh
++++ expedition-orca:roll-over/scripts/rollover.sh
+@@ -1,6 +1,9 @@
+ #!/usr/bin/env bash
+ # Roll over in place: clear this Claude Code session in its own tmux window, rename it and start
+ # it again from a handoff file. Role-blind: everything specific is in the handoff.
++# Orca: with no tmux pane and $ORCA_TERMINAL_HANDLE set, the same steps go through the orca CLI
++# ($EXPEDITION_ORCA_CMD, else orca) into that terminal, the tab title is set to the next name, and
++# a starter line "/expedition <args>" is typed as "/expedition-orca <args>".
+ #
+ # Usage: rollover.sh --handoff <abs path> [--name "<next name>"] [--dry-run]
+ #
+@@ -31,6 +34,64 @@
+ 
+ mtime() { stat -f %m "$1" 2>/dev/null || stat -c %Y "$1"; }
+ 
++# Orca worker: the same steps as the tmux worker below, through the orca CLI (ORCA_TERMINAL_HANDLE).
++# A send Orca refuses (agent_prompt_blocked, a closed terminal) is logged and the worker stops.
++if [ "${1:-}" = "--worker" ] && [[ "${2:-}" == orca:* ]]; then
++  handle="${2#orca:}" transcript="$3" name="$4" prompt="$5"
++  ORCA="${EXPEDITION_ORCA_CMD:-orca}"
++  # ocall <args>: one orca --json call; ok: its JSON on stdout; else one log line, exit status 1.
++  ocall() {
++    local out code
++    out="$("$ORCA" "$@" --json 2>&1)" || true
++    code="$(python3 -I -c 'import json,sys
++try:
++    d = json.loads(sys.stdin.read())
++except Exception:
++    print("no JSON reply"); sys.exit()
++if not d.get("ok"):
++    e = d.get("error") or {}
++    print(e.get("code") or e.get("message") or "failed")' <<<"$out")"
++    if [ -n "$code" ]; then echo "$(date '+%F %T') orca $1 $2 failed: $code" >&2; return 1; fi
++    printf '%s' "$out"
++  }
++  # screen: the rendered screen of the terminal, one row per line.
++  screen() {
++    ocall terminal read --terminal "$handle" --screen 2>/dev/null | python3 -I -c 'import json,sys
++try:
++    print("\n".join(json.load(sys.stdin)["result"]["terminal"].get("tail") or []))
++except Exception:
++    pass'
++  }
++  box_shown() { [ "$(screen | grep -c '^[[:space:]]*─')" -ge 2 ]; }
++  # typeline <text>: the text and Enter; refused: stop, nothing more typed.
++  typeline() {
++    ocall terminal send --terminal "$handle" --text "$1" --enter >/dev/null \
++      || { echo "$(date '+%F %T') stopped: \"$1\" not typed; nothing more typed"; exit 1; }
++  }
++  echo "$(date '+%F %T') worker: orca terminal=$handle name=$name"
++  sleep 4
++  waited=4
++  while [ "$waited" -lt "$MAX_WAIT_SECONDS" ]; do
++    age=$(( $(date +%s) - $(mtime "$transcript") ))
++    if [ "$age" -ge "$QUIET_SECONDS" ] && ! screen | grep -q 'esc to interrupt'; then break; fi
++    sleep 2; waited=$((waited + 2))
++  done
++  echo "$(date '+%F %T') turn ended after ${waited}s, typing"
++  typeline '/clear'; sleep 3
++  typeline "/rename $name"; sleep 2
++  # The tab title follows the name (expedition-orca finds a runner's tab by its title).
++  ocall terminal rename --terminal "$handle" --title "$name" >/dev/null || echo "$(date '+%F %T') tab title not set to $name"
++  while IFS= read -r line; do
++    [ -n "$line" ] || continue
++    waited=0
++    while ! box_shown && [ "$waited" -lt "$BOX_WAIT_SECONDS" ]; do sleep 1; waited=$((waited + 1)); done
++    box_shown || echo "$(date '+%F %T') no input box after ${BOX_WAIT_SECONDS}s, typing anyway"
++    typeline "$line"; sleep 2
++  done <<<"$prompt"
++  echo "$(date '+%F %T') done"
++  exit 0
++fi
++
+ if [ "${1:-}" = "--worker" ]; then
+   pane="$2" transcript="$3" name="$4" prompt="$5" current="${6:-}"
+   # box_shown: the pane shows the input box, the text between two rule lines.
+@@ -165,6 +226,12 @@
+   return 0
+ }
+ pane="$(own_pane)"
++# No tmux pane, inside an Orca terminal: Orca mode. Its starter lines load expedition-orca in
++# place of expedition (same arguments).
++if [ -z "$pane" ] && [ -n "${ORCA_TERMINAL_HANDLE:-}" ]; then
++  pane="orca:$ORCA_TERMINAL_HANDLE"
++  prompt="$(sed 's#^/expedition #/expedition-orca #' <<<"$prompt")"
++fi
+ 
+ if [ -n "$dry" ]; then
+   echo "name: $name"; echo "pane: ${pane:-none}"; sed 's/^/prompt: /' <<<"$prompt"; exit 0
+```
+
+roll-over/SKILL.md: text only. The places that say tmux window or not inside tmux now also name the Orca terminal tab, the tab title and the `/expedition-orca` swap.

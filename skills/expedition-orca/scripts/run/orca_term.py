@@ -19,9 +19,11 @@ Usage: python3 -I orca_term.py <op> [args]
   close <handle>                 close the terminal
   rename <handle> <title>        set the tab title
   live                           the handles of every connected terminal, one per line
-  heal <registry>                re-find entries whose handle went stale (after an Orca restart):
-                                 the one connected terminal in a tab titled with the entry name;
-                                 the registry gets the new handle (lock and rename, as runner.sh)
+  heal <registry>                re-find entries whose handle went stale (after an Orca restart)
+                                 or that have none (a rolled-over runner adopted by expedition's
+                                 runner.sh): the one connected terminal in a tab titled with the
+                                 entry name; the registry gets the handle (lock and rename, as
+                                 runner.sh), and orca_pid for an entry that had none
   self                           "<handle>\t<login pid>\t<folder>" of the calling terminal: the
                                  folder its foreground program (the claude session) runs in
   worktree                       the workspace selector of the caller's Orca workspace
@@ -179,37 +181,67 @@ def tabs(node, out):
     return out
 
 
+def login_pid(row, table=None):
+    """The login pid of a terminal row of `terminal list`: the login process whose program carries
+    ORCA_PANE_KEY=<tabId>:<leafId> in its environment (Orca sets it in each terminal); "" if none."""
+    if not row.get("tabId") or not row.get("leafId"):
+        return ""
+    key = f"ORCA_PANE_KEY={row['tabId']}:{row['leafId']}"
+    table = table or procs()
+    for c, (pp, _) in table.items():
+        if pp in table and table[pp][1] == "login":
+            env = subprocess.run(["ps", "eww", "-o", "command=", "-p", str(c)], capture_output=True, text=True).stdout
+            if key in env.split():
+                return str(pp)
+    return ""
+
+
 def heal(registry):
-    """Stale handles: the entry follows its terminal to the new handle, found by the tab title (the
-    entry name, set at create) when exactly one connected terminal is in such a tab."""
+    """An entry follows its terminal, found by the tab title (the entry name, set at create, and by
+    the roll-over skill) when exactly one connected terminal is in such a tab:
+    - a stale handle (after an Orca restart): the new handle;
+    - no handle (a runner that rolled over and registered with expedition's runner.sh adopt, which
+      records no window or pane): the handle and its login pid ("orca_pid")."""
     try:
         data = json.loads(Path(registry).read_text())
     except (OSError, ValueError):
         return
-    stale = {n: e for n, e in data.items() if n != "lead" and isinstance(e, dict) and e.get("state") != "stopped"
-             and str(e.get("tmux") or "").startswith("term_")}
-    if not stale:
+    live = {n: e for n, e in data.items() if n != "lead" and isinstance(e, dict) and e.get("state") != "stopped"}
+    stale = {n: e for n, e in live.items() if str(e.get("tmux") or "").startswith("term_")}
+    empty = {n: e for n, e in live.items() if not e.get("tmux") or not e.get("pane")}
+    if not stale and not empty:
         return
     res = terminals(layouts=True)
     if not res:
         return
-    connected = {t["handle"] for t in res.get("terminals", []) if t.get("connected") and t.get("handle")}
-    stale = {n: e for n, e in stale.items() if e["tmux"] not in connected}
-    if not stale:
+    rows = {t["handle"]: t for t in res.get("terminals", []) if t.get("handle")}
+    connected = {h for h, t in rows.items() if t.get("connected")}
+    stale = {n: e for n, e in stale.items() if e["tmux"] not in connected and n not in empty}
+    want = {**stale, **empty}
+    if not want:
         return
     found = {}
     for title, handles in tabs(res.get("visualLayouts") or [], []):
-        if title in stale:
+        if title in want:
             found.setdefault(title, []).extend(h for h in handles if h in connected)
     moves = {n: hs[0] for n, hs in found.items() if len(hs) == 1}
     if not moves:
         return
+    table = procs() if any(n in empty for n in moves) else None
+    pids = {n: login_pid(rows.get(h, {}), table) for n, h in moves.items() if n in empty}
 
     def change(d):
         done = False
         for n, h in moves.items():
             e = d.get(n)
-            if isinstance(e, dict) and e.get("tmux") == stale[n]["tmux"]:
+            if not isinstance(e, dict):
+                continue
+            if n in empty and (not e.get("tmux") or not e.get("pane")):
+                e["tmux"], e["pane"] = h, h
+                if pids.get(n):
+                    e["orca_pid"] = pids[n]
+                done = True
+            elif n in stale and e.get("tmux") == stale[n]["tmux"]:
                 e["tmux"], e["pane"] = h, h
                 done = True
         return done
