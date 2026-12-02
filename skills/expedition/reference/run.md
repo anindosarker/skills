@@ -96,7 +96,7 @@ The run follows the statuses and sprints of the status file (`sprints/grid.py <r
 - The first bullet under `## Attention` in the tracker of a stopped milestone is one plain sentence saying what the owner has to decide or do, because the progress reply (`status/progress.py`) shows it as written.
 - The first sprint's shared milestone: everything two or more milestones need (dependency adds, lockfile, lint or tsconfig config, CI edits, shared new helpers, baseline captures). Later milestones never touch `package.json`, the lockfile, ESLint or CI config.
 - No new work exists outside an epic.
-  - A fix found mid-run: `plan/milestone.py add <release> <spec> "<Name>" --files a,b --checks "<checks>" --cites "Q3, Q4"`, with `<spec>` the spec it repairs.
+  - A fix found mid-run: `plan/milestone.py add <release> <spec> "<Name>" --files a,b --checks "<checks>" --cites "Q3, Q4"`, with `<spec>` the spec it repairs; `--cites` only when items exist for it. A fault with one right answer gets no queue item and no decision: the milestone's tracker is its record.
   - The fix is one more milestone of that spec, also when the spec is done: the spec and its epic are `in progress` again until the fix has merged. `--epic` is accepted and not used.
   - `NOTE E<n>: milestone <name> added` for an epic already reported done: run the milestone by the normal rule, and when it has merged run `lead/step.py <release> done E<n> --news` again and send its `Push:` line, as for the first report. No `DONE` line.
   - Its tracker cites its queue items on the first line, for example `(Q3, Q4)`, and the script closes each cited item as fixed by a run agent: `status: done` and `decider: agent`.
@@ -205,7 +205,7 @@ The runner then files a queue item and continues with work that does not depend 
 - The runner files queue items at each milestone boundary and when an epic has merged, with `queue/item.py <release> Q "<title>" --bullet "<first fact line>"`.
   - When it matters who found it, a fact line says so, for example `Found by the run's browser check; not reproduced.` It condenses the trackers' `## Attention` sections and the results, merges duplicates, and files only what passes the bar at filing ([formats.md](formats.md), Item file).
   - One plain line per item, no jargon.
-  - Problems found in the code are filed the same way.
+  - Problems found in the code are filed the same way when they need a choice. A fault with one right answer is no item and gets no decision: the runner fixes a fault of its own run in the run and writes it under `## Notes` of the tracker; another one becomes a fix milestone (Milestones and sprints).
   - A fact for an existing item: `queue/item.py <release> --fact Q<n> "<text>"` (it goes under `## Notes`).
   - An item the run fixed itself, with no decision and no fix milestone, is closed by the runner with `queue/item.py <release> --move Q<n> Autofix --decider agent` (`status: done`, `decider: agent`).
   - A run agent records no decision from a queue item: `queue/item.py <release> D --source Q<n>` takes `--decider you` or `--decider lead` and refuses `agent`. A choice is a queue item for the lead.
