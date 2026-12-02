@@ -333,10 +333,15 @@ def windows_of(target, tool):
         return None
 
 
+def tool_of(handle):
+    """The tool of a window handle: an Orca tab handle starts with term_, else it is a tmux window."""
+    return "orca" if handle.startswith("term_") else "tmux"
+
+
 def alive_handles(target, handles):
     """(the handles of the list whose window is alive, the tools whose windows cannot be read)."""
     live, unread = set(), []
-    for tool in sorted({"orca" if h.startswith("term_") else "tmux" for h in handles}):
+    for tool in sorted({tool_of(h) for h in handles}):
         w = windows_of(target, tool)
         if w is None:
             unread.append(tool)
@@ -360,13 +365,15 @@ def watcher_pid(target, state):
 def cmd_remove(name):
     target = check_name(name, "remove")
     reg = read_registry(name)
-    entries = open_entries(reg) + lead_entries(reg)
+    runners = open_entries(reg)
+    entries = runners + lead_entries(reg)
     live, unread = alive_handles(target, [h for _, h in entries if h])
-    for tool in unread:
-        which = [n for n, h in entries if h and ("orca" if h.startswith("term_") else "tmux") == tool]
-        die(f"cannot read the windows of {tool} for {', '.join(which)} of the copy {name}; nothing written. "
-            f"Run remove from a terminal of {tool}, where its command answers; or stop each runner with "
-            f"{target}/scripts/run/runner.sh stop <release>, then remove again")
+    if unread:
+        parts = [f"{tool} (for {', '.join(n for n, h in entries if h and tool_of(h) == tool)})" for tool in unread]
+        stop = (f"; or stop each runner with {target}/scripts/run/runner.sh stop <release>, then remove again"
+                if any(h and tool_of(h) in unread for _, h in runners) else ", then remove again")
+        die(f"cannot read the windows of {', '.join(parts)} of the copy {name}; nothing written. "
+            f"Run remove from a terminal where the command of {' and '.join(unread)} answers{stop}")
     busy = [n for n, h in entries if h and h in live]
     if busy:
         die(f"{', '.join(busy)} of the copy {name} still has a live window; nothing written. Stop each with "
