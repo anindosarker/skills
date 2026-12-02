@@ -43,6 +43,7 @@ expedition/
     run/        7: runner.sh, go, name, nudge-watch.sh, guard, check, runs
                 transport/ (2): pick.sh, pick.py; tmux/ (2): steps.sh, steps.py; orca/ (3): steps.sh, steps.py, orca_term.py
     lead/       1: step
+    dev/        1: test_skill
     migrate/    lib/ (the frozen old-format code of the migrations); v1.0-v2.0/, v2.0-v2.1/, v2.1-v2.2/ (README.md, format.py each)
 ```
 
