@@ -49,7 +49,8 @@ term_caller() {
 # handle two times and the pid of its login process. The tab of the registry entry <name> is
 # closed first when its program has ended and Orca still shows the tab (connected false, orphaned
 # false); a tab in which a session still runs is kept. No tab opened: one line "<name>: no Orca terminal opened; nothing started"
-# ("nothing resumed" with the fourth argument) and exit 1.
+# ("nothing resumed" with the fourth argument) and exit 1. The fifth argument ("inline") is for
+# another tool; this step takes it and does nothing with it.
 term_open() {
   local target="" pid=""
   ot retire "${REGISTRY:-${EXPEDITION_REGISTRY:-$HOME/.claude/expedition-runners.json}}" "$1" >/dev/null 2>&1 || true
