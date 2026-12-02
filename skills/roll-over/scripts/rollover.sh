@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # Roll over in place: clear this Claude Code session in its own tmux window, rename it and start
 # it again from a handoff file. Role-blind: everything specific is in the handoff.
+# Orca: with no tmux pane and $ORCA_TERMINAL_HANDLE set, the same steps go through the orca CLI
+# ($EXPEDITION_ORCA_CMD, else orca) into that terminal, the tab title is set to the next name, and
+# a starter line "/expedition <args>" is typed as "/expedition-orca <args>".
 #
 # Usage: rollover.sh --handoff <abs path> [--name "<next name>"] [--dry-run]
 #
@@ -30,6 +33,64 @@ MAX_WAIT_SECONDS=180 # give up waiting for the turn to end after this
 BOX_WAIT_SECONDS=30  # a cleared session draws its input box in seconds; after this, type anyway
 
 mtime() { stat -f %m "$1" 2>/dev/null || stat -c %Y "$1"; }
+
+# Orca worker: the same steps as the tmux worker below, through the orca CLI (ORCA_TERMINAL_HANDLE).
+# A send Orca refuses (agent_prompt_blocked, a closed terminal) is logged and the worker stops.
+if [ "${1:-}" = "--worker" ] && [[ "${2:-}" == orca:* ]]; then
+  handle="${2#orca:}" transcript="$3" name="$4" prompt="$5"
+  ORCA="${EXPEDITION_ORCA_CMD:-orca}"
+  # ocall <args>: one orca --json call; ok: its JSON on stdout; else one log line, exit status 1.
+  ocall() {
+    local out code
+    out="$("$ORCA" "$@" --json 2>&1)" || true
+    code="$(python3 -I -c 'import json,sys
+try:
+    d = json.loads(sys.stdin.read())
+except Exception:
+    print("no JSON reply"); sys.exit()
+if not d.get("ok"):
+    e = d.get("error") or {}
+    print(e.get("code") or e.get("message") or "failed")' <<<"$out")"
+    if [ -n "$code" ]; then echo "$(date '+%F %T') orca $1 $2 failed: $code" >&2; return 1; fi
+    printf '%s' "$out"
+  }
+  # screen: the rendered screen of the terminal, one row per line.
+  screen() {
+    ocall terminal read --terminal "$handle" --screen 2>/dev/null | python3 -I -c 'import json,sys
+try:
+    print("\n".join(json.load(sys.stdin)["result"]["terminal"].get("tail") or []))
+except Exception:
+    pass'
+  }
+  box_shown() { [ "$(screen | grep -c '^[[:space:]]*─')" -ge 2 ]; }
+  # typeline <text>: the text and Enter; refused: stop, nothing more typed.
+  typeline() {
+    ocall terminal send --terminal "$handle" --text "$1" --enter >/dev/null \
+      || { echo "$(date '+%F %T') stopped: \"$1\" not typed; nothing more typed"; exit 1; }
+  }
+  echo "$(date '+%F %T') worker: orca terminal=$handle name=$name"
+  sleep 4
+  waited=4
+  while [ "$waited" -lt "$MAX_WAIT_SECONDS" ]; do
+    age=$(( $(date +%s) - $(mtime "$transcript") ))
+    if [ "$age" -ge "$QUIET_SECONDS" ] && ! screen | grep -q 'esc to interrupt'; then break; fi
+    sleep 2; waited=$((waited + 2))
+  done
+  echo "$(date '+%F %T') turn ended after ${waited}s, typing"
+  typeline '/clear'; sleep 3
+  typeline "/rename $name"; sleep 2
+  # The tab title follows the name (expedition-orca finds a runner's tab by its title).
+  ocall terminal rename --terminal "$handle" --title "$name" >/dev/null || echo "$(date '+%F %T') tab title not set to $name"
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    waited=0
+    while ! box_shown && [ "$waited" -lt "$BOX_WAIT_SECONDS" ]; do sleep 1; waited=$((waited + 1)); done
+    box_shown || echo "$(date '+%F %T') no input box after ${BOX_WAIT_SECONDS}s, typing anyway"
+    typeline "$line"; sleep 2
+  done <<<"$prompt"
+  echo "$(date '+%F %T') done"
+  exit 0
+fi
 
 if [ "${1:-}" = "--worker" ]; then
   pane="$2" transcript="$3" name="$4" prompt="$5" current="${6:-}"
@@ -165,6 +226,12 @@ own_pane() {
   return 0
 }
 pane="$(own_pane)"
+# No tmux pane, inside an Orca terminal: Orca mode. Its starter lines load expedition-orca in
+# place of expedition (same arguments).
+if [ -z "$pane" ] && [ -n "${ORCA_TERMINAL_HANDLE:-}" ]; then
+  pane="orca:$ORCA_TERMINAL_HANDLE"
+  prompt="$(sed 's#^/expedition #/expedition-orca #' <<<"$prompt")"
+fi
 
 if [ -n "$dry" ]; then
   echo "name: $name"; echo "pane: ${pane:-none}"; sed 's/^/prompt: /' <<<"$prompt"; exit 0
