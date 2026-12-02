@@ -12,7 +12,8 @@ points (D59):
   own: this one commits their files);
 - a milestone merge: sprints/mark.py merge ends with the same sync;
 - epic done: the status change that makes an epic done ends with the same sync;
-- a handoff and a roll over: the session runs this command;
+- a handoff of the lead (lead/step.py handoff) and a roll over: the session runs this command;
+  the runner's handoff rewrite at a milestone boundary makes no sync;
 - a merge that git refuses because a file under the release folder has an uncommitted change:
   the session that merges runs this command, then the merge again;
 - the owner's word: any session runs this command when the owner asks for a sync.

@@ -60,7 +60,7 @@ critical path, computed on the fly. A release of a format lower than 2.2, and a 
 than format 1.0, is refused with one line (lib/common.py release_folder).
 After the "Release" line, when the release folder has uncommitted changes (a status change makes
 no commit, D22): "Uncommitted: <n> file(s) in the release folder: the next launch or merge of a
-milestone commits them (D59)"; no such line with a clean folder.
+milestone commits them"; no such line with a clean folder.
 """
 import collections
 import importlib.util
@@ -485,7 +485,7 @@ def main():
                            capture_output=True, text=True).stdout.splitlines()
     if dirty:
         print(f"Uncommitted: {len(dirty)} file(s) in the release folder: the next launch or merge of a "
-              "milestone commits them (D59)")
+              "milestone commits them")
 
     plan = folder / f"{a.release}-plan.md"
     index = plan

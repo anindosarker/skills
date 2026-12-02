@@ -44,7 +44,7 @@ task is "<spec>-<number>" ("27-03"), a spec its number, an epic "E11".
 set_status changes one milestone or task, then runs the chain: the roll-up of a task into its
 milestone, the JSON file, the grid (lib/grid.py refresh, which ends in sync), the page data
 (status.data.js and the dashboard data, lib/dashboard.py), and the "status:" front matter line of
-every task, spec and epic file (mirror). Nobody writes a status by hand. A status change makes no
+every task, spec and epic file (mirror), but a task file of a milestone in build (in_build). Nobody writes a status by hand. A status change makes no
 commit (D22, D38): status/sync.py commits the release folder.
 - A task set to done with an open "Owner:" box in its Verification list becomes blocked with
   the reason OWNER_REASON; with any other open box the change is refused.
@@ -420,7 +420,9 @@ def in_build(data):
 
 def mirror(folder, data):
     """The "status:" front matter line of every task, spec and epic file, from data. A task file
-    of a milestone in build (in_build) is left out: its line is written at the merge or the stop."""
+    of a milestone in build (in_build) is left out: its line is written at the merge or at a stop
+    with a decision (archived). A plain stop leaves the milestone blocked, still in build, and
+    writes no task line."""
     o = own()
     data = stored(data)
     skip = in_build(data)
@@ -437,7 +439,8 @@ def mirror(folder, data):
 def differences(folder):
     """[(file, its status line, the stored status)] of each front matter line that differs from
     status.json: a status edited by hand. A task file of a milestone in build (in_build) is left
-    out: mirror does not write its line until the merge or the stop."""
+    out: mirror does not write its line until the merge or a stop with a decision (archived); a
+    plain stop leaves the milestone blocked, still in build, and writes no task line."""
     o = own()
     data = stored(load(folder) or {})
     skip = in_build(data)

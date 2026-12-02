@@ -175,7 +175,7 @@ Folded into stage 1: the run's items are queue items and come up through `queue/
 - No plan script commits by itself, and a hand edit of a plan file gets no commit of its own. The release folder has uncommitted changes until the next sync, `status/sync.py <release>`, commits it in one commit. The sync points, and no other (D59):
   - the launch of a milestone: `sprints/mark.py ... launch` syncs first when the release folder has uncommitted changes, so it also commits the go of an epic and a new milestone; the runner launches before it creates the branch;
   - the merge of a milestone and an epic that becomes `done`: the sync runs by itself;
-  - a handoff and a roll over: the session syncs;
+  - a handoff of the lead (`lead/step.py handoff`) and a roll over: the session syncs; the runner's handoff rewrite at a milestone boundary makes no sync;
   - a merge that git refuses because a file under the release folder has an uncommitted change: the session that merges syncs, then merges again;
   - the owner's word: any session syncs when the owner asks.
 - Never `git checkout --`, `git restore` or `git stash` on the release folder: that throws away statuses and plan changes the sync has not taken yet.
