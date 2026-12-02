@@ -115,6 +115,7 @@ BUILD = 5400         # the runner builds the milestone through a builder, checks
 NEWS = 900           # the runner writes the news of the done epic with lead/step.py done --news
 TYPE_CONFIRM = 30    # a typed line reaches the transcript: a busy session queues it within seconds
 POLL = 3             # one look at the files every 3 s: a news entry lives at least one turn of the lead
+BUSY = "esc to interrupt"  # the footer of claude while a turn runs
 IDLE_QUIET = 8       # a transcript unchanged this long after an end of turn: the session waits
 SCREEN_LINES = 40    # the lines of each screen that a failed step prints (spec 32, module 1.6.2)
 STEP_CALL = 60       # one terminal step (open, type, read): the orca command answers in seconds
@@ -342,19 +343,14 @@ class Run:
             return " ".join(p.get("text", "") for p in c if isinstance(p, dict) and p.get("type") == "text")
         return ""
 
-    def idle(self, uid):
-        """The session waits for input: its last record is an end of turn, written IDLE_QUIET s ago.
-        None when it has no transcript (a stub)."""
+    def idle(self, uid, handle):
+        """The session waits for input: its transcript has not changed for IDLE_QUIET s, and its
+        window does not show BUSY. The last record is no sign: /rename and the hooks write records
+        after the end of a turn."""
         files = list(self.projects.glob(f"*/{uid}.jsonl"))
-        if not files:
-            return None
-        if time.time() - files[0].stat().st_mtime < IDLE_QUIET:
+        if files and time.time() - files[0].stat().st_mtime < IDLE_QUIET:
             return False
-        last = None
-        for r in self.records(uid):
-            if r.get("type") in ("user", "assistant"):
-                last = r
-        return bool(last) and last.get("type") == "assistant" and (last.get("message") or {}).get("stop_reason") == "end_turn"
+        return BUSY not in self.screen(handle)
 
     # --- waiting ---
 
@@ -525,8 +521,7 @@ A test release that scripts/dev/test_run.py of the skill runs: the script types 
                       + (f"; the lead entry of an earlier run removed: {dropped}" if dropped else ""))
 
     def lead_waits(self):
-        i = self.idle(self.lead_uuid)
-        return i if i is not None else True
+        return self.idle(self.lead_uuid, self.lead_pane)
 
     def step_item(self):
         if not self.wait("the end of the first turn of the lead", LEAD_TURN, self.lead_waits):
