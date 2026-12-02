@@ -1,6 +1,6 @@
 # Transport diff: expedition -> expedition-orca
 
-Each copied file against `~/.dotfiles/claude/skills/expedition/scripts/run/<file>` (`diff -u`). Every hunk replaces a tmux call, tmux env (`TMUX`, `TMUX_PANE`, `EXPEDITION_TMUX_SOCKET`), a pane or window id, or a path so that sibling scripts resolve to expedition. New file: `scripts/run/orca_term.py` (all `orca` CLI calls, the stale-handle re-find, the foreground-program check).
+Each copied file against `skills/expedition/scripts/run/<file>` of the skills repo at `BASE` (`diff -u`). Every hunk replaces a tmux call, tmux env (`TMUX`, `TMUX_PANE`, `EXPEDITION_TMUX_SOCKET`), a pane or window id, or a path so that sibling scripts resolve to expedition. New file: `scripts/run/orca_term.py` (all `orca` CLI calls, the stale-handle re-find, the foreground-program check).
 
 Registry: same file and fields. `tmux` and `pane` hold the Orca terminal handle; one new field, `orca_pid` (login pid of the tab).
 
