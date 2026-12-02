@@ -230,6 +230,8 @@ def cmd_install(name):
     facts = source_facts()
     tmp = claude_dir() / f".{name}.install-tmp"  # beside ~/.claude/skills, so no session loads it as a skill
     old = claude_dir() / f".{name}.install-old"
+    if old.is_dir() and not old.is_symlink() and not target.exists():
+        old.rename(target)  # a copy that an install stopped halfway left aside: back in place first
     for d in (tmp, old):
         if d.exists() and not d.is_symlink():
             shutil.rmtree(d)
@@ -246,11 +248,18 @@ def cmd_install(name):
         target.parent.mkdir(parents=True, exist_ok=True)
         if target.exists():
             target.rename(old)
-        tmp.rename(target)
+        try:
+            tmp.rename(target)
+        except BaseException as e:  # also Ctrl-C between the two renames
+            if old.exists() and not target.exists():
+                old.rename(target)
+            back = (" the copy that was there is back;" if target.exists()
+                    else f" the copy that was there is in {old};" if old.exists() else "")
+            die(f"could not put the new copy in place ({type(e).__name__}: {e});{back} run install {name} again")
     finally:
         if tmp.exists():
             shutil.rmtree(tmp)
-        if old.exists():
+        if old.exists() and target.exists():  # with no copy in place, the old one stays for the user
             shutil.rmtree(old)
     # A critical step is checked after it ran: the copy is in place and says its name.
     if not (target / MARK).is_file() or f"name: {name}\n" not in (target / "SKILL.md").read_text(encoding="utf-8"):
