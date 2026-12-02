@@ -499,7 +499,9 @@ The steps on a window of `run/runner.sh`, `run/nudge-watch.sh` and `run/name.py`
   - the `name:` line of the front matter of `SKILL.md`;
   - the path of the skill folder under `~/.claude/skills/`, where it is the whole name of the folder;
   - the registry file and the state folder: `~/.claude/<name>-runners.json` and `~/.claude/<name>-runners/`;
-  - the slash command, where it is the whole command: `/<name>`.
+  - the slash command, where it is the whole command: `/<name>`;
+  - the name of the skill followed by the word "skill" in a prompt or a printed line, for example "reference/plan.md of the `<name>` skill" in the prompt of a spec writer;
+  - the skill of each scene of `evals.json`: `"skills": ["<name>"]`.
 - So a session that runs `/<name>` reads the rules of the copy, and each script of the copy writes the registry and the state folder of the copy, with no environment variable set, in a tmux window and in an Orca tab. The hooks of `templates/runner-settings.json`, the runner brief, the loop prompt of a runner, `templates/workflow.js` and the starter prompt of a handoff of the copy name the copy. The copy has its own note watcher, with its pid file in its own state folder.
 - Not changed in the copy: `CHANGELOG.md`, `scripts/migrate/` and `example/`, the names of the `EXPEDITION_` variables and the default session names. The copy has no `roll-over` skill of its own: it uses the one of this machine.
 - `install` writes the copy into a new folder and searches it for each name that it changes; a line still found is printed with its file, and `install` exits 1 and installs nothing. Then the copy replaces the files of a copy of that name; the registry and the state folder of the copy stay. The file `.test-copy` of the copy holds the worktree, the skill folder in it, its commit, whether it had uncommitted changes, and the time.

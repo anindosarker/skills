@@ -9,7 +9,8 @@
 A test copy is a real folder, not a link: a worktree is removed after its merge, and the copy must
 stay. In the copy each place where the skill names itself names the copy (the table NAMES below):
 the "name:" line of SKILL.md, the path of the skill folder under ~/.claude/skills, the registry
-file and the state folder (<base>-runners), and the slash command. So a session that runs
+file and the state folder (<base>-runners), the slash command, "the <base> skill" in prompts and
+printed lines, and the skill of each scene of evals.json. So a session that runs
 /<name> reads the rules of the copy, and each script of the copy writes ~/.claude/<name>-runners.json
 and ~/.claude/<name>-runners/, with no environment variable set, in a tmux window and in an Orca tab.
 
@@ -70,10 +71,15 @@ NAMES = (
     ("skill folder", re.compile(r"(\.claude/skills/)" + BASE + END), r"\g<1>{name}"),
     ("registry and state folder", re.compile(BASE + r"-runners"), "{name}-runners"),
     ("command", re.compile(r"(?<![\w./~-])/" + BASE + END), "/{name}"),
+    # "the <base> skill" in a prompt or a printed line: a session that follows it opens the live skill.
+    ("skill in prose", re.compile(r"(?<![\w-])" + BASE + r"( skill)"), r"{name}\g<1>"),
+    # The skill of each scene of evals.json, so a replay of the scenes of the copy loads the copy.
+    ("eval skill", re.compile(r'("skills":\s*\[[^\]]*")' + BASE + r'(")'), r"\g<1>{name}\g<2>"),
 )
 # The check after the write: a line of the copy that still names the skill. Wider than NAMES on
 # purpose: any "/<base>" path left (a worktree path, a path NAMES does not know) is reported too.
-LEFT = re.compile(r"\.claude/skills/" + BASE + r"([^-a-z0-9]|$)|" + BASE + r"-runners|/" + BASE + r"([^-a-z0-9]|$)")
+LEFT = re.compile(r"\.claude/skills/" + BASE + r"([^-a-z0-9]|$)|" + BASE + r"-runners|/" + BASE + r"([^-a-z0-9]|$)"
+                  r"|(?<![\w-])" + BASE + r" skill|\"skills\":\s*\[[^\]]*\"" + BASE + r"\"")
 FRONT_NAME = re.compile(r"^name:\s*" + BASE + r"\s*$", re.M)
 
 
