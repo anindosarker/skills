@@ -3,8 +3,7 @@
 # it again from a handoff file. Role-blind: everything specific is in the handoff.
 # Orca: with $ORCA_TERMINAL_HANDLE set and no tmux pane ($TMUX_PANE or the process tree; no
 # title guess), the same steps go through the orca CLI
-# ($EXPEDITION_ORCA_CMD, else orca) into that terminal, the tab title is set to the next name, and
-# a starter line "/expedition <args>" is typed as "/expedition-orca <args>".
+# ($EXPEDITION_ORCA_CMD, else orca) into that terminal, and the tab title is set to the next name.
 #
 # Usage: rollover.sh --handoff <abs path> [--name "<next name>"] [--dry-run]
 #
@@ -80,7 +79,7 @@ except Exception:
   echo "$(date '+%F %T') turn ended after ${waited}s, typing"
   typeline '/clear'; sleep 3
   typeline "/rename $name"; sleep 2
-  # The tab title follows the name (expedition-orca finds a runner's tab by its title).
+  # The tab title follows the name (expedition finds a runner's tab by its title).
   ocall terminal rename --terminal "$handle" --title "$name" >/dev/null || echo "$(date '+%F %T') tab title not set to $name"
   while IFS= read -r line; do
     [ -n "$line" ] || continue
@@ -231,11 +230,9 @@ if [ -n "${ORCA_TERMINAL_HANDLE:-}" ]; then
 else
   pane="$(own_pane)"
 fi
-# No tmux pane, inside an Orca terminal: Orca mode. Its starter lines load expedition-orca in
-# place of expedition (same arguments).
+# No tmux pane, inside an Orca terminal: Orca mode.
 if [ -z "$pane" ] && [ -n "${ORCA_TERMINAL_HANDLE:-}" ]; then
   pane="orca:$ORCA_TERMINAL_HANDLE"
-  prompt="$(sed 's#^/expedition #/expedition-orca #' <<<"$prompt")"
 fi
 
 if [ -n "$dry" ]; then
