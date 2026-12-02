@@ -69,6 +69,8 @@ PATH_VARS = ("EXPEDITION_RUNNER_SH", "EXPEDITION_REGISTRY", "EXPEDITION_STATE_DI
              "NUDGE_REGISTRY", "NUDGE_STATE", "NUDGE_LOG", "NUDGE_RESUME_STATE")
 # A note watcher that got SIGTERM ends within a second; five seconds leaves room for a busy machine.
 WATCH_STOP_WAIT = 5.0
+# Five looks per second: the wait ends soon after the process ends, with no busy loop.
+WATCH_STOP_POLL = 0.2
 
 # What a name is followed by when it is the whole name: not a letter, a digit, "-" or "_".
 END = r"(?![-a-z0-9_])"
@@ -369,7 +371,7 @@ def cmd_remove(name):
         os.kill(pid, signal.SIGTERM)
         end = time.time() + WATCH_STOP_WAIT
         while time.time() < end and watcher_pid(target, state):
-            time.sleep(0.2)
+            time.sleep(WATCH_STOP_POLL)
         if watcher_pid(target, state):
             die(f"the note watcher of {name} (pid {pid}) did not stop; nothing deleted. Stop it with kill {pid}, "
                 f"then remove again")
