@@ -15,7 +15,9 @@ printed lines, and the skill of each scene of evals.json. So a session that runs
 and ~/.claude/<name>-runners/, with no environment variable set, in a tmux window and in an Orca tab.
 
 Left as they are in the copy (KEEP): CHANGELOG.md, scripts/migrate/ and example/ (history and
-filled examples), the EXPEDITION_ variables and the default session names.
+filled examples), the EXPEDITION_ variables and the default session names. A variable of PATH_VARS
+that is set wins over the paths of the copy, so a session of the copy starts in a shell without them;
+install warns when its own shell sets one.
 
 The file .test-copy in the copy holds what it was made from (the worktree, the skill folder in it,
 the commit, whether it had uncommitted changes) and the time. install, remove and list know a copy
@@ -60,6 +62,11 @@ NAME_WORDS = ("anthropic", "claude")
 KEEP = ("CHANGELOG.md", "scripts/migrate/", "example/")
 # Files the copy leaves out: caches of the worktree.
 SKIP_PARTS = {"__pycache__", ".DS_Store"}
+# Variables that win over the paths of the copy: each names the runner.sh, the registry, the state
+# folder or a file of the live skill when it is set. The sessions of the live skill export
+# EXPEDITION_RUNNER_SH, so a shell they started has it.
+PATH_VARS = ("EXPEDITION_RUNNER_SH", "EXPEDITION_REGISTRY", "EXPEDITION_STATE_DIR", "EXPEDITION_ROLLOVER_SH",
+             "NUDGE_REGISTRY", "NUDGE_STATE", "NUDGE_LOG", "NUDGE_RESUME_STATE")
 # A note watcher that got SIGTERM ends within a second; five seconds leaves room for a busy machine.
 WATCH_STOP_WAIT = 5.0
 
@@ -253,6 +260,10 @@ def cmd_install(name):
     print(f"changed {sum(changed.values())} line(s) in {len(changed)} file(s); registry {registry_of(name)}, "
           f"state folder {state_of(name)}")
     print(f"start a session of the copy: /{name} discuss <release>, in a new claude session")
+    found = [v for v in PATH_VARS if os.environ.get(v)]
+    if found:
+        print(f"warning: this shell sets {', '.join(found)}; each wins over the paths of the copy. Start the "
+              f"session of the copy in a shell without them (env -u {' -u '.join(found)} claude ...)", file=sys.stderr)
 
 
 def read_registry(name):
