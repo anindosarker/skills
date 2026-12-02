@@ -6,15 +6,17 @@ Usage: python3 -I status/sync.py <release> [-m "<message>"] [--owner X] [--root 
 No plan script commits by itself (D38): a status change, a queue item, a decision change, an
 epic file, a new milestone or task writes its files and makes no commit. This command commits
 them, with the boxes a builder ticked, the trackers and the hand edits of the lead. The sync
-points:
-- the go of an epic: run/go.py runs this command before the RUN line;
-- a new milestone sent to the runner: sprints/mark.py launch runs the same sync first when the
-  release folder has uncommitted changes; the lead runs this command before the NOTE line, and
-  the runner before it launches a milestone it added itself;
+points (D59):
+- the launch of a milestone: sprints/mark.py launch runs the same sync first when the release
+  folder has uncommitted changes (the go of an epic and a new milestone make no commit of their
+  own: this one commits their files);
 - a milestone merge: sprints/mark.py merge ends with the same sync;
 - epic done: the status change that makes an epic done ends with the same sync;
 - a handoff and a roll over: the session runs this command;
-- on demand: any session runs this command.
+- a merge that git refuses because a file under the release folder has an uncommitted change:
+  the session that merges runs this command, then the merge again;
+- the owner's word: any session runs this command when the owner asks for a sync.
+No session runs it at another point.
 
 It stages the changed, new and removed files under the release folder (git-ignored renders
 stay out) and commits them by that path only, under the scripts' lock (lib/common.py

@@ -172,12 +172,12 @@ Folded into stage 1: the run's items are queue items and come up through `queue/
 - Queue items and decisions: `queue/item.py` (`--decider` on each `D` call and on each call that closes an item, `--depends` for an item that waits for others), `queue/next.py`, `queue/list.py`, `decisions/close.py` (`--backlog` for a decision that moves to another release), `decisions/supersede.py`, `decisions/decider.py` (the decider of a decision file that has none), `decisions/hold.py` (the owner's `hold D<n>`, `--until <id>`, `--reason`, `--off`).
 - Epics: `epics/new.py`, `epics/overlap.py` (with no id: the lines of the Epic ready message, and under `Lead starts:` the decisions the lead starts; `D<n> --files` for a decision that no spec cites), `epics/table.py`, `run/go.py`, `sprints/check.py`, `sprints/refresh.py`, `sprints/grid.py` (prints the grid).
 - Statuses: `status/status.py` (set, get, list), `sprints/mark.py` (a milestone, by the run's verbs), `status/sync.py` (the sync).
-- No plan script commits by itself, and a hand edit of a plan file gets no commit of its own. The release folder has uncommitted changes until the next sync, `status/sync.py <release>`, commits it in one commit. The sync points:
-  - the go of an epic: `run/go.py` syncs before the RUN line;
-  - a new milestone sent to the runner: the lead syncs before the `NOTE` line, the runner before it launches a milestone it added itself, and `sprints/mark.py ... launch` syncs first when the release folder has uncommitted changes;
-  - a milestone merge and an epic that becomes `done`: the sync runs by itself;
+- No plan script commits by itself, and a hand edit of a plan file gets no commit of its own. The release folder has uncommitted changes until the next sync, `status/sync.py <release>`, commits it in one commit. The sync points, and no other (D59):
+  - the launch of a milestone: `sprints/mark.py ... launch` syncs first when the release folder has uncommitted changes, so it also commits the go of an epic and a new milestone; the runner launches before it creates the branch;
+  - the merge of a milestone and an epic that becomes `done`: the sync runs by itself;
   - a handoff and a roll over: the session syncs;
-  - on demand: any session.
+  - a merge that git refuses because a file under the release folder has an uncommitted change: the session that merges syncs, then merges again;
+  - the owner's word: any session syncs when the owner asks.
 - Never `git checkout --`, `git restore` or `git stash` on the release folder: that throws away statuses and plan changes the sync has not taken yet.
 - State: `status/report.py`, `status/progress.py`, `status/waits.py` (the Waits for you line; `--new` for a turn the owner did not start, `--held` for the held block), `status/tokens.py` (the tokens of each role for each day).
 - The runner and the spec writer: `run/runner.sh start|list|stop|send|fork|resume|adopt`.
