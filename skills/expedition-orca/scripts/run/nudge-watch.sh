@@ -1,4 +1,656 @@
 #!/usr/bin/env bash
-# Forwarder: expedition-orca is a name for the expedition skill. Sessions that hold this path
-# (EXPEDITION_RUNNER_SH, a note watcher started by the old copy) run the one script of expedition.
-exec bash "${EXPEDITION_SKILL_DIR:-$HOME/.claude/skills/expedition}/scripts/run/nudge-watch.sh" "$@"
+# Nudge watcher for the expedition flow. The built-in "You Should Know" plugin shows a
+# "Heads up" note only in the window of the session it came from, so notes for unattended
+# windows (runners, spec forks, builders) never reach a reader. This loop polls the plugin's
+# store every 5 s and types each new note, as one line "NUDGE <name or unknown>: <text>" (same
+# typing method as runner.sh send), into the pane of the session that owns it (D33):
+#   - a note of a runner or a fork: the live runner of its release;
+#   - a note of an unknown session (in no registry entry; a builder a runner started): the live
+#     runner whose transcript folder (<projects>/<folder>/) holds the session's transcript, also
+#     as a sub-agent transcript under <runner uuid>/ (D52). There is no other rule: a session of
+#     another project is in the folder of no live runner, also when only one runner is live;
+#   - a note of a fork whose release has no live runner: that fork's own pane;
+#   - no such pane: the note is written to the log and marked seen; it is not held or typed later.
+#     An unknown session in the folder of no live runner gets one log line "not typed" with its
+#     session id and the first words of the note.
+# A note is never typed into the lead's pane. A note shown to the session of the lead of any
+# release (registry key "lead": field "session", and field "session" of each entry under
+# "releases", D39) is passed over: the plugin shows it to the owner there.
+#
+# Store: key "seen" is a flat list of note texts, appended as shown and capped by the plugin at
+# 50 (the oldest drops); key "sessions" is a list of {id, askedTurn, offeredTurn?, tag?, view?},
+# where view.line is the note that session was shown last. A session whose view.line changed
+# since the last poll was just shown that note: its line is forwarded with its own name, one
+# line per session. A newly offered session (offeredTurn new) without a view.line falls back to
+# the texts of "seen" that the last poll did not see. Names, kinds, releases and panes come from
+# ~/.claude/expedition-runners.json (runner or fork uuid). An entry is live when it is not
+# stopped and its window exists; an entry without a recorded pane resolves to its window's pane
+# running claude.
+#
+# Safety: a line is typed only into a runner's or a fork's pane, and only while that pane runs a
+# program that is not a shell (zsh, bash, sh, fish, dash, ksh, tcsh); otherwise the note is held
+# in the state file and retried on the next poll, never marked delivered. Note text loses every
+# control and non-printable character, whitespace is collapsed, and it is cut at 500 characters
+# ("...").
+#
+# Dead loop: every NUDGE_RESUME_EVERY seconds (default 60) it runs run/check.py --tsv for the
+# release of each runner entry that is not stopped, in that entry's folder; an entry whose folder
+# does not exist is passed over without a log line. A runner gets the line
+# "ultracode resume" typed into its pane (the same line as runner.sh resume, so the turn may use
+# the Workflow tool) when it owns a row that is silent, finished or no run, and its own transcript
+# (<projects>/*/<uuid>.jsonl) has not changed for the stale threshold (NUDGE_STALE_MINUTES,
+# default 20): its loop wakeup died, as it does on a usage limit. A row whose owner is no live
+# runner (no run id, a stopped or unregistered session) counts for the release's runner when it
+# has exactly one. At most one typed line per runner per threshold period (state
+# resume-watch.json), repeated each period while such a row remains; never into the lead, never
+# into a fork, never while the runner's transcript is fresh. Each typed line is logged. A check.py
+# failure is logged and passed over; the watcher goes on.
+#
+# Live page (D44): every NUDGE_LIVE_EVERY seconds (default 10: the page loads its data every 2 s,
+# a person reads a state 10 s old as now, and each period costs one tmux call per entry) it looks
+# at the release folder of each registry entry that is not stopped (status/status.py finds it from
+# the entry's folder, as every script does; an entry whose folder does not exist is passed over):
+#   - it writes status/data/live.data.js there, through a temporary file and a rename:
+#     window.LIVE_DATA = {"written": "<YYYY-MM-DD HH:MM:SS>", "period": <seconds>, "sessions":
+#     [{"name", "kind": "runner" | "fork", "epic": "E<n>" | "", "live": true | false}]};
+#     one session per entry of the release that is not stopped; live: its window exists and its
+#     pane runs a program that is not a shell; epic: of a fork the E<n> at the end of its name
+#     (Exp-2.1-E11, the old form "v2.1.x specs E11"), of a runner "";
+#   - when a file under queue/, decisions/ or plan/, or status/data/status.json, is newer than
+#     status/data/dashboard.data.js (a hand edit, a merge, a checkout), it runs
+#     "status/status.py <release> render" in the entry's folder and logs one line. A render that
+#     fails is logged and tried again in the next period; nothing is typed into a pane for it.
+# When it exits because no window is live, it writes each live file one last time, every session
+# live false. This job types no line into any pane.
+#
+# Old formats (D56): the dead loop and the live page pass over a registry entry whose release is
+# not in the format the scripts read (format 2.2; a lower format, a folder older than format 1.0,
+# or a format 2.2 folder that still keeps the decisions.md board): no check.py, no render and no
+# live file for it. The watcher writes one log line "old format: <release> in <folder> is in
+# format <format> ..." the first time it sees such a release folder after its start (state
+# nudge-watch.old-formats, emptied at start), and no line after that. The registry stays as it is,
+# and the notes of such an entry are forwarded as before.
+#
+# Usage: nudge-watch.sh          run the loop (runner.sh start and runner.sh watch start detach it)
+# Env overrides (tests): NUDGE_STORE, NUDGE_STATE, NUDGE_LOG, NUDGE_REGISTRY (else
+# EXPEDITION_REGISTRY), NUDGE_INTERVAL, NUDGE_RESUME_EVERY, NUDGE_STALE_MINUTES,
+# NUDGE_RESUME_STATE, EXPEDITION_STATE_DIR, EXPEDITION_PROJECTS (default ~/.claude/projects),
+# EXPEDITION_ORCA_CMD (the orca command), NUDGE_LIVE_EVERY. expedition-orca: the transport (tmux
+# in expedition) is Orca terminals through orca_term.py; a window and its pane are one handle.
+# State keeps the seen list, the shown line of each session, the offered (id, turn) pairs, the
+# held notes and the session of each held note ("sources"), so a restart replays nothing; a first
+# run, or a state in the old form ("seen" a number), initialises from the current store without
+# sending. Runs while a runner or fork window is live, and exits (logged) when none is: runner.sh
+# start starts it again. A registry it cannot parse is passed over for that poll.
+set -euo pipefail
+
+STATE_DIR="${EXPEDITION_STATE_DIR:-$HOME/.claude/expedition-runners}"
+STORE="${NUDGE_STORE:-$HOME/.claude/plugins/store/cc-plugin-you-should-know_builtin-19776595df2c.json}"
+STATE="${NUDGE_STATE:-$STATE_DIR/nudge-watch.state}"
+LOG="${NUDGE_LOG:-$STATE_DIR/nudge-watch.log}"
+REGISTRY="${NUDGE_REGISTRY:-${EXPEDITION_REGISTRY:-$HOME/.claude/expedition-runners.json}}"
+PIDFILE="$STATE_DIR/nudge-watch.pid"
+INTERVAL="${NUDGE_INTERVAL:-5}"
+RESUME_EVERY="${NUDGE_RESUME_EVERY:-60}"
+STALE_MINUTES="${NUDGE_STALE_MINUTES:-20}"
+RESUME_STATE="${NUDGE_RESUME_STATE:-$STATE_DIR/resume-watch.json}"
+# check.py and the other scripts are the expedition skill's; orca_term.py is beside this file.
+ORCA_RUN="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+CHECK="${EXPEDITION_SKILL_DIR:-$HOME/.claude/skills/expedition}/scripts/run/check.py"
+LIVE_EVERY="${NUDGE_LIVE_EVERY:-10}"
+SCRIPTS="${EXPEDITION_SKILL_DIR:-$HOME/.claude/skills/expedition}/scripts"
+OLD_SEEN="$STATE_DIR/nudge-watch.old-formats"
+export EXPEDITION_REGISTRY="$REGISTRY"
+
+# Every Orca call goes through orca_term.py, to the orca command or to $EXPEDITION_ORCA_CMD in tests.
+ot() { python3 -I "$ORCA_RUN/orca_term.py" "$@"; }
+
+mkdir -p "$STATE_DIR" "$(dirname "$STATE")" "$(dirname "$LOG")"
+
+log() { printf '%s %s\n' "$(date '+%Y-%m-%dT%H:%M:%S')" "$*" >> "$LOG"; }
+
+cleanup() {
+  # Remove the pid file only when it names this process (a test instance leaves it alone).
+  if [ -f "$PIDFILE" ] && [ "$(cat "$PIDFILE" 2>/dev/null)" = "$$" ]; then rm -f "$PIDFILE"; fi
+}
+trap cleanup EXIT
+trap 'log "stopped by signal"; exit 0' INT TERM
+
+window_alive() {
+  local target="$1"
+  [ -n "$target" ] || return 1
+  ot alive "$target"
+}
+
+# pane_typable <pane id>: the terminal is connected and writable, and its foreground program is
+# not a shell (orca_term.py typable: the entry's login pid, "orca_pid").
+pane_typable() {
+  ot typable "$1" "$REGISTRY"
+}
+
+# entry_pane <recorded pane> <window>: the recorded terminal when it still exists; for an older
+# entry without one, the terminal of its window field.
+entry_pane() {
+  local pane="${1:-$2}"
+  if [ -n "$pane" ] && ot exists "$pane"; then echo "$pane"; fi
+  return 0
+}
+
+# Same method as runner.sh cmd_send: the text and Enter, re-Enter if still in the box.
+type_line() {
+  local target="$1" line="$2"
+  ot send "$target" "$line" 2>>"$LOG" || return 1  # refused or failed: nothing typed, the caller holds it
+  sleep 1
+  if ot screen "$target" \
+      | awk '/^[[:space:]]*─/ { n++; box[n] = buf; buf = ""; next } { buf = buf $0 } END { print box[n] }' \
+      | grep -qF -- "${line:0:40}"; then
+    ot enter "$target"
+  fi
+}
+
+# live_windows: every connected Orca terminal handle, one per line, after stale handles in the
+# registry follow their terminals (orca_term.py heal).
+live_windows() {
+  ot heal "$REGISTRY" >/dev/null 2>&1 || true
+  ot live 2>/dev/null || true
+}
+
+# poll <live windows>: compares the store with the state file, adds each new note as a cleaned
+# line "NUDGE <source>: <text>" to the held list in the state, and prints one line per held note,
+# fields split by the unit separator (0x1f, never in a cleaned line):
+#   new|held <US> <target name> <US> <recorded pane> <US> <window> <US> <line>
+#   none <US> <US> <US> <US> <line>     no target pane: dropped from the state (logged by the loop)
+#   other <US> <session id> <US> <US> <US> <first words>   an unknown session in the folder of no
+#                                        live runner (D52): dropped from the state, typed nowhere
+# The target is picked again on each poll (header, D33). Prints "exit" alone when no runner or
+# fork window is live. First run (no state file) initialises and prints nothing. Exit 3, and no
+# change, when the registry cannot be parsed.
+poll() {
+  python3 -I - "$STORE" "$STATE" "$REGISTRY" "${EXPEDITION_PROJECTS:-$HOME/.claude/projects}" "$1" <<'PY'
+import glob, json, os, re, sys, unicodedata
+from pathlib import Path
+store, state, registry = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3])
+projects, windows = sys.argv[4], set(sys.argv[5].split("\n"))
+US = "\x1f"
+
+def load(p):
+    try:
+        return json.loads(p.read_text()) if p.is_file() else None
+    except (ValueError, OSError):
+        return None
+
+def clean(s, cap=500):
+    s = "".join(" " if ch.isspace() else ch for ch in s)
+    s = "".join(ch for ch in s if unicodedata.category(ch)[0] != "C")
+    s = " ".join(s.split())
+    return s if len(s) <= cap else s[:cap - 3].rstrip() + "..."
+
+try:
+    reg = json.loads(registry.read_text()) if registry.is_file() else {}
+    if not isinstance(reg, dict):
+        raise ValueError("not an object")
+except (ValueError, OSError):
+    sys.exit(3)
+lead_entry = reg.get("lead") if isinstance(reg.get("lead"), dict) else {}
+lead_releases = lead_entry.get("releases") if isinstance(lead_entry.get("releases"), dict) else {}
+leads = {str(e.get("session")) for e in [lead_entry, *lead_releases.values()]
+         if isinstance(e, dict) and e.get("session")}
+entries = {n: e for n, e in reg.items() if n != "lead" and isinstance(e, dict)}
+names = {e.get("uuid"): n for n, e in entries.items() if e.get("uuid")}
+live = {n: e for n, e in entries.items()
+        if e.get("state") != "stopped" and e.get("tmux") and e["tmux"] in windows}
+runners = sorted(n for n, e in live.items() if e.get("kind", "runner") == "runner")
+if not live:
+    print("exit")
+    sys.exit(0)
+
+def folders(uuid):
+    """The project folders that hold the transcript of a session."""
+    return {Path(p).parent.name for p in glob.glob(os.path.join(projects, "*", uuid + ".jsonl"))}
+
+def target(sid):
+    """The entry name whose pane gets a note of session sid, or None (header, D33)."""
+    entry = entries.get(names.get(sid, ""))
+    if entry is not None and entry.get("release"):
+        mine = [n for n in runners if entries[n].get("release") == entry["release"]]
+        if names[sid] in mine:
+            return names[sid]
+        if mine:
+            return mine[0]
+        if entry.get("kind") == "fork" and names[sid] in live:
+            return names[sid]
+        return None
+    if entry is not None or not sid:
+        return None
+    # D52: no "one live runner gets it" rule; a note of another project reached a runner that way.
+    held_in = folders(sid)
+    for n in runners:
+        ruuid = entries[n].get("uuid") or ""
+        own = folders(ruuid) | {re.sub(r"[^A-Za-z0-9-]", "-", str(entries[n].get("cwd") or ""))}
+        if held_in & own:
+            return n
+        if ruuid and glob.glob(os.path.join(projects, "*", ruuid, "**", "*" + sid + "*.jsonl"), recursive=True):
+            return n
+    return None
+
+data = load(store)
+data = data if isinstance(data, dict) else {}
+seen = [s if isinstance(s, str) else json.dumps(s) for s in data.get("seen") or []]
+sessions = [s for s in data.get("sessions") or [] if isinstance(s, dict) and s.get("id")]
+offered = {f"{s['id']}:{s.get('offeredTurn')}": s["id"] for s in sessions if s.get("offeredTurn")}
+# lines: the shown line of each session, sessions[].view.line (empty when the session has none).
+lines = {}
+for s in sessions:
+    view = s.get("view")
+    line = view.get("line") if isinstance(view, dict) else None
+    lines[str(s["id"])] = line if isinstance(line, str) else ""
+old = load(state)
+old = old if isinstance(old, dict) else None
+held = [h for h in (old or {}).get("pending") or [] if isinstance(h, str)]
+sources = (old or {}).get("sources")
+sources = {k: str(v) for k, v in sources.items()} if isinstance(sources, dict) else {}
+new = []
+# A state in the old form ("seen" a number, no "lines") is read like a first run: it keeps the
+# current line of each session and forwards nothing old. Its held notes are kept.
+if old is not None and isinstance(old.get("lines"), dict) and isinstance(old.get("seen"), list):
+    old_lines = old["lines"]
+    new_ids = [i for k, i in offered.items() if k not in set(old.get("offered") or [])]
+    # 1. A session whose shown line changed: forward that line, with that session's name. The
+    # plugin keeps at most 50 notes in "seen", so the count of that list cannot find a new note.
+    shown = []
+    for sid, line in lines.items():
+        if line and line != old_lines.get(sid):
+            shown.append(line)
+            if sid not in leads:  # a lead sees its own note
+                text = f"NUDGE {clean(names.get(sid, 'unknown'), 100)}: {clean(line)}"
+                new.append(text)
+                sources[text] = sid
+    # 2. A newly offered session with no shown line (a plugin that writes no "view"): forward each
+    # text of "seen" that the last poll did not see and no shown line already covers.
+    blind = [i for i in new_ids if not lines.get(str(i))]
+    others = [str(i) for i in blind if str(i) not in leads]
+    if others:
+        before = set(old["seen"])
+        texts = [t for t in seen if t not in before and t not in shown]
+        source = ", ".join(dict.fromkeys(names.get(i, "unknown") for i in others))
+        for t in texts:
+            text = f"NUDGE {clean(source, 100)}: {clean(t)}"
+            new.append(text)
+            sources[text] = others[0]
+out, keep = [], []
+for kind, line in [("held", h) for h in held] + [("new", n) for n in new]:
+    sid = sources.get(line)
+    if sid is None:  # a note held by an older watcher: its session from the name in the line
+        m = re.match(r"NUDGE (.*?): ", line)
+        sid = next((u for u, n in names.items() if m and n == m.group(1)), "")
+    name = target(sid)
+    if name is None and sid and sid not in names:
+        # 12 words: enough to tell the project and the subject, short enough for one log line.
+        words = line.split()
+        short = " ".join(words[:12]) + (" ..." if len(words) > 12 else "")
+        out.append(US.join(["other", clean(sid, 100), "", "", short]))
+        continue
+    if name is None:
+        out.append(US.join(["none", "", "", "", line]))
+        continue
+    keep.append(line)
+    out.append(US.join([kind, name, str(live[name].get("pane") or ""), live[name]["tmux"], line]))
+sources = {k: v for k, v in sources.items() if k in keep}
+state.write_text(json.dumps({"seen": seen, "lines": lines, "offered": sorted(offered),
+                             "pending": keep, "sources": sources}) + "\n")
+print("\n".join(out))
+PY
+}
+
+# ack <line>: drop the first held copy of a delivered line from the state.
+ack() {
+  python3 -I - "$STATE" "$1" <<'PY'
+import json, sys
+from pathlib import Path
+p, line = Path(sys.argv[1]), sys.argv[2]
+d = json.loads(p.read_text())
+pending = d.get("pending") or []
+if line in pending:
+    pending.remove(line)
+d["pending"] = pending
+if isinstance(d.get("sources"), dict) and line not in pending:
+    d["sources"].pop(line, None)
+p.write_text(json.dumps(d) + "\n")
+PY
+}
+
+# resume_targets: one line "<name>\t<pane>\t<window>\t<rows>" per runner to wake (see the header);
+# nothing on any failure, which goes to the log.
+resume_targets() {
+  python3 -I - "$REGISTRY" "$CHECK" "$RESUME_STATE" "$STALE_MINUTES" "${EXPEDITION_PROJECTS:-$HOME/.claude/projects}" "${1:-}" <<'PY' 2>>"$LOG" || true
+import glob, json, os, subprocess, sys, time
+from pathlib import Path
+registry, check, state, stale, projects = sys.argv[1], sys.argv[2], Path(sys.argv[3]), float(sys.argv[4]) * 60, sys.argv[5]
+old = set(sys.argv[6].split("\n")) - {""}  # entries of a release in an old format (D56)
+now = time.time()
+
+def log(msg):
+    print(time.strftime("%Y-%m-%dT%H:%M:%S") + " resume check: " + msg, file=sys.stderr)
+
+try:
+    reg = json.loads(Path(registry).read_text())
+    assert isinstance(reg, dict)
+except Exception:
+    sys.exit(0)
+# An entry whose folder is gone is passed over without a log line: check.py would run in the
+# watcher's own folder and fail each period. The registry stays as it is (runner.sh writes it).
+runners = {n: e for n, e in reg.items() if n != "lead" and isinstance(e, dict) and e.get("kind", "runner") != "fork"
+           and e.get("state") != "stopped" and e.get("uuid") and e.get("release") and n not in old
+           and isinstance(e.get("cwd"), str) and e["cwd"] and os.path.isdir(e["cwd"])}
+try:
+    typed = json.loads(state.read_text())
+    typed = typed if isinstance(typed, dict) else {}
+except Exception:
+    typed = {}
+due = {}
+for release, cwd in sorted({(e["release"], e.get("cwd") or "") for e in runners.values()}):
+    try:  # 120 s: check.py reads one release folder in a few seconds; more means it hangs
+        out = subprocess.run(["python3", "-I", check, release, "--tsv", "--stale", str(stale / 60)],
+                             cwd=cwd, capture_output=True, text=True, timeout=120)
+    except Exception as exc:
+        log(f"{release}: check.py did not run ({exc})")
+        continue
+    if out.returncode != 0:
+        log(f"{release}: check.py exit {out.returncode}: {(out.stderr.strip().splitlines() or [''])[-1]}")
+        continue
+    mine = [n for n, e in runners.items() if e["release"] == release]
+    for line in out.stdout.splitlines():
+        f = line.split("\t")
+        if len(f) < 6 or f[1] not in ("silent", "finished", "no run"):
+            continue
+        owner = f[3] if f[3] in mine else (mine[0] if len(mine) == 1 else None)
+        if owner and f"{f[0]} {f[1]}" not in due.get(owner, []):
+            due.setdefault(owner, []).append(f"{f[0]} {f[1]}")
+for name, rows in sorted(due.items()):
+    e = runners[name]
+    seen = [os.path.getmtime(p) for p in glob.glob(os.path.join(projects, "*", e["uuid"] + ".jsonl"))]
+    if seen and now - max(seen) < stale:
+        continue  # the runner is active
+    if now - float(typed.get(name, 0) or 0) < stale:
+        continue  # typed once this period already
+    print("\t".join([name, e.get("pane") or "", e.get("tmux") or "", ", ".join(rows)]))
+PY
+}
+
+# resume_typed <name>: record the time of a typed resume, for the once-per-period rule.
+resume_typed() {
+  python3 -I - "$RESUME_STATE" "$1" <<'PY' || true
+import json, sys, time
+from pathlib import Path
+p = Path(sys.argv[1])
+try:
+    d = json.loads(p.read_text())
+    d = d if isinstance(d, dict) else {}
+except Exception:
+    d = {}
+d[sys.argv[2]] = time.time()
+p.write_text(json.dumps(d) + "\n")
+PY
+}
+
+# resume_check <old entries>: type "ultracode resume" into each runner resume_targets names, when
+# its pane runs claude (never a shell). An entry named in <old entries> is passed over (D56).
+resume_check() {
+  local name rpane rtmux rows pane
+  while IFS=$'\t' read -r name rpane rtmux rows; do
+    [ -n "$name" ] || continue
+    pane="$(entry_pane "$rpane" "$rtmux")"
+    if [ -n "$pane" ] && pane_typable "$pane"; then
+      type_line "$pane" "ultracode resume" || continue
+      resume_typed "$name"
+      log "resume typed into $name ($pane): $rows"
+    fi
+  done < <(resume_targets "${1:-}")
+}
+
+# old_entries: the name of each registry entry that is not stopped and whose release folder is
+# not in the format the scripts read (D56), one per line. The folder is found as find_folder of
+# lib/common.py finds it, without its refusal. A release folder seen for the first time since the
+# start (not in $OLD_SEEN) gets one log line. An entry whose folder cannot be found is not named:
+# the jobs log that as before. Prints nothing on any failure, which goes to the log.
+old_entries() {
+  python3 -I -B - "$REGISTRY" "$SCRIPTS" "$OLD_SEEN" <<'PY' 2>>"$LOG" || true
+import contextlib, importlib.util, io, json, os, sys, time
+from pathlib import Path
+registry, scripts, seen_file = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3])
+try:
+    reg = json.loads(registry.read_text())
+    assert isinstance(reg, dict)
+except Exception:
+    sys.exit(0)  # the loop logs an unreadable registry
+entries = {n: e for n, e in reg.items() if n != "lead" and isinstance(e, dict)
+           and e.get("state") != "stopped" and e.get("release")
+           and isinstance(e.get("cwd"), str) and os.path.isdir(e["cwd"])}
+if not entries:
+    sys.exit(0)
+spec = importlib.util.spec_from_file_location("expedition_lib_common", scripts / "lib" / "common.py")
+C = importlib.util.module_from_spec(spec)
+sys.modules["expedition_lib_common"] = C
+spec.loader.exec_module(C)
+want = ".".join(map(str, C.FORMAT))
+
+def old_format(release, cwd):
+    """(folder, format) when the release folder of this entry is not in format C.FORMAT, else None."""
+    here = os.getcwd()
+    try:
+        os.chdir(cwd)
+        with contextlib.redirect_stderr(io.StringIO()):
+            root = C.repo_root(None, release)
+            folder = root / ".ai" / "plans" / release / C.detect_owner(root, None)
+            if not folder.is_dir():
+                return None
+            if (not (folder / "plan").is_dir() or (folder / C.LEGACY_OWNERSHIP_MD).is_file()
+                    or C.legacy_fixes(folder)):
+                return folder, "older than 1.0"
+            fmt = C.release_format(folder)
+            if C.version(fmt) < C.FORMAT:
+                return folder, fmt
+            if C.decisions_board(folder):
+                return folder, f"{fmt} with the decisions.md board"
+            return None
+    except SystemExit:
+        return None  # no folder, or a status file that is not JSON: the jobs log it
+    finally:
+        os.chdir(here)
+
+try:
+    seen = set(seen_file.read_text().splitlines()) if seen_file.is_file() else set()
+except OSError:
+    seen = set()
+found = {}
+for name, e in sorted(entries.items()):
+    key = (e["release"], e["cwd"])
+    if key not in found:
+        found[key] = old_format(*key)
+    if found[key] is None:
+        continue
+    print(name)
+    folder, fmt = found[key]
+    mark = f"{e['release']}\t{folder}"
+    if mark not in seen:
+        seen.add(mark)
+        print(time.strftime("%Y-%m-%dT%H:%M:%S") + f" old format: {e['release']} in {folder} is in format "
+              f"{fmt}, and the scripts read format {want} only: no render, no check.py and no live "
+              f"file for it while this watcher runs", file=sys.stderr)
+        try:
+            with seen_file.open("a") as f:
+                f.write(mark + "\n")
+        except OSError as exc:
+            print(f"old format: {seen_file} not written ({exc})", file=sys.stderr)
+PY
+}
+
+# live_job [final] [old entries]: the live page job (header). final: every session written as not
+# live. An entry named in <old entries> is passed over (D56). Each render and each failure is one
+# log line; any other failure goes to the log too.
+live_job() {
+  python3 -I -B - "$REGISTRY" "$SCRIPTS" "$LIVE_EVERY" "${1:-}" "${2:-}" "$ORCA_RUN/orca_term.py" <<'PY' >>"$LOG" 2>&1 || log "live page job failed"
+import contextlib, importlib.util, io, json, os, re, subprocess, sys, time
+from pathlib import Path
+registry, scripts, period, final = Path(sys.argv[1]), Path(sys.argv[2]), int(sys.argv[3]), sys.argv[4] == "final"
+old = set(sys.argv[5].split("\n")) - {""}
+SHELLS = {"zsh", "bash", "sh", "fish", "dash", "ksh", "tcsh"}
+
+def log(msg):
+    print(time.strftime("%Y-%m-%dT%H:%M:%S") + " " + msg)
+
+ospec = importlib.util.spec_from_file_location("expedition_orca_term", sys.argv[6])
+OT = importlib.util.module_from_spec(ospec)
+ospec.loader.exec_module(OT)  # Orca terminals (orca_term.py), as the tmux calls of expedition
+
+try:
+    reg = json.loads(registry.read_text())
+    assert isinstance(reg, dict)
+except Exception:
+    sys.exit(0)  # the loop logs an unreadable registry
+entries = {n: e for n, e in reg.items() if n != "lead" and isinstance(e, dict)
+           and e.get("state") != "stopped" and e.get("release") and n not in old}
+if not entries:
+    sys.exit(0)
+spec = importlib.util.spec_from_file_location("expedition_lib_common", scripts / "lib" / "common.py")
+C = importlib.util.module_from_spec(spec)
+sys.modules["expedition_lib_common"] = C
+spec.loader.exec_module(C)
+windows = set(OT.live())  # every connected terminal handle, one orca call
+
+def live(e):
+    """The rule of the watcher: the window exists and its pane (the recorded one, else any pane
+    of the window) runs a program that is not a shell."""
+    if final or not e.get("tmux") or e["tmux"] not in windows:
+        return False
+    return OT.typable(e.get("pane") or e["tmux"], str(registry))
+
+def folder_of(e):
+    """(root, release folder) the scripts write in for this entry, or None."""
+    cwd = e.get("cwd")
+    if not isinstance(cwd, str) or not os.path.isdir(cwd):
+        return None
+    here, err = os.getcwd(), io.StringIO()
+    try:
+        os.chdir(cwd)
+        with contextlib.redirect_stderr(err):
+            return C.find_folder(e["release"])
+    except SystemExit:
+        if (e["release"], cwd) not in failed:  # one line per release and folder
+            failed.add((e["release"], cwd))
+            why = (err.getvalue().strip().splitlines() or ["no release folder"])[-1]
+            log(f"render {e['release']} failed, tried again next period: {why}")
+        return None
+    finally:
+        os.chdir(here)
+
+def stale(folder):
+    """True when a plan file is newer than the page data (or the page data is missing)."""
+    page = folder / "status" / "data" / "dashboard.data.js"
+    if not page.is_file():
+        return True
+    mark = page.stat().st_mtime
+    files = [folder / "status" / "data" / "status.json"]
+    for d in ("queue", "decisions", "plan"):
+        files += [p for p in (folder / d).rglob("*") if p.is_file()]
+    return any(p.is_file() and p.stat().st_mtime > mark for p in files)
+
+done, failed = set(), set()
+for name, e in sorted(entries.items()):
+    found = folder_of(e)
+    if found is None or found[1] in done:
+        continue
+    root, folder = found
+    done.add(folder)
+    release = e["release"]
+    sessions = []
+    for n, x in sorted(entries.items()):
+        if x["release"] != release:
+            continue
+        kind = x.get("kind", "runner")
+        m = re.search(r"(E\d+)$", n) if kind == "fork" else None
+        sessions.append({"name": n, "kind": kind, "epic": m.group(1) if m else "", "live": live(x)})
+    data = {"written": time.strftime("%Y-%m-%d %H:%M:%S"), "period": period, "sessions": sessions}
+    out = folder / "status" / "data" / "live.data.js"
+    try:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        tmp = out.with_name(out.name + ".tmp")
+        tmp.write_text(f"window.LIVE_DATA = {json.dumps(data, ensure_ascii=False)};\n", encoding="utf-8")
+        os.replace(tmp, out)
+    except OSError as exc:
+        log(f"live page {release}: {out} not written ({exc})")
+    if final:
+        continue
+    try:
+        due = stale(folder)
+    except OSError:
+        due = True  # the render says what is wrong
+    if not due:
+        continue
+    try:  # 120 s: a render reads one release folder in a few seconds; more means it hangs
+        r = subprocess.run(["python3", "-I", str(scripts / "status" / "status.py"), release, "render"],
+                           cwd=e["cwd"], capture_output=True, text=True, timeout=120)
+    except Exception as exc:
+        log(f"render {release} failed, tried again next period: {exc}")
+        continue
+    if r.returncode == 0:
+        log(f"render: {r.stdout.strip()}")
+    else:
+        last = (r.stderr.strip() or r.stdout.strip()).splitlines()[-1:] or [f"exit {r.returncode}"]
+        log(f"render {release} failed, tried again next period: {last[0]}")
+PY
+}
+
+log "start pid $$ store $STORE"
+: > "$OLD_SEEN" 2>/dev/null || log "old format: $OLD_SEEN not emptied"
+
+unreadable=0
+last_resume=0
+last_live=0
+while true; do
+  # Registry and windows are read each poll: runners and forks start and stop.
+  rc=0
+  out="$(poll "$(live_windows)")" || rc=$?
+  if [ "$rc" = 3 ]; then
+    [ "$unreadable" = 1 ] || log "registry $REGISTRY unreadable: skipped this poll"
+    unreadable=1
+    sleep "$INTERVAL"
+    continue
+  fi
+  unreadable=0
+  if [ "$out" = exit ]; then live_job final "$(old_entries)"; log "exit: no runner or fork window is live"; exit 0; fi
+  while IFS=$'\x1f' read -r kind name rpane rtmux line; do
+    [ -n "$line" ] || continue
+    if [ "$kind" = none ]; then
+      log "no target (no live runner or fork pane for its session): $line"
+      continue
+    fi
+    if [ "$kind" = other ]; then
+      log "not typed (session $name is in no registry entry and in the folder of no live runner): $line"
+      continue
+    fi
+    pane="$(entry_pane "$rpane" "$rtmux")"
+    if [ -n "$pane" ] && pane_typable "$pane"; then
+      type_line "$pane" "$line" || continue
+      ack "$line"
+      log "forwarded to $name ($pane): $line"
+    elif [ "$kind" = new ]; then
+      log "held ($name pane ${pane:-unknown} is not a claude session): $line"
+    fi
+  done <<< "$out"
+  # The old-format list is read once per poll in which a job is due: a release can be migrated
+  # (or a runner start on an old one) while the watcher runs.
+  now="$(date +%s)"
+  if [ $(( now - last_resume )) -ge "$RESUME_EVERY" ] || [ $(( now - last_live )) -ge "$LIVE_EVERY" ]; then
+    old="$(old_entries)"
+    if [ $(( now - last_resume )) -ge "$RESUME_EVERY" ]; then
+      last_resume="$now"
+      resume_check "$old" || log "resume check failed"
+    fi
+    if [ $(( now - last_live )) -ge "$LIVE_EVERY" ]; then
+      last_live="$now"
+      live_job "" "$old"
+    fi
+  fi
+  sleep "$INTERVAL"
+done

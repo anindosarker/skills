@@ -1,3 +1,0 @@
-# The variable that Orca sets in each of its terminals: the handle of that terminal. A caller with
-# this variable set is in an Orca terminal (transport/pick.sh and transport/pick.py read it).
-ORCA_TERMINAL_HANDLE

@@ -1,6 +1,6 @@
 # Expedition
 
-Requires: tmux or the Orca app, the `claude` command, python3.
+Requires: tmux, the `claude` command, python3.
 
 Expedition is a skill for long work that does not fit one session. It keeps the plan of a release in a folder of plain files, lets the owner decide things in conversation, and has a second session build what was decided while the conversation goes on. This page explains how it fits together. The rules the agent follows are in `SKILL.md`.
 
@@ -25,9 +25,8 @@ Expedition is a skill for long work that does not fit one session. It keeps the 
 ```
 expedition/
   SKILL.md  README.md  CHANGELOG.md  evals.json
-  reference/    13: discuss, plan, planning-guidelines, run, tick, triage, files, formats, scripts, first-run, migrate, playbooks, transport
+  reference/    12: discuss, plan, planning-guidelines, run, tick, triage, files, formats, scripts, first-run, migrate, playbooks
                 playbooks/ (2): long-work, quick-iteration
-                transport/ (2): tmux, orca
   templates/    14: plan, spec, task, epic, epic-messages, queue-item, queue-list, decision, decisions-list,
                 process, tracker, runner-brief, runner-settings.json, workflow.js
   board/        6: README.md, dashboard.html, src/ (core.js, parts.js, views.js, style.css)
@@ -41,15 +40,14 @@ expedition/
     sprints/    6: check, refresh, grid, mark, swimlanes, sync_epic_sprints
     status/     6: status, sync, report, progress, waits, tokens
     run/        7: runner.sh, go, name, nudge-watch.sh, guard, check, runs
-                transport/ (2): pick.sh, pick.py; tmux/ (2): steps.sh, steps.py; orca/ (4): steps.sh, steps.py, orca_term.py, caller.var
     lead/       1: step
     migrate/    lib/ (the frozen old-format code of the migrations); v1.0-v2.0/, v2.0-v2.1/, v2.1-v2.2/ (README.md, format.py each)
 ```
 
 - `SKILL.md` holds the rules for the agent and the skill's version; `CHANGELOG.md` says what each version changed; `evals.json` holds the test scenes of the skill.
-- `reference/` has one file per stage (discuss, plan, run, triage), then files, formats, scripts, the first run, the migrations, the playbooks: the list `playbooks.md` and one file per playbook in `playbooks/`, and the window of a session: the shared `transport.md` and one file per tool in `transport/`.
+- `reference/` has one file per stage (discuss, plan, run, triage), then files, formats, scripts, the first run, the migrations, and the playbooks: the list `playbooks.md` and one file per playbook in `playbooks/`.
 - `templates/` has the shape of each file the agent writes; `example/` is one small release with every kind of file filled in.
-- `board/` is the dashboard page; `scripts/` holds the commands that do the mechanical steps, `scripts/run/transport/` the steps on a window, one folder per tool, and `scripts/migrate/` one folder per version step, each with a guide.
+- `board/` is the dashboard page; `scripts/` holds the commands that do the mechanical steps, and `scripts/migrate/` one folder per version step, each with a guide.
 
 ## A release folder
 

@@ -17,7 +17,7 @@
 
 1. Run `python3 -I <skill>/scripts/status/report.py <release>` and fix every gap it reports.
 2. Confirm the stage 2 readiness check passed.
-3. The runner session runs every epic: started by `scripts/run/runner.sh start <release>` (its flags and the folder the window opens in: [scripts.md](scripts.md)) as a window named `<code>-<release>-R<n>` by default (`Exp-2.1-R`, then `Exp-2.1-R2`; also its session name; `start` reuses the live runner, `--new` opens another beside it, a stopped number is never reused; a runner of the old name form `<release> runner<n>` keeps its name) beside the lead's own window (outside a window the script prints the command; [transport.md](transport.md)), brief from `templates/runner-brief.md`.
+3. The runner session runs every epic: started by `scripts/run/runner.sh start <release>` (its flags and the folder the window opens in: [scripts.md](scripts.md)) as a window named `<code>-<release>-R<n>` by default (`Exp-2.1-R`, then `Exp-2.1-R2`; also its session name; `start` reuses the live runner, `--new` opens another beside it, a stopped number is never reused; a runner of the old name form `<release> runner<n>` keeps its name) in the lead's own tmux session (outside tmux the script prints the command), brief from `templates/runner-brief.md`.
    - Its first prompt starts with `ultracode`, so the Workflow tool is opted in from the first turn.
    - Each go sends one RUN line; the turn it arrives in starts the epic: autopilot start script, loop scheduled, worktrees assigned, the epic's ready milestones launched (the launch mark first, then the worktree: Workflow per milestone, Worktrees).
    - The loop and its wake signal: [tick.md](tick.md).
