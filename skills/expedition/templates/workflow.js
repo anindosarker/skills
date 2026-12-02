@@ -17,7 +17,7 @@
 // launch sets build; the first agent of the review stage (the files checker, or the reviewer when the files check is off)
 // runs step review, the verifier step checks, and the merger step merge before it merges.
 // Copy, then edit meta, INTEGRATION, RELEASE_LABEL, RELEASE_PREFIX, RELEASE_EPIC, GATE_JUDGED, MIRROR,
-// the RUN_* switches, SERIAL_GATES, SHIP_PARTIAL, RELEASE_MILESTONE, MERGED_MILESTONES, STOPPED_MILESTONES, MILESTONES, BASE_SHA
+// the RUN_* switches, PLAN_COMMIT (builder when one agent gets the build prompt and no verifier runs), SERIAL_GATES, SHIP_PARTIAL, RELEASE_MILESTONE, MERGED_MILESTONES, STOPPED_MILESTONES, MILESTONES, BASE_SHA
 // and SPECIFICS. Keep the rest.
 // Project facts live in the release's process.md (P<n> rules); prompts name it by path instead of repeating it.
 export const meta = {
