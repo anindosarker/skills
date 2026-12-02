@@ -39,14 +39,21 @@ term_caller() {
   printf '%s\037%s\037%s\037%s\n' "$target" "$pane" "$folder" ""
 }
 
-# term_open <name> <folder> <command line> [resumed]: a new window named <name> in the tmux
-# session of the caller, in <folder>, running the command line; its window, its pane and an empty
-# pid. A new-window that fails ends with the error text of tmux (the fourth argument is for
-# another tool).
+# term_open <name> <folder> <command line> [started|resumed] [inline]: a new window named <name>
+# in the tmux session of the caller, in <folder>, running the command line; its window, its pane
+# and an empty pid. A new-window that fails ends with the error text of tmux (the fourth argument
+# is for another tool). Without "inline" (start), a display-message that fails ends the step, as
+# start did before spec 31. With "inline" (fork and the resume of a dead fork), the session name
+# is read inside the target of new-window, as those two did before spec 31: when display-message
+# fails, the target is ":" and tmux opens the window in the current session (D66).
 term_open() {
   local session target pane
-  session="$(tmux display-message -p '#{session_name}')" || return
-  read -r target pane < <(tmux new-window -d -P -F '#{session_name}:#{window_id} #{pane_id}' -t "$session:" -n "$1" -c "$2" "$3") || return
+  if [ "${5:-}" = inline ]; then
+    read -r target pane < <(tmux new-window -d -P -F '#{session_name}:#{window_id} #{pane_id}' -t "$(tmux display-message -p '#{session_name}'):" -n "$1" -c "$2" "$3") || return
+  else
+    session="$(tmux display-message -p '#{session_name}')" || return
+    read -r target pane < <(tmux new-window -d -P -F '#{session_name}:#{window_id} #{pane_id}' -t "$session:" -n "$1" -c "$2" "$3") || return
+  fi
   printf '%s\037%s\037%s\n' "$target" "$pane" ""
 }
 

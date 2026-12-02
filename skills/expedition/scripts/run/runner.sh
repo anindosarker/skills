@@ -635,7 +635,7 @@ cmd_fork() {
   fi
   [ -z "$typed" ] || check_waits
   local pane pid opened
-  opened="$(term_open "$name" "$cwd" "$line")"
+  opened="$(term_open "$name" "$cwd" "$line" started inline)"
   IFS=$'\037' read -r target pane pid <<< "$opened"
   reg put "$name" "$(python3 -I -c 'import json,sys,datetime; print(json.dumps({"name": sys.argv[1], "kind": "fork", "uuid": sys.argv[6], "parent": sys.argv[2], "tmux": sys.argv[3], "pane": sys.argv[7], **({"orca_pid": sys.argv[8]} if sys.argv[8] else {}), "cwd": sys.argv[4], "release": sys.argv[5], "started": datetime.datetime.now().isoformat(timespec="seconds"), "state": "running"}))' "$name" "$parent" "$target" "$cwd" "$release" "$uuid" "$pane" "$pid")"
   [ -z "$typed" ] || type_start "$name" "$typed"
@@ -706,7 +706,7 @@ cmd_resume() {
     typed="$(start_prompt "resume")" || cmd+=("resume")
     [ -z "$typed" ] || check_waits
     local pid opened
-    opened="$(term_open "$name" "$cwd" "cd $(printf '%q' "$cwd") && exec$(printf ' %q' "${cmd[@]}")" resumed)"
+    opened="$(term_open "$name" "$cwd" "cd $(printf '%q' "$cwd") && exec$(printf ' %q' "${cmd[@]}")" resumed inline)"
     IFS=$'\037' read -r target pane pid <<< "$opened"
     reg put "$name" "$(python3 -I -c 'import json,sys; print(json.dumps({"tmux": sys.argv[1], "pane": sys.argv[2], **({"orca_pid": sys.argv[3]} if sys.argv[3] else {}), "state": "running"}))' "$target" "$pane" "$pid")"
     [ -z "$typed" ] || type_start "$name" "$typed"
