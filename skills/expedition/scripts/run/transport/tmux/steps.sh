@@ -8,7 +8,9 @@
 # its comment names; a value this tool does not have is empty (the pid of a window).
 # A step that holds more than one tmux call returns at the first call that fails, with its exit
 # status: a step can run inside "$(...)", where bash does not end on a failed command. Called
-# plainly, it ends the script where the line ended it before (set -e).
+# plainly, it ends the script where the line ended it before (set -e). term_type is the one
+# exception: the scripts call it plainly, so set -e acts on each of its calls as it did on the
+# lines it holds (inside "cmd || ...", where set -e is off, the Enter is still sent).
 #
 # Env (tests): EXPEDITION_TMUX_SOCKET (tmux -L <socket>).
 
@@ -99,10 +101,9 @@ term_pane_folder() {
 }
 
 # term_type <pane> <line> [seconds]: type the line literally, then Enter as a separate key. It
-# prints nothing; a send-keys that fails ends it with the status of tmux (the third argument is
-# for another tool).
+# prints nothing (the third argument is for another tool). Called plainly, never inside "$(...)".
 term_type() {
-  tmux send-keys -t "$1" -l -- "$2" || return
+  tmux send-keys -t "$1" -l -- "$2"
   sleep 0.3  # tmux needs a moment to draw the typed text before Enter; less and the line is sent cut
   tmux send-keys -t "$1" Enter
 }

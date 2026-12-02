@@ -270,12 +270,21 @@ entry_pane() {
 
 # type_into <name> <line>: type the line into the entry's pane and submit it, or fail with one
 # line when the pane is gone or runs a shell, or when the window refuses the line (nothing typed).
+# The step is called plainly, its output into a file, never inside "$(...)": set -e acts on a
+# failed window call as on a plain line (it ends the script, but not inside "cmd || ..."). The file
+# is TYPE_SAID, one per run, removed at the exit.
+TYPE_SAID=""
 type_into() {
   local pane refused
   pane="$(entry_pane "$1")"
   [ -n "$pane" ] || die "$1: no claude pane found in its window; nothing typed"
   on_handle "$pane" pane_typable "$pane" || die "$1: pane $pane is not running claude (a shell or gone); nothing typed"
-  refused="$(on_handle "$pane" term_type "$pane" "$2" "$SEND_READY")"
+  if [ -z "$TYPE_SAID" ]; then
+    TYPE_SAID="$(mktemp "${TMPDIR:-/tmp}/expedition-type.XXXXXX")"
+    trap 'rm -f "$TYPE_SAID"' EXIT
+  fi
+  on_handle "$pane" term_type "$pane" "$2" "$SEND_READY" > "$TYPE_SAID"
+  refused="$(< "$TYPE_SAID")"
   [ -z "$refused" ] || die "$1: the window refused the line ($refused); nothing typed. Type it there yourself:"$'\n'"$2"
   TYPED_PANE="$pane"
 }
@@ -850,7 +859,7 @@ type_line() {
   type_into "$1" "$2"
   sleep 1
   if input_box "$TYPED_PANE" | grep -qF -- "${2:0:40}" && on_handle "$TYPED_PANE" pane_typable "$TYPED_PANE"; then
-    on_handle "$TYPED_PANE" term_enter "$TYPED_PANE"
+    on_handle "$TYPED_PANE" term_enter "$TYPED_PANE" >&2
   fi
 }
 

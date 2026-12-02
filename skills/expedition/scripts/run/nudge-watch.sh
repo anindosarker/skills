@@ -107,9 +107,11 @@ mkdir -p "$STATE_DIR" "$(dirname "$STATE")" "$(dirname "$LOG")"
 
 log() { printf '%s %s\n' "$(date '+%Y-%m-%dT%H:%M:%S')" "$*" >> "$LOG"; }
 
+TYPE_SAID=""  # the file of the output of a typing step (type_line)
 cleanup() {
   # Remove the pid file only when it names this process (a test instance leaves it alone).
   if [ -f "$PIDFILE" ] && [ "$(cat "$PIDFILE" 2>/dev/null)" = "$$" ]; then rm -f "$PIDFILE"; fi
+  [ -z "$TYPE_SAID" ] || rm -f "$TYPE_SAID"
 }
 trap cleanup EXIT
 trap 'log "stopped by signal"; exit 0' INT TERM
@@ -122,17 +124,25 @@ entry_pane() {
 
 # Same method as runner.sh cmd_send: the line and Enter, re-Enter if still in the box. A line the
 # window refuses is not typed: TYPE_REFUSED holds the reason, and the caller holds the note for
-# the next poll. A refused second Enter goes to the log; the line counts as typed.
+# the next poll. A refused second Enter that the step prints goes to the log; the line counts as
+# typed. The two steps are called plainly, their output into a file, never inside "$(...)": set -e
+# acts on a failed window call as on a plain line (it ends the watcher in the main loop, and not
+# inside "resume_check || ...").
+# The file is TYPE_SAID, one per watcher, removed by cleanup.
 type_line() {
-  local target="$1" line="$2" refused
-  TYPE_REFUSED="$(on_handle "$target" term_type "$target" "$line")"
+  local target="$1" line="$2" rc
+  [ -n "$TYPE_SAID" ] || TYPE_SAID="$(mktemp "${TMPDIR:-/tmp}/expedition-type.XXXXXX")"
+  on_handle "$target" term_type "$target" "$line" > "$TYPE_SAID"
+  TYPE_REFUSED="$(< "$TYPE_SAID")"
   [ -z "$TYPE_REFUSED" ] || return 0
   sleep 1
   if on_handle "$target" term_screen "$target" \
       | awk '/^[[:space:]]*─/ { n++; box[n] = buf; buf = ""; next } { buf = buf $0 } END { print box[n] }' \
       | grep -qF -- "${line:0:40}"; then
-    refused="$(on_handle "$target" term_enter "$target" 2>&1)"
-    [ -z "$refused" ] || log "$refused"
+    on_handle "$target" term_enter "$target" > "$TYPE_SAID"
+    rc=$?  # reached only where set -e is off; the status of the Enter is that of type_line, as before
+    [ ! -s "$TYPE_SAID" ] || log "$(< "$TYPE_SAID")"
+    return "$rc"
   fi
 }
 

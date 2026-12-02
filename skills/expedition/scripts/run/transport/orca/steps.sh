@@ -11,8 +11,8 @@
 # Three handlings are here only, because only Orca fails that way (reference/transport/orca.md):
 # - no terminal opened: term_open says so in one line and fails; nothing is started;
 # - a send that Orca refuses: term_type prints the reason and succeeds, so the caller can hold the
-#   line (the note watcher) or stop with one line (runner.sh); a refused second Enter is written
-#   to stderr and the line counts as typed;
+#   line (the note watcher) or stop with one line (runner.sh); term_enter prints a refused
+#   second Enter in one line and succeeds, and the line counts as typed;
 # - heal: term_heal and term_live find each terminal of the registry again by its tab title,
 #   after an Orca restart gave it a new handle.
 #
@@ -123,12 +123,13 @@ term_type() {
   printf '%s\n' "${err:-orca terminal send to $1 failed}"
 }
 
-# term_enter <handle>: one Enter. Refused: one line on stderr, exit 0: the text went into the tab
-# already, so the line counts as typed and is not typed again.
+# term_enter <handle>: one Enter. Refused: one line on stdout, exit 0: the text went into the tab
+# already, so the line counts as typed and is not typed again (runner.sh shows the line on stderr,
+# the note watcher writes it to its log).
 term_enter() {
   local err
   err="$(ot enter "$1" 2>&1 >/dev/null)" \
-    || printf '%s: the second Enter was refused (%s); the line counts as typed\n' "$1" "${err:-orca terminal send failed}" >&2
+    || printf '%s: the second Enter was refused (%s); the line counts as typed\n' "$1" "${err:-orca terminal send failed}"
   return 0
 }
 
