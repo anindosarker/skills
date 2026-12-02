@@ -8,8 +8,8 @@ Prints the default name of a session of the release:
 - <code>: from the name of the folder the lead of the release works in (D45), so every session
   of one release has the same code. The folder, in this order: for the roles runner and E<n>, the
   "cwd" of the lead entry of the release in the registry (below), else --cwd, else the folder the
-  script is called from; for the role lead, the folder of the calling pane inside tmux
-  ($TMUX_PANE, #{pane_current_path}), else --cwd, else the folder the script is called from. One
+  script is called from; for the role lead, the folder of the calling pane inside a window
+  (the folder its session was started in), else --cwd, else the folder the script is called from. One
   word: its first 3 letters as written ("Expedition": "Exp"; a shorter word whole). Several words,
   split at "-", "_", "." or a space: the first letter of each, lower case ("web-template": "wt",
   "my_app.v2": "mav").
@@ -23,8 +23,8 @@ Prints the default name of a session of the release:
 - Does nothing when the session's name already starts with "<code>-<release>-L" (a rolled-over
   lead keeps its number), and nothing when this command renamed the lead of the release in this
   session before (the owner may have chosen another name since). One line says why; exit 0.
-- Not inside tmux (TMUX not set): prints the line "/rename <name>" for the owner to type; exit 0.
-- Inside tmux: types "/rename <name>" into the calling pane ($TMUX_PANE), records the name as
+- Not inside a window: prints the line "/rename <name>" for the owner to type; exit 0.
+- Inside a window: types "/rename <name>" into the calling pane, records the name as
   the lead of the release under registry key "lead" (as runner.sh records the lead: the entry
   "releases" -> "<release>" and the top-level fields, {"tmux", "pane", "session", "name", "cwd"},
   "cwd" the folder of the calling pane), and when a runner of the release is live
@@ -45,7 +45,8 @@ session has no name: run run/name.py <release> lead --apply". No CLAUDE_CODE_SES
 The names are a default, not a rule: the owner can rename any session at any time, and the
 scripts find a session by its registry entry, not by its name.
 
-Env (tests): EXPEDITION_REGISTRY, EXPEDITION_STATE_DIR, EXPEDITION_PROJECTS, EXPEDITION_TMUX_SOCKET.
+Env (tests): EXPEDITION_REGISTRY, EXPEDITION_STATE_DIR, EXPEDITION_PROJECTS, and the test variable
+of each tool (reference/transport.md). The terminal steps are those of scripts/run/transport/ (D62).
 """
 import argparse
 import fcntl
@@ -56,7 +57,6 @@ import re
 import subprocess
 import sys
 import tempfile
-import time
 from pathlib import Path
 
 RELEASE_RE = re.compile(r"^v(\d+\.\d+)\.x$")
@@ -129,10 +129,18 @@ def next_runner(data, release, prefix):
         n += 1
 
 
-def tmux(*args, check=False):
-    sock = os.environ.get("EXPEDITION_TMUX_SOCKET")
-    cmd = ["tmux", "-L", sock, *args] if sock else ["tmux", *args]
-    return subprocess.run(cmd, capture_output=True, text=True, check=check)
+def transport():
+    """scripts/run/transport/pick.py, loaded once by its path: the terminal steps of each tool."""
+    if "pick" not in _TRANSPORT:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("expedition_transport_pick", Path(__file__).resolve().parent / "transport" / "pick.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        _TRANSPORT["pick"] = mod
+    return _TRANSPORT["pick"]
+
+
+_TRANSPORT = {}
 
 
 def session_title():
@@ -175,14 +183,9 @@ def lead_folder(reg, release):
 
 
 def pane_folder():
-    """The folder of the calling tmux pane ($TMUX_PANE, #{pane_current_path}): the folder its
-    session was started in, whatever folder its shell is in now. "" outside tmux, or when the pane
-    is not found."""
-    pane = os.environ.get("TMUX_PANE", "")
-    if not os.environ.get("TMUX") or not pane:
-        return ""
-    r = tmux("display-message", "-p", "-t", pane, "#{pane_current_path}")
-    folder = r.stdout.strip() if r.returncode == 0 else ""
+    """The folder of the calling pane: the folder its session was started in, whatever folder its
+    shell is in now. "" outside a window, or when the pane is not found."""
+    folder = transport().steps().caller_folder()
     return folder if folder and Path(folder).is_dir() else ""
 
 
@@ -223,7 +226,13 @@ def check(release, name):
 
 def live_runner(reg, release):
     """The name of a runner entry of the release that is not stopped and whose window is alive."""
-    windows = set(tmux("list-windows", "-a", "-F", "#{session_name}:#{window_id}").stdout.split())
+    P, windows = transport(), set()
+    for tool in P.tools(reg):  # the tool of the caller, and the other tool when an entry has a handle of it
+        try:
+            windows |= set(P.steps(tool).live_windows())
+        except OSError:
+            if tool == P.caller_tool():
+                raise
     for n, e in reg.items():
         if n == "lead" or not isinstance(e, dict) or e.get("state") == "stopped":
             continue
@@ -246,17 +255,11 @@ def apply(release, name, prefix, current_flag, folder):
         print(f"lead of {release} was renamed to {done.get('name')} by name.py before; nothing typed "
               "(the owner may have chosen another name since)")
         return
-    if not os.environ.get("TMUX"):
+    S = transport().steps()
+    if not S.inside():
         print(f"/rename {name}")
         return
-    pane = os.environ.get("TMUX_PANE", "")
-    info = tmux("display-message", "-p", "-t", pane, "#{session_name}:#{window_id} #{pane_id}")
-    if not pane or info.returncode or len(info.stdout.split()) != 2:
-        die(f"no tmux pane found for TMUX_PANE='{pane}'; nothing typed. Type /rename {name} yourself")
-    target, pane_id = info.stdout.split()
-    tmux("send-keys", "-t", pane_id, "-l", "--", f"/rename {name}", check=True)
-    time.sleep(0.3)  # tmux needs a moment to draw the typed text before Enter (as runner.sh type_into)
-    tmux("send-keys", "-t", pane_id, "Enter", check=True)
+    target, pane_id = S.rename_caller(name)
     write_json(REGISTRY, lambda d: put_lead(d, release, {"tmux": target, "pane": pane_id, "session": sid, "name": name,
                                                    "cwd": os.path.abspath(folder)}))
     write_json(STATE_DIR / "lead-names.json", lambda d: d.__setitem__(release, {"name": name, "session": sid}))

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Runner session for the expedition flow: a second Claude Code session in a tmux window
-# of the lead's own tmux session. It receives "RUN E<n> <release folder> epic <epic file> from <lead>",
+# Runner session for the expedition flow: a second Claude Code session in a window of its own,
+# opened beside the lead's window (reference/transport.md). It receives "RUN E<n> <release folder> epic <epic file> from <lead>",
 # typed into its window by "send", and replies "DONE ..." or "BLOCKED ..." by SendMessage
 # (reference/run.md).
 #
@@ -25,7 +25,7 @@
 #        runner.sh adopt <release> [--uuid UUID] [--pane PANE] [--replaces <name>]
 #                                                register a claude session that is already running
 #                                                (default: the calling session, $CLAUDE_CODE_SESSION_ID
-#                                                in $TMUX_PANE) as the next runner name (Names below),
+#                                                in the calling window) as the next runner name (Names below),
 #                                                with its own uuid; --replaces marks the entry it
 #                                                takes over stopped. Never copy a registry entry by hand
 #
@@ -38,17 +38,17 @@
 # <release> without "v" and ".x" (scripts/run/name.py). adopt registers the name that
 # run/name.py <release> runner prints. start --new --name wins. Entries of the older forms ("<release> runner<n>", "<release> specs E<n>") keep their names
 # and keep working; every command finds a session by its registry entry and pane, so a window
-# renamed by hand in tmux still works.
+# renamed by hand still works.
 #
 # Folder: start and fork open a new window in --cwd, else in the folder the script is called
 # from. A resumed runner or fork reopens in the folder stored in its registry entry. list, stop,
 # send, resume and watch never use the caller's folder.
 #
-# Lead (D39): start, send and fork run inside tmux record the calling window under registry key
+# Lead (D39): start, send and fork run inside a window record the calling window under registry key
 # "lead", unless called from a runner window (EXPEDITION_RUNNER set): a runner never takes the lead
-# entry. The entry is {"tmux": "<session>:<window id>", "pane": "<pane id>", "session":
+# entry. The entry is {"tmux": "<window>", "pane": "<pane>", "session":
 # $CLAUDE_CODE_SESSION_ID, "name": --from, the "from <name>" of the sent line, or the name of a
-# "LEAD <name>" line, "cwd": the folder of the calling pane (#{pane_current_path}, the folder the
+# "LEAD <name>" line, "cwd": the folder of the calling pane (the folder the
 # lead's session was started in), the folder that gives the code of the release's names}. It is written twice in the key: under "releases" -> "<release>" for the
 # release of the call, and as the top-level fields (the lead that wrote last, the old form). No
 # name given: the name of the release's entry, else the top-level name. A reader of the lead of a
@@ -90,11 +90,11 @@
 # with an unknown-command reply and takes the prompt. A live window never gets the voice line.
 #
 # Registry: ~/.claude/expedition-runners.json, one entry per runner name
-# (name, uuid, tmux target, pane, cwd, release, started, state); every write takes a lock and
+# (name, uuid, window in field "tmux", pane, cwd, release, started, state); every write takes a lock and
 # replaces the file by rename. A put that would give a session uuid to a second entry that is not
 # stopped is refused (exit 4): one session is one entry. Env overrides (tests): EXPEDITION_REGISTRY,
 # EXPEDITION_STATE_DIR, EXPEDITION_PROJECTS (session transcripts, default ~/.claude/projects),
-# EXPEDITION_CLAUDE (the claude command), EXPEDITION_TMUX_SOCKET (tmux -L <socket>). Status files:
+# EXPEDITION_CLAUDE (the claude command), and the test variable of each tool (reference/transport.md). Status files:
 # ~/.claude/expedition-runners/<name>.status, written by the hooks in
 # templates/runner-settings.json ("idle" on Stop, "busy" on UserPromptSubmit); the hooks find
 # the name in EXPEDITION_RUNNER, exported here before exec.
@@ -114,10 +114,9 @@ CLAUDE_BIN="${EXPEDITION_CLAUDE:-claude}"
 # Set by resume "<window name>" of a runner entry (D30): the entry cmd_start resumes.
 RESUME_NAME=""
 
-# Every tmux call goes to the default server, or to "tmux -L $EXPEDITION_TMUX_SOCKET" in tests.
-tmux() {
-  if [ -n "${EXPEDITION_TMUX_SOCKET:-}" ]; then command tmux -L "$EXPEDITION_TMUX_SOCKET" "$@"; else command tmux "$@"; fi
-}
+# Every step on a window (open, type, read, close, rename, is it alive) is a function of
+# scripts/run/transport/: the tool of the caller and of each handle is picked there (D62).
+. "$SKILL_DIR/scripts/run/transport/pick.sh"
 
 # transcript_exists <uuid>: a session transcript <projects>/<project folder>/<uuid>.jsonl exists,
 # so "claude --resume <uuid>" can resume it.
@@ -196,6 +195,9 @@ elif op == "put":
             print(f"error: session {uuid} is already the registry entry '{clash[0]}'; one session is one entry", file=sys.stderr)
             sys.exit(4)
         e = d.get(sys.argv[3], {})
+        # A new window given with no pid drops the pid of the old window.
+        if "tmux" in new and "orca_pid" not in new and new["tmux"] != e.get("tmux"):
+            e.pop("orca_pid", None)
         e.update(new)
         d[sys.argv[3]] = e
     write(change)
@@ -260,50 +262,33 @@ elif op == "all":
 PY
 }
 
-window_alive() {
-  local target="$1"
-  [ -n "$target" ] || return 1
-  command -v tmux >/dev/null 2>&1 || return 1
-  tmux list-windows -a -F '#{session_name}:#{window_id}' 2>/dev/null | grep -qxF "$target"
-}
-
-# pane_typable <pane id>: the pane exists, is not dead, and its foreground program is not a shell.
-pane_typable() {
-  local info
-  info="$(tmux display-message -p -t "$1" '#{pane_dead} #{pane_current_command}' 2>/dev/null)" || return 1
-  case "$info" in
-    "0 "*) ;;
-    *) return 1 ;;
-  esac
-  case "${info#0 }" in
-    ""|zsh|-zsh|bash|-bash|sh|-sh|fish|-fish|dash|-dash|ksh|-ksh|tcsh|-tcsh) return 1 ;;
-  esac
-  return 0
-}
-
 # entry_pane <name>: the entry's recorded pane when it still exists; for an older entry without
-# one, the pane of its window running claude (claude, node, or the version-named binary).
+# one, the pane of its window running claude (term_entry_pane of the tool of the handle).
 entry_pane() {
-  local pane
+  local pane window=""
   pane="$(reg field "$1" pane)"
-  if [ -n "$pane" ]; then
-    tmux display-message -p -t "$pane" '#{pane_id}' 2>/dev/null || true
-    return 0
-  fi
-  tmux list-panes -t "$(reg field "$1" tmux)" -F '#{pane_id} #{pane_current_command}' 2>/dev/null \
-    | awk '$2 == "claude" || $2 == "node" || $2 ~ /^[0-9]+\.[0-9]+\.[0-9]+$/ { print $1; exit }'
+  [ -n "$pane" ] || window="$(reg field "$1" tmux)"
+  on_handle "${pane:-$window}" term_entry_pane "$pane" "$window"
 }
 
 # type_into <name> <line>: type the line into the entry's pane and submit it, or fail with one
-# line when the pane is gone or runs a shell (nothing typed).
+# line when the pane is gone or runs a shell, or when the window refuses the line (nothing typed).
+# The step is called plainly, its output into a file, never inside "$(...)": set -e acts on a
+# failed window call as on a plain line (it ends the script, but not inside "cmd || ..."). The file
+# is TYPE_SAID, one per run, removed at the exit.
+TYPE_SAID=""
 type_into() {
-  local pane
+  local pane refused
   pane="$(entry_pane "$1")"
   [ -n "$pane" ] || die "$1: no claude pane found in its window; nothing typed"
-  pane_typable "$pane" || die "$1: pane $pane is not running claude (a shell or gone); nothing typed"
-  tmux send-keys -t "$pane" -l -- "$2"
-  sleep 0.3  # tmux needs a moment to draw the typed text before Enter; less and the line is sent cut
-  tmux send-keys -t "$pane" Enter
+  on_handle "$pane" pane_typable "$pane" || die "$1: pane $pane is not running claude (a shell or gone); nothing typed"
+  if [ -z "$TYPE_SAID" ]; then
+    TYPE_SAID="$(mktemp "${TMPDIR:-/tmp}/expedition-type.XXXXXX")"
+    trap 'rm -f "$TYPE_SAID"' EXIT
+  fi
+  on_handle "$pane" term_type "$pane" "$2" "$SEND_READY" > "$TYPE_SAID"
+  refused="$(< "$TYPE_SAID")"
+  [ -z "$refused" ] || die "$1: the window refused the line ($refused); nothing typed. Type it there yourself:"$'\n'"$2"
   TYPED_PANE="$pane"
 }
 
@@ -344,16 +329,15 @@ resolve_name() {
   echo "$1"
 }
 
-# record_lead [name] [release]: inside tmux, store the calling window as the lead of the release
+# record_lead [name] [release]: inside a window, store the calling window as the lead of the release
 # under registry key "lead" (Lead above), with the folder of the calling pane as "cwd"; an empty
 # name keeps the recorded one of the release.
 record_lead() {
-  [ -n "${TMUX:-}" ] || return 0
+  term_inside || return 0
   [ -z "${EXPEDITION_RUNNER:-}" ] || return 0
-  local target pane folder name="${1:-}" release="${2:-}"
-  target="$(tmux display-message -p -t "${TMUX_PANE:-}" '#{session_name}:#{window_id}')"
-  pane="$(tmux display-message -p -t "${TMUX_PANE:-}" '#{pane_id}')"
-  folder="$(tmux display-message -p -t "${TMUX_PANE:-}" '#{pane_current_path}')"
+  local target pane folder pid info name="${1:-}" release="${2:-}"
+  info="$(term_caller)"
+  IFS=$'\037' read -r target pane folder pid <<< "$info"
   reg lead "$release" "$name" "$(python3 -I -c 'import json,sys; print(json.dumps({"tmux": sys.argv[1], "pane": sys.argv[3], "session": sys.argv[2], "cwd": sys.argv[4]}))' "$target" "${CLAUDE_CODE_SESSION_ID:-}" "$pane" "$folder")"
 }
 
@@ -389,7 +373,7 @@ any_live() {
   local name state uuid target rest
   while IFS=$'\t' read -r name state uuid target rest; do
     [ -n "$name" ] || continue
-    [ "$state" != stopped ] && window_alive "$target" && return 0
+    [ "$state" != stopped ] && on_handle "$target" window_alive "$target" && return 0
   done <<< "$(reg all)"
   return 1
 }
@@ -488,7 +472,7 @@ cmd_start() {
   target="$(reg field "$name" tmux)"
   record_lead "$from" "$release"
   if [ -n "$uuid" ] && [ "$state" != "stopped" ]; then
-    if window_alive "$target"; then
+    if on_handle "$target" window_alive "$target"; then
       echo "$name already running in $target (session $uuid)"
       watch_start
       exit 0
@@ -518,19 +502,18 @@ cmd_start() {
   local line
   line="export EXPEDITION_RUNNER=$(printf '%q' "${name// /-}"); cd $(printf '%q' "$cwd") && exec$(printf ' %q' "${cmd[@]}")"
 
-  if [ -z "${TMUX:-}" ]; then
-    echo "Not inside tmux. Run this in a terminal of its own:"
+  if ! term_inside; then
+    term_text run_elsewhere
     echo "$line"
     exit 0
   fi
 
   [ -z "$typed" ] || check_waits
-  local session
-  session="$(tmux display-message -p '#{session_name}')"
-  local pane
-  read -r target pane < <(tmux new-window -d -P -F '#{session_name}:#{window_id} #{pane_id}' -t "$session:" -n "$name" -c "$cwd" "$line")
+  local pane pid opened
+  opened="$(term_open "$name" "$cwd" "$line")"
+  IFS=$'\037' read -r target pane pid <<< "$opened"
   printf 'busy' > "$(file_of "$name").status"
-  reg put "$name" "$(python3 -I -c 'import json,sys,datetime; print(json.dumps({"name": sys.argv[1], "kind": "runner", "uuid": sys.argv[2], "tmux": sys.argv[3], "pane": sys.argv[6], "cwd": sys.argv[4], "release": sys.argv[5], "started": datetime.datetime.now().isoformat(timespec="seconds"), "state": "running"}))' "$name" "$uuid" "$target" "$cwd" "$release" "$pane")"
+  reg put "$name" "$(python3 -I -c 'import json,sys,datetime; print(json.dumps({"name": sys.argv[1], "kind": "runner", "uuid": sys.argv[2], "tmux": sys.argv[3], "pane": sys.argv[6], **({"orca_pid": sys.argv[7]} if sys.argv[7] else {}), "cwd": sys.argv[4], "release": sys.argv[5], "started": datetime.datetime.now().isoformat(timespec="seconds"), "state": "running"}))' "$name" "$uuid" "$target" "$cwd" "$release" "$pane" "$pid")"
   [ -z "$typed" ] || type_start "$name" "$typed"
   if [ "$resume" = 1 ]; then
     echo "$name resumed in $target (session $uuid)"
@@ -552,7 +535,7 @@ cmd_list() {
   while IFS=$'\t' read -r name state uuid target release started cwd kind; do
     status="-"
     if [ "$state" != "stopped" ]; then
-      if window_alive "$target"; then
+      if on_handle "$target" window_alive "$target"; then
         [ "$kind" = fork ] || status="$(cat "$(file_of "$name").status" 2>/dev/null || echo unknown)"
       elif [ "$kind" = fork ]; then
         status="dead (fork resumes it)"
@@ -572,8 +555,8 @@ cmd_stop() {
   name="$(resolve_name "$1")"
   [ -n "$(reg field "$name" state)" ] || die "no registry entry for $name"
   target="$(reg field "$name" tmux)"
-  if window_alive "$target"; then
-    tmux kill-window -t "$target"
+  if on_handle "$target" window_alive "$target"; then
+    on_handle "$target" term_close "$target"
   fi
   reg put "$name" '{"state": "stopped"}'
   if [ "$(reg field "$name" kind)" != fork ]; then
@@ -615,7 +598,8 @@ cmd_fork() {
   fi
   uuid="$(reg field "$name" uuid)"
   if [ -n "$uuid" ] && [ "$(reg field "$name" state)" != stopped ]; then
-    if window_alive "$(reg field "$name" tmux)"; then
+    target="$(reg field "$name" tmux)"
+    if on_handle "$target" window_alive "$target"; then
       echo "$name already running in $(reg field "$name" tmux)"
       exit 0
     fi
@@ -644,15 +628,16 @@ cmd_fork() {
   typed="$(start_prompt "$prompt")" || cmd+=("$prompt")
   local line
   line="cd $(printf '%q' "$cwd") && exec$(printf ' %q' "${cmd[@]}")"
-  if [ -z "${TMUX:-}" ]; then
-    echo "Not inside tmux. Run this in a terminal of its own:"
+  if ! term_inside; then
+    term_text run_elsewhere
     echo "$line"
     exit 0
   fi
   [ -z "$typed" ] || check_waits
-  local pane
-  read -r target pane < <(tmux new-window -d -P -F '#{session_name}:#{window_id} #{pane_id}' -t "$(tmux display-message -p '#{session_name}'):" -n "$name" -c "$cwd" "$line")
-  reg put "$name" "$(python3 -I -c 'import json,sys,datetime; print(json.dumps({"name": sys.argv[1], "kind": "fork", "uuid": sys.argv[6], "parent": sys.argv[2], "tmux": sys.argv[3], "pane": sys.argv[7], "cwd": sys.argv[4], "release": sys.argv[5], "started": datetime.datetime.now().isoformat(timespec="seconds"), "state": "running"}))' "$name" "$parent" "$target" "$cwd" "$release" "$uuid" "$pane")"
+  local pane pid opened
+  opened="$(term_open "$name" "$cwd" "$line")"
+  IFS=$'\037' read -r target pane pid <<< "$opened"
+  reg put "$name" "$(python3 -I -c 'import json,sys,datetime; print(json.dumps({"name": sys.argv[1], "kind": "fork", "uuid": sys.argv[6], "parent": sys.argv[2], "tmux": sys.argv[3], "pane": sys.argv[7], **({"orca_pid": sys.argv[8]} if sys.argv[8] else {}), "cwd": sys.argv[4], "release": sys.argv[5], "started": datetime.datetime.now().isoformat(timespec="seconds"), "state": "running"}))' "$name" "$parent" "$target" "$cwd" "$release" "$uuid" "$pane" "$pid")"
   [ -z "$typed" ] || type_start "$name" "$typed"
   if [ "$resume" = 1 ]; then
     echo "$name resumed in $target (session $uuid, model $model)"
@@ -668,9 +653,9 @@ cmd_fork() {
 # release or by its window name ("Exp-2.1-R", "v2.1.x runner3"): a live window gets "ultracode
 # resume" typed in; a dead one is started again as start resumes it (the runner's model, the brief,
 # the voice line), and it is the session of the named entry that comes back. A fork: a live window
-# gets "resume" typed in; a dead fork whose session transcript exists is resumed in a new window of
-# the lead's tmux session with its name ("claude --resume <uuid>", the voice line typed first, Voice
-# above); otherwise (entry stopped, no transcript, not inside tmux) its claude --resume line is
+# gets "resume" typed in; a dead fork whose session transcript exists is resumed in a new window
+# beside the lead's with its name ("claude --resume <uuid>", the voice line typed first, Voice
+# above); otherwise (entry stopped, no transcript, not inside a window) its claude --resume line is
 # printed with the reason. Never stop a window on a usage limit.
 cmd_resume() {
   [ $# -eq 1 ] || usage
@@ -694,7 +679,7 @@ cmd_resume() {
   if [ -n "$release" ]; then line="ultracode resume"; else line="resume"; fi
   state="$(reg field "$name" state)"
   target="$(reg field "$name" tmux)"
-  if window_alive "$target"; then
+  if on_handle "$target" window_alive "$target"; then
     type_into "$name" "$line"
     echo "typed into $target ($TYPED_PANE): $line"
   elif [ -n "$release" ]; then
@@ -709,7 +694,7 @@ cmd_resume() {
     local typed=""
     if [ "$state" = stopped ]; then why="the entry is stopped"
     elif ! transcript_exists "$uuid"; then why="no transcript $uuid.jsonl under $PROJECTS"
-    elif [ -z "${TMUX:-}" ]; then why="not inside tmux"
+    elif ! term_inside; then why="$(term_text not_inside)"
     elif [ ! -d "$cwd" ]; then why="its folder $cwd is gone"
     fi
     if [ -n "$why" ]; then
@@ -720,8 +705,10 @@ cmd_resume() {
     fi
     typed="$(start_prompt "resume")" || cmd+=("resume")
     [ -z "$typed" ] || check_waits
-    read -r target pane < <(tmux new-window -d -P -F '#{session_name}:#{window_id} #{pane_id}' -t "$(tmux display-message -p '#{session_name}'):" -n "$name" -c "$cwd" "cd $(printf '%q' "$cwd") && exec$(printf ' %q' "${cmd[@]}")")
-    reg put "$name" "$(python3 -I -c 'import json,sys; print(json.dumps({"tmux": sys.argv[1], "pane": sys.argv[2], "state": "running"}))' "$target" "$pane")"
+    local pid opened
+    opened="$(term_open "$name" "$cwd" "cd $(printf '%q' "$cwd") && exec$(printf ' %q' "${cmd[@]}")" resumed)"
+    IFS=$'\037' read -r target pane pid <<< "$opened"
+    reg put "$name" "$(python3 -I -c 'import json,sys; print(json.dumps({"tmux": sys.argv[1], "pane": sys.argv[2], **({"orca_pid": sys.argv[3]} if sys.argv[3] else {}), "state": "running"}))' "$target" "$pane" "$pid")"
     [ -z "$typed" ] || type_start "$name" "$typed"
     echo "$name resumed in $target (session $uuid)"
   fi
@@ -732,12 +719,12 @@ cmd_resume() {
 # its own entry under the next unused runner name (Names above; "Exp-2.1-R3" after "Exp-2.1-R2",
 # "Exp-2.1-R4" after "v2.1.x runner3"), with its own session uuid, its pane
 # and window and the pane's folder; the window is renamed to that name and the brief file written.
-# Defaults: the calling session ($CLAUDE_CODE_SESSION_ID, $TMUX_PANE). --replaces marks the entry
+# Defaults: the calling session ($CLAUDE_CODE_SESSION_ID, the calling pane). --replaces marks the entry
 # it takes over stopped (its window is left alone). Refuses a uuid with no transcript, and a uuid
 # another entry that is not stopped holds. The session keeps the settings it started with, so its
 # busy or idle status file is written only when it was started with templates/runner-settings.json.
 cmd_adopt() {
-  local release="" uuid="${CLAUDE_CODE_SESSION_ID:-}" pane="${TMUX_PANE:-}" replaces=""
+  local release="" uuid="${CLAUDE_CODE_SESSION_ID:-}" pane="$(term_caller_pane)" replaces=""
   while [ $# -gt 0 ]; do
     case "$1" in
       --uuid) [ $# -ge 2 ] || usage; uuid="$2"; shift 2 ;;
@@ -755,12 +742,12 @@ cmd_adopt() {
   held="$(reg uuid "$uuid")"
   if [ -n "$held" ]; then
     # The session moved to another window (a restart with claude --resume): the entry follows it.
-    if [ -n "$pane" ] && tmux display-message -p -t "$pane" '#{pane_id}' >/dev/null 2>&1; then
-      local now_target now_pane
-      now_target="$(tmux display-message -p -t "$pane" '#{session_name}:#{window_id}')"
-      now_pane="$(tmux display-message -p -t "$pane" '#{pane_id}')"
+    if [ -n "$pane" ] && on_handle "$pane" term_pane_exists "$pane"; then
+      local now_target now_pane now_pid info
+      info="$(on_handle "$pane" term_pane "$pane")"
+      IFS=$'\037' read -r now_target now_pane now_pid <<< "$info"
       if [ "$now_target" != "$(reg field "$held" tmux)" ] || [ "$now_pane" != "$(reg field "$held" pane)" ]; then
-        reg put "$held" "$(python3 -I -c 'import json,sys; print(json.dumps({"tmux": sys.argv[1], "pane": sys.argv[2], "state": "running"}))' "$now_target" "$now_pane")"
+        reg put "$held" "$(python3 -I -c 'import json,sys; print(json.dumps({"tmux": sys.argv[1], "pane": sys.argv[2], **({"orca_pid": sys.argv[3]} if sys.argv[3] else {}), "state": "running"}))' "$now_target" "$now_pane" "$now_pid")"
         echo "session $uuid is the registry entry '$held': window updated to $now_target"
         return 0
       fi
@@ -769,22 +756,22 @@ cmd_adopt() {
     return 0
   fi
   [ -z "$replaces" ] || [ -n "$(reg field "$replaces" uuid)" ] || die "no registry entry for $replaces"
-  local name target="" cwd
+  local name target="" cwd pid="" info
   cwd="$(pwd)"
-  if [ -n "$pane" ] && tmux display-message -p -t "$pane" '#{pane_id}' >/dev/null 2>&1; then
-    target="$(tmux display-message -p -t "$pane" '#{session_name}:#{window_id}')"
-    pane="$(tmux display-message -p -t "$pane" '#{pane_id}')"
-    cwd="$(tmux display-message -p -t "$pane" '#{pane_current_path}')"
+  if [ -n "$pane" ] && on_handle "$pane" term_pane_exists "$pane"; then
+    info="$(on_handle "$pane" term_pane "$pane")"
+    IFS=$'\037' read -r target pane pid <<< "$info"
+    cwd="$(on_handle "$pane" term_pane_folder "$pane")"
   else
     pane=""
   fi
   name="$(next_runner_name "$release" "$cwd")"
-  [ -z "$target" ] || tmux rename-window -t "$target" "$name"
+  [ -z "$target" ] || on_handle "$target" term_rename "$target" "$name"
   mkdir -p "$STATE_DIR"
   sed -e "s|{{release}}|$release|g" -e "s|{{name}}|$name|g" -e "s|{{brief}}|$(file_of "$name").brief.md|g" "$BRIEF_TEMPLATE" > "$(file_of "$name").brief.md"
-  reg put "$name" "$(python3 -I -c 'import json,sys,datetime; print(json.dumps({"name": sys.argv[1], "uuid": sys.argv[2], "tmux": sys.argv[3], "pane": sys.argv[4], "cwd": sys.argv[5], "release": sys.argv[6], "started": datetime.datetime.now().isoformat(timespec="seconds"), "state": "running"}))' "$name" "$uuid" "$target" "$pane" "$cwd" "$release")"
+  reg put "$name" "$(python3 -I -c 'import json,sys,datetime; print(json.dumps({"name": sys.argv[1], "uuid": sys.argv[2], "tmux": sys.argv[3], "pane": sys.argv[4], **({"orca_pid": sys.argv[7]} if sys.argv[7] else {}), "cwd": sys.argv[5], "release": sys.argv[6], "started": datetime.datetime.now().isoformat(timespec="seconds"), "state": "running"}))' "$name" "$uuid" "$target" "$pane" "$cwd" "$release" "$pid")"
   [ -z "$replaces" ] || reg put "$replaces" '{"state": "stopped"}'
-  echo "$name registered: session $uuid in ${target:-no tmux window}${replaces:+, $replaces marked stopped}"
+  echo "$name registered: session $uuid in ${target:-$(term_text no_window)}${replaces:+, $replaces marked stopped}"
 }
 
 # send --confirm waits (D19 asks for short waits; a test sets them through the environment):
@@ -797,18 +784,18 @@ cmd_adopt() {
 SEND_READY="${EXPEDITION_SEND_READY:-40}"
 SEND_WAIT="${EXPEDITION_SEND_WAIT:-20}"
 # Each wait checks twice a second: often enough that a ready window costs no wait a person sees,
-# rare enough that the tmux and python calls cost nothing.
+# rare enough that the window and python calls cost nothing.
 SEND_POLL=0.5
 
 # input_box <pane>: the input box is the text between the last two rule lines of the pane.
 input_box() {
-  tmux capture-pane -p -t "$1" \
+  on_handle "$1" term_screen "$1" \
     | awk '/^[[:space:]]*─/ { n++; box[n] = buf; buf = ""; next } { buf = buf $0 } END { print box[n] }'
 }
 
 # box_shown <pane>: the pane shows the input box, two rule lines or more.
 box_shown() {
-  [ "$(tmux capture-pane -p -t "$1" 2>/dev/null | grep -c '^[[:space:]]*─')" -ge 2 ]
+  [ "$(on_handle "$1" term_screen "$1" 2>/dev/null | grep -c '^[[:space:]]*─')" -ge 2 ]
 }
 
 # wait_ready <name> [<what to do>]: wait up to SEND_READY seconds until the entry's pane runs claude
@@ -817,7 +804,7 @@ wait_ready() {
   local pane end=$((SECONDS + SEND_READY))
   while :; do
     pane="$(entry_pane "$1")"
-    if [ -n "$pane" ] && pane_typable "$pane" && box_shown "$pane"; then return 0; fi
+    if [ -n "$pane" ] && on_handle "$pane" pane_typable "$pane" && box_shown "$pane"; then return 0; fi
     [ "$SECONDS" -lt "$end" ] || die "$1: the window takes no input after $SEND_READY s; nothing typed. ${2:-Look at its window, then send again}"
     sleep "$SEND_POLL"
   done
@@ -874,8 +861,8 @@ PY
 type_line() {
   type_into "$1" "$2"
   sleep 1
-  if input_box "$TYPED_PANE" | grep -qF -- "${2:0:40}" && pane_typable "$TYPED_PANE"; then
-    tmux send-keys -t "$TYPED_PANE" Enter
+  if input_box "$TYPED_PANE" | grep -qF -- "${2:0:40}" && on_handle "$TYPED_PANE" pane_typable "$TYPED_PANE"; then
+    on_handle "$TYPED_PANE" term_enter "$TYPED_PANE" >&2
   fi
 }
 
@@ -901,9 +888,9 @@ check_waits() {
 VOICE="${EXPEDITION_VOICE-/caveman:ultracave}"
 
 # start_prompt <prompt>: print the prompt and succeed when it is to be typed after the voice line
-# (inside tmux, a voice line set); fail when it goes on the claude command line.
+# (inside a window, a voice line set); fail when it goes on the claude command line.
 start_prompt() {
-  [ -n "${TMUX:-}" ] && [ -n "$VOICE" ] || return 1
+  term_inside && [ -n "$VOICE" ] || return 1
   printf '%s' "$1"
 }
 
@@ -956,7 +943,7 @@ cmd_send() {
   [ -n "$(reg field "$name" uuid)" ] || die "no registry entry for $name"
   [ "$(reg field "$name" state)" != "stopped" ] || die "$name is stopped: runner.sh start $1"
   target="$(reg field "$name" tmux)"
-  window_alive "$target" || die "$name window is gone: runner.sh start $1 resumes it"
+  on_handle "$target" window_alive "$target" || die "$name window is gone: runner.sh start $1 resumes it"
   if [ "$confirm" = 0 ]; then
     type_line "$name" "$line"
     echo "typed into $target ($TYPED_PANE): $line"
@@ -982,6 +969,10 @@ cmd_send() {
 sub=""
 [ $# -ge 1 ] || usage
 sub="$1"; shift
+# Each entry follows its window (term_heal of the tool of each entry).
+case "$sub" in
+  start|list|stop|send|resume|fork|adopt) each_tool "$REGISTRY" term_heal "$REGISTRY" >/dev/null 2>&1 || true ;;
+esac
 case "$sub" in
   start) cmd_start "$@" ;;
   list) [ $# -le 1 ] || usage; cmd_list "${1:-}" ;;
