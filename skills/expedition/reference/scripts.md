@@ -10,7 +10,7 @@ For any session that is about to run a command of the skill: how to run them, th
 ## How to run them
 
 - Mechanical steps use the scripts, never hand-written files. A command typed wrong (a missing or unknown argument) prints `error:`, its usage line and one or two `Example:` lines, exit 2. The main agent calls scripts, never does a script's job by hand, and never spawns an agent only to call one (the spec writer calls `plan/new_spec.py` and `plan/milestone.py` as part of its work).
-- The scripts sit in `scripts/` by subject, one job each: `plan/`, `epics/`, `sprints/`, `queue/`, `decisions/`, `status/`, `run/`, `lead/`, `migrate/`. `<skill>` is this skill's directory.
+- The scripts sit in `scripts/` by subject, one job each: `plan/`, `epics/`, `sprints/`, `queue/`, `decisions/`, `status/`, `run/`, `lead/`, `dev/`, `migrate/`. `<skill>` is this skill's directory.
 - `scripts/lib/` holds the code they share, loaded by file path: `common.py` (release folder lookup, file and git helpers), `ownership.py` (the ownership facts and the epic table), `grid.py` (the grid and its refresh chain), `queue.py` (the item files, the list, the blocked check and the queue page data), `decisions.py` (the decision files and their status rule), `specs.py` (spec edits), `status.py` (the status file), `dashboard.py` (the data of the dashboard page).
 - Each runs as `python3 -I ${CLAUDE_SKILL_DIR}/scripts/<command> <release>`; `run/runner.sh` runs as `${CLAUDE_SKILL_DIR}/scripts/run/runner.sh`.
 - Run it from the repo, a folder inside it, or a folder above it, so sessions never `cd` for the scripts and use `git -C <repo>` for git. Each script takes the git top level of the cwd when it holds `.ai/plans/<release>/`, else the one direct child folder that does, else a folder one or two levels above that does (`plan/new_release.py` looks for `.ai/plans/`). Several matches stop with a list; `--root PATH` picks one.
@@ -51,6 +51,8 @@ For any session that is about to run a command of the skill: how to run them, th
 - `status/waits.py <release> [--new] [--skip <id>]`, `--held`: the Waits for you line under each message of the lead, and the held block.
 - `status/tokens.py <release> [--days <n> | --since <YYYY-MM-DD>] [--sessions]`: the tokens of each role for each day, from the session transcripts; writes nothing.
 - The runner's own: `run/runs.py` (the run id record) and `run/check.py` (the wake check).
+- `dev/test_skill.py install|remove <name>`, `list`: a test copy of the skill under its own name, beside the live skill, to test a branch with real sessions before it goes live (D65).
+- `dev/test_run.py <name> tmux|orca [--keep]`: one small release on a test copy, with a real lead, spec writer and runner; one line `pass` or `fail` for each step (D65).
 
 ## Each script
 
@@ -199,9 +201,10 @@ For any session that is about to run a command of the skill: how to run them, th
   - `<release>`: the release without `v` and `.x` (`v2.1.x`: `2.1`).
   - Role `lead`: `L`. Role `E<n>`: `E<n>`. Role `runner`: the next unused runner name in the registry (`R`, then `R2`, `R3`), as `run/runner.sh start --new` names it.
 - `--apply` (role `lead` only): gives the calling lead its default name once.
+  - The name: `<code>-<release>-L`, or the next number when the lead entry of the release in the registry is of another session (a new lead session, not a roll over): `-L2` after `-L`, `-L3` after `-L2`.
   - Inside a window: types `/rename <name>` into the calling pane, records the name as the lead of the release under registry key `lead` (its `releases` entry and the top-level fields, with `cwd` the folder of the calling pane), and sends `LEAD <name>` to a live runner of the release (`run/runner.sh send --confirm`).
   - Not inside a window: prints the line `/rename <name>` for the owner to type, exit 0.
-  - Does nothing, with one line that says why, when the session's name already starts with `<code>-<release>-L` (a rolled-over lead keeps its number), or when it renamed this lead session of the release before (the owner may have chosen another name since). The session's name: `--current`, else the last `/rename` or `claude -n` name in its transcript, else the name of the lead of the release in the registry (its `releases` entry, else the top-level name). What it renamed: `~/.claude/expedition-runners/lead-names.json`.
+  - Does nothing, with one line that says why, when the session's name already starts with `<code>-<release>-L` (a rolled-over lead keeps its number), or when it renamed this lead session of the release before (the owner may have chosen another name since). The session's name: `--current`, else the last `/rename` or `claude -n` name in its transcript, else the name of the lead of the release in the registry (its `releases` entry, else the top-level name) only when the `session` of that entry is the calling session (`CLAUDE_CODE_SESSION_ID`; with none, any entry counts): the name of the lead entry counts only for the session of that entry. What it renamed: `~/.claude/expedition-runners/lead-names.json`.
   - Called from a runner window (`EXPEDITION_RUNNER` set): exit 1, nothing typed.
 - `--check <name>` (role `lead` only): the check `run/runner.sh send` runs on a `LEAD` line (above). Exit 0 when the name is the title of the calling session or the name `--apply` gave this session (its entry in `lead-names.json` with the same session id); else exit 1 with one of the two lines.
 - The names are a default: the owner can rename any session at any time. Old names stay valid.
@@ -230,7 +233,6 @@ The steps on a window of `run/runner.sh`, `run/nudge-watch.sh` and `run/name.py`
 - `run/transport/orca/steps.sh`: the shell steps of Orca ([transport.md](transport.md), [transport/orca.md](transport/orca.md)).
 - `run/transport/orca/steps.py`: the Python steps of Orca ([transport.md](transport.md), [transport/orca.md](transport/orca.md)).
 - `run/transport/orca/orca_term.py`: every call of the `orca` command ([transport.md](transport.md), [transport/orca.md](transport/orca.md)).
-- `run/transport/orca/caller.var`: the name of the variable that marks an Orca terminal, read by the pick ([transport.md](transport.md), [transport/orca.md](transport/orca.md)).
 
 ### run/runs.py
 
@@ -491,3 +493,47 @@ The steps on a window of `run/runner.sh`, `run/nudge-watch.sh` and `run/name.py`
 - Does: reads the hook JSON on stdin and blocks a Bash command that no run needs: a git push that forces; a shell read of a credential store; `rm -r` whose target is `/`, the home folder, or a path outside the session's repo, its worktrees folder, the working folder and a temp folder.
 - A block prints one line on stderr and exits 2. Anything else, and any input it cannot parse, exits 0 with no output, so the guard never holds up a run. It is a guard against mistakes and poisoned text, not a sandbox.
 - When: every Bash call of a runner or a spec writer
+
+### dev/test_skill.py
+
+- Command: `python3 -I <skill>/scripts/dev/test_skill.py install <name>`, `remove <name>`, `list`. For `install`, `<skill>` is the skill folder of a worktree; `remove` and `list` run from any copy of the skill.
+- `install <name>` copies the skill folder of the script to `~/.claude/skills/<name>/`, a real folder, not a link. In the copy each place where the skill names itself names the copy:
+  - the `name:` line of the front matter of `SKILL.md`;
+  - the path of the skill folder under `~/.claude/skills/`, where it is the whole name of the folder;
+  - the registry file and the state folder: `~/.claude/<name>-runners.json` and `~/.claude/<name>-runners/`;
+  - the slash command, where it is the whole command: `/<name>`;
+  - the name of the skill followed by the word "skill" in a prompt or a printed line, for example "reference/plan.md of the `<name>` skill" in the prompt of a spec writer;
+  - the skill of each scene of `evals.json`: `"skills": ["<name>"]`.
+- So a session that runs `/<name>` reads the rules of the copy, and each script of the copy writes the registry and the state folder of the copy, with no environment variable set, in a tmux window and in an Orca tab. The hooks of `templates/runner-settings.json`, the runner brief, the loop prompt of a runner, `templates/workflow.js` and the starter prompt of a handoff of the copy name the copy. The copy has its own note watcher, with its pid file in its own state folder.
+- Start a session of the copy in a shell that sets none of `EXPEDITION_RUNNER_SH`, `EXPEDITION_REGISTRY`, `EXPEDITION_STATE_DIR`, `EXPEDITION_ROLLOVER_SH`, `NUDGE_REGISTRY`, `NUDGE_STATE`, `NUDGE_LOG` and `NUDGE_RESUME_STATE`: each wins over the paths of the copy, and a shell that another session of the skill started can have one of them. Start a lead of the copy without `EXPEDITION_RUNNER` too: a shell with it set makes the session a runner. A tmux server for the copy starts with them unset too, because its windows get its variables. `install` prints one `warning:` line that names each path variable its own shell sets, and one more when it sets `EXPEDITION_RUNNER`.
+- Not changed in the copy: `CHANGELOG.md`, `scripts/migrate/` and `example/`, the names of the `EXPEDITION_` variables and the default session names. The copy has no `roll-over` skill of its own: it uses the one of this machine.
+- `install` writes the copy into a new folder and searches it for each name that it changes; a line still found is printed with its file, and `install` exits 1 and installs nothing. Then the copy replaces the files of a copy of that name; the registry and the state folder of the copy stay. The file `.test-copy` of the copy holds the worktree, the skill folder in it, its commit, whether it had uncommitted changes, and the time.
+- `remove <name>` stops the note watcher of the copy, then deletes the folder of the copy, its registry and its state folder.
+- `list` prints one line for each copy: its name, the folder and the commit it was made from (`+uncommitted` when it had uncommitted changes), the time, and the count of its runner and spec writer entries that are not stopped.
+- Refuses, exit 1, with one line that says why and what to do, and writes nothing: the name of the skill itself, of its old Orca name or `roll-over`; a name that is not lowercase letters, digits and hyphens (no dot: version 2.3 is `v2-3`); a folder `~/.claude/skills/<name>` that is a link or that has no `.test-copy`; `install` run from a copy; `remove` while an entry of the registry of the copy has a live window, or while the windows of its tool cannot be read (the `orca` command does not answer).
+- Never writes a file of the skill it is run from, nor the live skill, its registry or its state folder.
+- Example: `python3 -I <skill>/scripts/dev/test_skill.py install expedition-v2-3`, then `/expedition-v2-3 discuss <release>` in a new `claude` session.
+- When: before a branch of the skill goes live, to test it beside the live skill
+
+### dev/test_run.py
+
+- Command: `python3 -I ~/.claude/skills/<name>/scripts/dev/test_run.py <name> tmux`, and the same with `orca`; `--keep` keeps what the run made. `<name>` is a test copy that `dev/test_skill.py install` made; install it again after each change of the skill, because the run uses the files of the copy.
+- It makes a new git repository `zzt` in the folder `expedition-test-run/` of the temporary folder of the user, the same path for each run (a run deletes the folder of the run before it), and runs one small release `v9.9.x` in it with real `claude` sessions on `opus`, started with `--dangerously-skip-permissions`. It takes the place of the owner: it types the owner's words into the lead. It reaches each window only through the steps of `run/transport/` of the copy.
+- `tmux` runs on a tmux server of its own, which it starts with every `EXPEDITION_*`, `NUDGE_*` and `ORCA_*` variable unset and ends at the end. `orca` opens its tabs in the Orca workspace of the caller and closes them at the end. `claude` asks once whether it trusts the folder of the project, and keeps the yes for that path: the `tmux` part answers it; in an Orca tab the `orca` command sends no key into that question, so the person answers it in the tab of the lead, or runs the `tmux` part first. The lead starts through a launcher that unsets every `EXPEDITION_*` and `NUDGE_*` variable, so no variable of a session of the live skill reaches a session of the run.
+- The eleven steps, each with a time limit (a constant at the top of the script), and one line `step <n> <what>: pass|fail|skip (<seconds> s)` as each ends:
+  1. project: the repository with `hello.txt`, the release from `plan/new_release.py` of the copy and a process file; `status/report.py` exits 0.
+  2. lead: a window with `claude`, `/<name> discuss v9.9.x` typed; the registry of the copy has the lead entry of that window, named `zzt-9.9-L`, or the next number (`zzt-9.9-L2`) when an earlier run left a lead entry; that name differs from the name of the entry of the earlier run.
+  3. item: a remark typed (a second line `second` in `hello.txt`), then `iterate` once the lead posted the item; an item file and a decision file with `decider: you`.
+  4. spec writer: the fork entry `zzt-9.9-E1` has a live window of the tool of the run; the voice line is its first typed line.
+  5. specs and go: a spec folder with a task file, the Ownership table in `plan/epics/E1.md`; the fork entry is stopped and its window is closed.
+  6. runner: the runner entry `zzt-9.9-R` has a live window, and `RUN E1` is in its transcript.
+  7. build and merge: every milestone of E1 is `done` in the status file; `master` has a merge commit; `hello.txt` on `master` has the line `second`.
+  8. news: `status/data/news.json` held an entry whose first line starts `E1: done`.
+  9. note watcher: the pid file of the copy names a live `nudge-watch.sh` of the copy; its log has no error line from the run.
+  10. apart: the registry and the state folder of the live skill hold no entry and no file of a session of the run, and the pid of its note watcher is the same; no process of the run ran a script of the live skill, and no transcript of a session of the run names a file of it.
+  11. end: `run/runner.sh stop` of the copy for each runner and spec writer of the run; each window of the run closed; the tmux server ended. Not with `--keep`.
+- A failed step ends the steps 3 to 8, which print `skip`; the steps 9 to 11 always run. It prints what the step waited for, the last 40 lines of the screen of each window of the run, and the path of the temporary folder, which stays. The last line is `test run <tool>: passed`, exit 0, or `test run <tool>: failed at step <n>`, exit 1. With `--keep` one more line gives the commands that end what was kept.
+- Refuses, exit 2, with one line that says what to do, and opens no window: a name with no `.test-copy` in `~/.claude/skills/<name>`; `tmux` with no `tmux` command; `orca` from a shell that is not in a terminal of the Orca app, or with no `orca` command; a registry of the copy with an entry of `v9.9.x` that is not stopped (a run kept with `--keep`).
+- Never types into, reads, renames or closes a window that the run did not open, and never writes the registry or the state folder of the live skill. It writes the registry of the copy only through the scripts of the copy: the lead entry of an earlier run stays. A fault that a run finds is not fixed by the script: the failed step is the result.
+- Example: `python3 -I ~/.claude/skills/expedition-v2-3/scripts/dev/test_run.py expedition-v2-3 tmux`
+- When: after `dev/test_skill.py install`, before a branch of the skill goes live, one time for each tool

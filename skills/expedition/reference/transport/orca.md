@@ -51,4 +51,3 @@ A session in tmux can drive an Orca entry: the `orca` command reads and types in
 - `scripts/run/transport/orca/steps.sh`: the Orca steps of `run/runner.sh` and `run/nudge-watch.sh`, as shell functions.
 - `scripts/run/transport/orca/steps.py`: the Orca steps of `run/name.py` and of the live page job of the note watcher.
 - `scripts/run/transport/orca/orca_term.py`: every `orca` call; each command and each function keeps the name it had in the old copy `expedition-orca`.
-- `scripts/run/transport/orca/caller.var`: the name of the variable that Orca sets in each of its terminals (`ORCA_TERMINAL_HANDLE`). `scripts/run/transport/pick.sh` and `pick.py` read it to pick the tool of the caller.

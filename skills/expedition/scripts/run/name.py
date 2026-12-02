@@ -19,7 +19,9 @@ Prints the default name of a session of the release:
   number after the highest one of every runner entry of the release, stopped ones and entries of
   the older form "<release> runner<n>" included (after "v2.1.x runner3" comes "Exp-2.1-R4").
 
---apply (role lead only): give the calling lead session its default name once.
+--apply (role lead only): give the calling lead session its default name once. The name is
+"<code>-<release>-L", or the next number when the lead entry of the release in the registry is of
+another session (a new lead session, not a roll over): "-L2" after "-L", "-L3" after "-L2".
 - Does nothing when the session's name already starts with "<code>-<release>-L" (a rolled-over
   lead keeps its number), and nothing when this command renamed the lead of the release in this
   session before (the owner may have chosen another name since). One line says why; exit 0.
@@ -30,7 +32,8 @@ Prints the default name of a session of the release:
   "cwd" the folder of the calling pane), and when a runner of the release is live
   sends it "LEAD <name>" with runner.sh send --confirm, so its replies go to the new name.
 The session's name is --current, else its title, else the name of the lead of the release in the
-registry (its entry under "releases", else the top-level name of key "lead", the old form). The
+registry (its entry under "releases", else the top-level name of key "lead", the old form) when the
+"session" of that entry is CLAUDE_CODE_SESSION_ID (Q77; with no CLAUDE_CODE_SESSION_ID, any). The
 title is the last "custom-title" record of the session transcript
 (<projects>/*/$CLAUDE_CODE_SESSION_ID.jsonl, set by /rename or claude -n). What this command
 renamed is kept in <state dir>/lead-names.json, one entry per release: {"name", "session"}.
@@ -204,9 +207,33 @@ def put_lead(data, release, entry):
 
 
 def current_name(flag, reg, release):
+    """--current, else the title of the session, else the name of the lead entry of the release
+    when that entry is of the calling session (Q77): the entry of an older lead session is not the
+    name of a new one. With no CLAUDE_CODE_SESSION_ID the entry counts, as before."""
     if flag:
         return flag
-    return session_title() or lead_of(reg, release).get("name", "")
+    title = session_title()
+    if title:
+        return title
+    entry = lead_of(reg, release)
+    sid = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
+    if sid and entry.get("session") != sid:
+        return ""
+    name = entry.get("name", "")
+    return name if isinstance(name, str) else ""
+
+
+def lead_name(reg, release, prefix):
+    """The name --apply gives the calling lead session: "<prefix>L", or the number after the name
+    of the lead entry of the release when that entry is of another session ("-L2" after "-L").
+    An entry with no session, or with a name of another form, leaves "<prefix>L"."""
+    entry = lead_of(reg, release)
+    sid = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
+    old = entry.get("name") if isinstance(entry.get("name"), str) else ""
+    m = re.fullmatch(re.escape(prefix) + r"L(\d*)", old)
+    if not m or not sid or not entry.get("session") or entry.get("session") == sid:
+        return prefix + "L"
+    return f"{prefix}L{int(m.group(1) or 1) + 1}"
 
 
 def check(release, name):
@@ -241,7 +268,7 @@ def live_runner(reg, release):
     return ""
 
 
-def apply(release, name, prefix, current_flag, folder):
+def apply(release, prefix, current_flag, folder):
     if os.environ.get("EXPEDITION_RUNNER"):
         die("called from a runner window (EXPEDITION_RUNNER is set); run --apply in the lead session")
     reg = read_json(REGISTRY)
@@ -249,6 +276,7 @@ def apply(release, name, prefix, current_flag, folder):
     if current.startswith(prefix + "L"):
         print(f"lead already named {current}; nothing typed")
         return
+    name = lead_name(reg, release, prefix)
     sid = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
     done = read_json(STATE_DIR / "lead-names.json").get(release) or {}
     if done and (not sid or not done.get("session") or done.get("session") == sid):
@@ -317,7 +345,7 @@ def main():
     else:
         name = prefix + a.role
     if a.apply:
-        apply(a.release, name, prefix, a.current, folder)
+        apply(a.release, prefix, a.current, folder)
     else:
         print(name)
 
