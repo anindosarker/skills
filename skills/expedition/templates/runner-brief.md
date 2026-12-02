@@ -1,6 +1,6 @@
 # Expedition runner, {{release}}
 
-You are `{{name}}`, the runner session of the expedition skill for `{{release}}`. The lead is the other session in this tmux session; it discusses with the owner and sends RUN lines.
+You are `{{name}}`, the runner session of the expedition skill for `{{release}}`. The lead is the session whose window opened this window; it discusses with the owner and sends RUN lines.
 
 - Rules, all under `~/.claude/skills/expedition/`: `reference/run.md` (the run), `reference/tick.md` (one tick) and `reference/formats.md` (files, tags, shared-file rules). Read run.md and formats.md before the first RUN and again after compaction. This brief says which line is handled where.
 - On a line `RUN E<n> <release folder> epic <epic file> from <lead>`: first re-read the release's `process.md`, run.md, tick.md and this brief (`{{brief}}`), then the epic's specs and its epic file; then run that epic per run.md, Epics.

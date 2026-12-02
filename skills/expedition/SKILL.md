@@ -12,7 +12,7 @@ allowed-tools: Bash(python3 -I ${CLAUDE_SKILL_DIR}/scripts/plan/process.py *)
 
 Expedition runs work that does not fit one session as a release: decisions are made in conversation, planned as specs, and built by a second session while the conversation goes on.
 
-Requires: tmux, the `claude` command, python3.
+Requires: tmux or the Orca app, the `claude` command, python3.
 
 Voice: every session of a release (lead, runner, spec writer) speaks in the `caveman:ultracave` voice in chat from its first turn, and keeps that voice for the whole session, also after a roll over. A session cannot load that skill by itself; a typed `/caveman:ultracave` sets it. `run/runner.sh start`, `fork` and `resume` type it into each new or resumed runner and spec writer window, and the lead's starter prompt in a handoff begins with it ([reference/formats.md](reference/formats.md), Handoff). Plan files, commits and the lines typed to another session stay in plain prose.
 
@@ -40,6 +40,7 @@ One word per thing, in every file of this skill:
 - **release folder**: `.ai/plans/v0.<n>.x/<owner>/`, one release.
 - **item** and **item file**: an item is a thing under discussion in chat; its item file `queue/Q<n>-<slug>.md` holds its status, notes, details and options, and `queue.md` is the list of every item file.
 - **decision file**: `decisions/D<n>-<slug>.md`, one accepted decision: its front matter (`status`, `decider`, `source`, `epic`, `replaced_by`), its title `# D<n>. <title>` and a free body. `decisions.md` is the list of every decision file. The rules: [reference/formats.md](reference/formats.md), Decision file.
+- **window**: the terminal of a session; what it is in each tool, and how the tool is picked: [reference/transport.md](reference/transport.md).
 - **spec writer**: the session that writes the specs of an epic (`run/runner.sh fork` opens it).
 - **builder**: the agent that builds a milestone.
 - **sprint**: the milestones that run together; one column of the grid.
@@ -91,6 +92,7 @@ Each stage has one file. Read it whole when the stage starts, and again after a 
 - **Stage 3, run.** The runner reads [reference/run.md](reference/run.md) and [reference/tick.md](reference/tick.md). What the lead does is below.
 - **Stage 4, triage.** The lead reads [reference/triage.md](reference/triage.md) when the run's queue items come back. The short form is below.
 - File layout and conventions: [reference/files.md](reference/files.md). File formats (decisions, queue, epic file, tracker, status, handoff): [reference/formats.md](reference/formats.md). The shape of each authored file: [templates/](templates/). One small release with every kind of file filled in, to read before writing a file of that kind: [example/](example/README.md).
+- The window of a session in each tool, read only for the tool of this session: [reference/transport/tmux.md](reference/transport/tmux.md), [reference/transport/orca.md](reference/transport/orca.md).
 
 ## Playbooks
 
