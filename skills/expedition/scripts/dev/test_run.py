@@ -115,6 +115,11 @@ POLL = 3             # one look at the files every 3 s: a news entry lives at le
 IDLE_QUIET = 8       # a transcript unchanged this long after an end of turn: the session waits
 SCREEN_LINES = 40    # the lines of each screen that a failed step prints (spec 32, module 1.6.2)
 STEP_CALL = 60       # one terminal step (open, type, read): the orca command answers in seconds
+# The questions claude asks before its input box, each with "No, exit" chosen and "Yes" second:
+# a folder it does not trust yet, and the bypass mode of --dangerously-skip-permissions.
+DIALOGS = ("Yes, I trust this folder", "Yes, I accept")
+DOWN = "\x1b[B"     # the key Down as a terminal sends it
+DIALOG_TRIES = 3     # one answer is enough; three cover a key that the redraw of the dialog lost
 SEND_READY = "40"    # Orca: the seconds term_type tries again while a dialog of a new tab is open
 
 
@@ -188,6 +193,7 @@ class Run:
         self.lead_handle = self.lead_pane = self.lead_pid = ""
         self.lead_uuid = str(uuid.uuid4())
         self.waited = ""
+        self.answered = {}
         self.news = None
         self.offenders = {}
         self.server_started = False
@@ -354,13 +360,15 @@ class Run:
 
     def wait_box(self, handle, seconds):
         """The window shows the input box of claude (two rule lines or more, as runner.sh
-        box_shown). A folder that claude does not trust yet shows a question first: Enter takes
-        its first answer, yes."""
+        box_shown). The new folder of the project is one that claude does not trust yet: it asks
+        first, with "No, exit" chosen; the key Down (typed as its escape sequence, through
+        term_type, which adds the Enter) takes the second answer, "Yes, I trust this folder"."""
         def ready():
             text = self.screen(handle)
-            if "trust" in text.lower() and "yes" in text.lower() and sum(
-                    1 for ln in text.splitlines() if ln.strip().startswith("─")) < 2:
-                self.term("term_enter", handle)
+            if any(q in text for q in DIALOGS):
+                if self.answered.get(handle, 0) < DIALOG_TRIES:
+                    self.answered[handle] = self.answered.get(handle, 0) + 1
+                    self.term("term_type", handle, DOWN, SEND_READY)
                 return False
             return sum(1 for ln in text.splitlines() if ln.strip().startswith("─")) >= 2
         return self.wait(f"the input box in {handle}", seconds, ready)
@@ -724,20 +732,25 @@ A test release that scripts/dev/test_run.py of the skill runs: the script types 
                         print(f"step {n} {what}: fail (0 s)")
                         self.report_failure()
                         continue
-                failed = self.run_step(n, what, fn) or failed
-            failed = self.run_step(9, "note watcher", self.step_watcher) or failed
-            failed = self.run_step(10, "apart", self.step_apart) or failed
+                failed = self.first(failed, self.run_step(n, what, fn))
+            failed = self.first(failed, self.run_step(9, "note watcher", self.step_watcher))
+            failed = self.first(failed, self.run_step(10, "apart", self.step_apart))
         finally:
             if self.keep:
                 print("step 11 end: skip (--keep)")
             else:
-                failed = self.run_step(11, "end", self.step_end) or failed
+                failed = self.first(failed, self.run_step(11, "end", self.step_end))
         if failed is None and self.root and not self.keep:
             shutil.rmtree(self.root, ignore_errors=True)
         print(f"test run {self.tool}: " + ("passed" if failed is None else f"failed at step {failed}"))
         if self.keep:
             print(self.keep_line())
         return 0 if failed is None else 1
+
+    @staticmethod
+    def first(failed, step):
+        """The first step that failed: the result line names it, not a later one."""
+        return failed or step
 
     def run_step(self, n, what, fn):
         """Run one step, print its line; the number of the step when it failed, else None."""
