@@ -47,7 +47,7 @@
 # failure is logged and passed over; the watcher goes on.
 #
 # Live page (D44): every NUDGE_LIVE_EVERY seconds (default 10: the page loads its data every 2 s,
-# a person reads a state 10 s old as now, and each period costs one tmux call per entry) it looks
+# a person reads a state 10 s old as now, and each period costs one window call per entry) it looks
 # at the release folder of each registry entry that is not stopped (status/status.py finds it from
 # the entry's folder, as every script does; an entry whose folder does not exist is passed over):
 #   - it writes status/data/live.data.js there, through a temporary file and a rename:
@@ -75,7 +75,8 @@
 # Env overrides (tests): NUDGE_STORE, NUDGE_STATE, NUDGE_LOG, NUDGE_REGISTRY (else
 # EXPEDITION_REGISTRY), NUDGE_INTERVAL, NUDGE_RESUME_EVERY, NUDGE_STALE_MINUTES,
 # NUDGE_RESUME_STATE, EXPEDITION_STATE_DIR, EXPEDITION_PROJECTS (default ~/.claude/projects),
-# EXPEDITION_TMUX_SOCKET (tmux -L <socket>), NUDGE_LIVE_EVERY.
+# NUDGE_LIVE_EVERY, and the test variable of each tool (reference/transport.md). The windows of
+# the registry are reached through scripts/run/transport/ (D62), each with the tool of its handle.
 # State keeps the seen list, the shown line of each session, the offered (id, turn) pairs, the
 # held notes and the session of each held note ("sources"), so a restart replays nothing; a first
 # run, or a state in the old form ("seen" a number), initialises from the current store without
@@ -99,10 +100,8 @@ SCRIPTS="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OLD_SEEN="$STATE_DIR/nudge-watch.old-formats"
 export EXPEDITION_REGISTRY="$REGISTRY"
 
-# Every tmux call goes to the default server, or to "tmux -L $EXPEDITION_TMUX_SOCKET" in tests.
-tmux() {
-  if [ -n "${EXPEDITION_TMUX_SOCKET:-}" ]; then command tmux -L "$EXPEDITION_TMUX_SOCKET" "$@"; else command tmux "$@"; fi
-}
+# Every step on a window is a function of scripts/run/transport/ (D62).
+. "$SCRIPTS/run/transport/pick.sh"
 
 mkdir -p "$STATE_DIR" "$(dirname "$STATE")" "$(dirname "$LOG")"
 
@@ -115,54 +114,31 @@ cleanup() {
 trap cleanup EXIT
 trap 'log "stopped by signal"; exit 0' INT TERM
 
-window_alive() {
-  local target="$1"
-  [ -n "$target" ] || return 1
-  tmux list-windows -a -F '#{session_name}:#{window_id}' 2>/dev/null | grep -qxF "$target"
-}
-
-# pane_typable <pane id>: the pane exists, is not dead, and its foreground program is not a shell.
-pane_typable() {
-  local info
-  info="$(tmux display-message -p -t "$1" '#{pane_dead} #{pane_current_command}' 2>/dev/null)" || return 1
-  case "$info" in
-    "0 "*) ;;
-    *) return 1 ;;
-  esac
-  case "${info#0 }" in
-    ""|zsh|-zsh|bash|-bash|sh|-sh|fish|-fish|dash|-dash|ksh|-ksh|tcsh|-tcsh) return 1 ;;
-  esac
-  return 0
-}
-
 # entry_pane <recorded pane> <window>: the recorded pane when it still exists; for an older entry
-# without one, the window's pane running claude (claude, node, or the version-named binary).
+# without one, the window's pane running claude (term_entry_pane of the tool of the handle).
 entry_pane() {
-  if [ -n "$1" ]; then
-    tmux display-message -p -t "$1" '#{pane_id}' 2>/dev/null || true
-    return 0
-  fi
-  tmux list-panes -t "$2" -F '#{pane_id} #{pane_current_command}' 2>/dev/null \
-    | awk '$2 == "claude" || $2 == "node" || $2 ~ /^[0-9]+\.[0-9]+\.[0-9]+$/ { print $1; exit }'
+  on_handle "${1:-$2}" term_entry_pane "$1" "$2"
 }
 
-# Same method as runner.sh cmd_send: literal text, pause, Enter, re-Enter if still in the box.
+# Same method as runner.sh cmd_send: the line and Enter, re-Enter if still in the box. A line the
+# window refuses is not typed: TYPE_REFUSED holds the reason, and the caller holds the note for
+# the next poll. A refused second Enter goes to the log; the line counts as typed.
 type_line() {
-  local target="$1" line="$2"
-  tmux send-keys -t "$target" -l -- "$line"
-  sleep 0.3
-  tmux send-keys -t "$target" Enter
+  local target="$1" line="$2" refused
+  TYPE_REFUSED="$(on_handle "$target" term_type "$target" "$line")"
+  [ -z "$TYPE_REFUSED" ] || return 0
   sleep 1
-  if tmux capture-pane -p -t "$target" \
+  if on_handle "$target" term_screen "$target" \
       | awk '/^[[:space:]]*─/ { n++; box[n] = buf; buf = ""; next } { buf = buf $0 } END { print box[n] }' \
       | grep -qF -- "${line:0:40}"; then
-    tmux send-keys -t "$target" Enter
+    refused="$(on_handle "$target" term_enter "$target" 2>&1)"
+    [ -z "$refused" ] || log "$refused"
   fi
 }
 
-# live_windows: every "<session>:<window id>" of the tmux server, one per line.
+# live_windows: every live window of the registry's tools, one per line.
 live_windows() {
-  tmux list-windows -a -F '#{session_name}:#{window_id}' 2>/dev/null || true
+  each_tool "$REGISTRY" term_live
 }
 
 # poll <live windows>: compares the store with the state file, adds each new note as a cleaned
@@ -304,7 +280,7 @@ for kind, line in [("held", h) for h in held] + [("new", n) for n in new]:
         out.append(US.join(["none", "", "", "", line]))
         continue
     keep.append(line)
-    out.append(US.join([kind, name, str(live[name].get("pane") or ""), live[name]["tmux"], line]))
+    out.append(US.join([kind, name, str(live[name].get("pane") or ""), live[name].get("tmux"), line]))
 sources = {k: v for k, v in sources.items() if k in keep}
 state.write_text(json.dumps({"seen": seen, "lines": lines, "offered": sorted(offered),
                              "pending": keep, "sources": sources}) + "\n")
@@ -410,8 +386,9 @@ resume_check() {
   while IFS=$'\t' read -r name rpane rtmux rows; do
     [ -n "$name" ] || continue
     pane="$(entry_pane "$rpane" "$rtmux")"
-    if [ -n "$pane" ] && pane_typable "$pane"; then
+    if [ -n "$pane" ] && on_handle "$pane" pane_typable "$pane"; then
       type_line "$pane" "ultracode resume"
+      [ -z "$TYPE_REFUSED" ] || { log "resume not typed into $name ($pane): $TYPE_REFUSED"; continue; }
       resume_typed "$name"
       log "resume typed into $name ($pane): $rows"
     fi
@@ -499,21 +476,17 @@ PY
 # live. An entry named in <old entries> is passed over (D56). Each render and each failure is one
 # log line; any other failure goes to the log too.
 live_job() {
-  python3 -I -B - "$REGISTRY" "$SCRIPTS" "$LIVE_EVERY" "${1:-}" "${2:-}" <<'PY' >>"$LOG" 2>&1 || log "live page job failed"
+  python3 -I -B - "$REGISTRY" "$SCRIPTS" "$LIVE_EVERY" "${1:-}" "${2:-}" "$SCRIPTS/run/transport/pick.py" <<'PY' >>"$LOG" 2>&1 || log "live page job failed"
 import contextlib, importlib.util, io, json, os, re, subprocess, sys, time
 from pathlib import Path
 registry, scripts, period, final = Path(sys.argv[1]), Path(sys.argv[2]), int(sys.argv[3]), sys.argv[4] == "final"
 old = set(sys.argv[5].split("\n")) - {""}
-SHELLS = {"zsh", "bash", "sh", "fish", "dash", "ksh", "tcsh"}
+pspec = importlib.util.spec_from_file_location("expedition_transport_pick", sys.argv[6])
+P = importlib.util.module_from_spec(pspec)
+pspec.loader.exec_module(P)  # the terminal steps of each tool (scripts/run/transport/pick.py)
 
 def log(msg):
     print(time.strftime("%Y-%m-%dT%H:%M:%S") + " " + msg)
-
-def tmux(*args):
-    sock = os.environ.get("EXPEDITION_TMUX_SOCKET")
-    cmd = ["tmux", "-L", sock] if sock else ["tmux"]
-    r = subprocess.run(cmd + list(args), capture_output=True, text=True)
-    return r.stdout if r.returncode == 0 else ""
 
 try:
     reg = json.loads(registry.read_text())
@@ -528,19 +501,24 @@ spec = importlib.util.spec_from_file_location("expedition_lib_common", scripts /
 C = importlib.util.module_from_spec(spec)
 sys.modules["expedition_lib_common"] = C
 spec.loader.exec_module(C)
-windows = set(tmux("list-windows", "-a", "-F", "#{session_name}:#{window_id}").split())
-panes = {}  # window: [(pane id, dead, command)], one tmux call for every pane of the server
-for row in tmux("list-panes", "-a", "-F", "#{session_name}:#{window_id} #{pane_id} #{pane_dead} #{pane_current_command}").splitlines():
-    f = row.split(" ", 3) + [""] * 3
-    panes.setdefault(f[0], []).append((f[1], f[2], f[3].lstrip("-")))
+# One snapshot of the windows of each tool: the tool of the caller now, the other tool at its first
+# entry; a tool whose command is not there gives no window, and its entries read as not live.
+snaps = {P.caller_tool(): P.steps().snapshot()}
 
 def live(e):
     """The rule of the watcher: the window exists and its pane (the recorded one, else any pane
-    of the window) runs a program that is not a shell."""
-    if final or not e.get("tmux") or e["tmux"] not in windows:
+    of the window) runs a program that is not a shell (working() of the tool of the handle)."""
+    if final or not e.get("tmux"):
         return False
-    own = [p for p in panes.get(e["tmux"], []) if not e.get("pane") or p[0] == e["pane"]]
-    return any(dead == "0" and cmd and cmd not in SHELLS for _, dead, cmd in own)
+    tool = P.tool_of(e.get("tmux"))
+    if tool not in snaps:
+        try:
+            snaps[tool] = P.steps(tool).snapshot()
+        except OSError:
+            snaps[tool] = None
+    if snaps[tool] is None:
+        return False
+    return P.steps(tool).working(snaps[tool], e, registry)
 
 def folder_of(e):
     """(root, release folder) the scripts write in for this entry, or None."""
@@ -647,8 +625,9 @@ while true; do
       continue
     fi
     pane="$(entry_pane "$rpane" "$rtmux")"
-    if [ -n "$pane" ] && pane_typable "$pane"; then
+    if [ -n "$pane" ] && on_handle "$pane" pane_typable "$pane"; then
       type_line "$pane" "$line"
+      if [ -n "$TYPE_REFUSED" ]; then log "held ($name pane $pane refused the line: $TYPE_REFUSED): $line"; continue; fi
       ack "$line"
       log "forwarded to $name ($pane): $line"
     elif [ "$kind" = new ]; then
