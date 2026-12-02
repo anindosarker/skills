@@ -30,6 +30,8 @@ Every other script, template and reference is expedition's, not copied. The thre
 - New runner and spec writer tabs open with `orca terminal create` in the caller's Orca workspace (`$ORCA_WORKTREE_ID`), titled with the session name, and get `EXPEDITION_RUNNER_SH` exported.
 - Registry: the same file and fields. `tmux` and `pane` hold the Orca terminal handle (`term_...`); `orca_pid` holds the pid of the tab's login process. An old tmux entry reads as a dead window: `start`, `fork` and `resume` bring it back in a new Orca tab.
 - After an Orca restart the handles go stale. runner.sh and the watcher find each terminal again by its tab title (the entry name). Do not rename a runner or spec writer tab by hand.
+- Drift: at start the lead runs `~/.claude/skills/expedition-orca/scripts/drift.sh`. On exit 1 it tells the owner the commits it printed and changes nothing itself.
+- To clear drift: port each listed change into the Orca copy, leaving the transport code as it is, then set `BASE` to the new master commit.
 - Outside an Orca terminal (`ORCA_TERMINAL_HANDLE` unset) the scripts print what to type by hand, as expedition does outside tmux.
 
 ## Start the lead
