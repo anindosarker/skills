@@ -969,8 +969,7 @@ cmd_send() {
 sub=""
 [ $# -ge 1 ] || usage
 sub="$1"; shift
-# Each entry follows its window (term_heal: tmux does nothing; Orca finds a tab again by its
-# title after a restart gave it a new handle).
+# Each entry follows its window (term_heal of the tool of each entry).
 case "$sub" in
   start|list|stop|send|resume|fork|adopt) each_tool "$REGISTRY" term_heal "$REGISTRY" >/dev/null 2>&1 || true ;;
 esac
