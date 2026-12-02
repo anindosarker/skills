@@ -26,7 +26,7 @@ The status chain runs after the write (lib/status.py sync): the epic is in progr
 row of its table has a Spec cell, unless its file has the line "go: given" (lib/status.py
 epic_state).
 status.json and the "status:" lines it writes are committed by the next sync (D38:
-status/sync.py, and the sync of run/go.py step 4).
+status/sync.py, and the sync of a launch or a merge, D59).
 """
 import argparse
 import contextlib

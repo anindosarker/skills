@@ -10,8 +10,9 @@ refresh(), then the page, in this order:
 Usage: python3 -I sprints/refresh.py <release> [--owner X] [--root PATH]
 
 Runs under the .ids.lock lock, so it never interleaves with sprints/mark.py. Prints what each
-step prints. Commits nothing (D38): the next sync (status/sync.py, the sync of run/go.py) commits
-the epic files, decisions.md, decisions/, queue.md and queue/ the chain changed.
+step prints. Commits nothing (D38): the next sync (status/sync.py, the sync of a launch or a
+merge, D59) commits the epic files, decisions.md, decisions/, queue.md and queue/ the chain
+changed.
 """
 import argparse
 import fcntl
