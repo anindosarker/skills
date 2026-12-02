@@ -1081,8 +1081,10 @@ def watch_line(s):
     status says that none runs and runner.sh list shows a live runner or spec writer window of any
     release, run runner.sh watch start. A watcher with no live window ends at once by itself, so
     none is started then. Exit 0 of watch start says only that the process began, so watch status
-    is asked once more after it. The line for the lead, or "" when nothing was done. A call that
-    fails does not stop start: its line says what to run by hand."""
+    is asked once more right after it, with no wait. That catches a watcher that did not launch or
+    ended before the second status; it does not catch one that ends after its first read of the
+    registry (rare: list showed a live window). The line for the lead, or "" when nothing was done.
+    A call that fails does not stop start: its line says what to run by hand."""
     def call(*args):
         try:
             return s.runner_run(*args)
@@ -1106,8 +1108,12 @@ def watch_line(s):
     if not any_live_window(r.stdout):
         return ""
     r = call("watch", "start")
-    if not r.returncode and not running(call("watch", "status")):
-        r = subprocess.CompletedProcess(r.args, 1, "", "the watcher ended at once")
+    if not r.returncode:
+        after = call("watch", "status")
+        if after.returncode:
+            return f"Note watcher not checked: {why(after)}. Run run/runner.sh watch status."
+        if not running(after):
+            r = subprocess.CompletedProcess(r.args, 1, "", "the watcher ended at once")
     if r.returncode:
         return f"Note watcher was not running, and it did not start: {why(r)}. Run run/runner.sh watch start."
     return "Note watcher was not running: started."
