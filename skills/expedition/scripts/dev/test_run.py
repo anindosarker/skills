@@ -481,7 +481,10 @@ A test release that scripts/dev/test_run.py of the skill runs: the script types 
         def recorded():
             lead = self.registry().get("lead") or {}
             e = (lead.get("releases") or {}).get(RELEASE) or (lead if lead.get("name") else {})
-            return e if e.get("tmux") == self.lead_handle and e.get("name") == self.lead_name else None
+            # The session id too: a tmux handle such as zzt:@1 comes again in each new server, so
+            # the lead entry of an earlier run can have the same handle and name.
+            return e if (e.get("tmux") == self.lead_handle and e.get("name") == self.lead_name
+                         and e.get("session") == self.lead_uuid) else None
         if not self.wait(f"the lead entry {self.lead_name} with the window {self.lead_handle} in {self.copy_registry}",
                          LEAD_TURN, recorded):
             return False, ""
@@ -521,9 +524,12 @@ A test release that scripts/dev/test_run.py of the skill runs: the script types 
         name = self.run_entry("fork", "E1")[0]
 
         def first_typed():
+            # A spec writer is a fork of the lead session: its transcript starts with the records of
+            # the lead, under the same uuids. Its own first typed line is the first one after them.
+            copied = {r.get("uuid") for r in self.records(e.get("parent") or self.lead_uuid)} - {None}
             for r in self.records(e.get("uuid")):
                 t = self.typed_text(r)
-                if t:
+                if t and r.get("uuid") not in copied:
                     return t
             return None
         first = self.wait(f"the first typed line of {name}", FORK_VOICE, first_typed)
