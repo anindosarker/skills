@@ -114,16 +114,16 @@ decider: you
 - A closed item always has a `decider`, with one case that has none: an item that was decided or dropped before its release was migrated to format 2.2. The migration writes `decider: agent` on an `autofix` item only, because the older files do not say whether the owner or the lead made the other calls. `status/report.py` does not flag that case.
 - The decision file is the record. A `done` item holds its decision id only: the status and the epic of that decision are read from its decision file, and nothing is synced into the item file. `status/report.py` flags a `done` item whose decision has no decision file.
 - `<slug>` is made from the title at filing, as a task file's slug is, and never changes after. A new file has the front matter, the title and `## Notes`.
-- **Bar at filing.** An item's first `## Notes` bullet says what goes wrong for a user of the library or a reader of the docs if the item is ignored. A raiser (the lead, a lookup, the runner, a builder, a verifier) that cannot say it files no item: it writes the point in its tracker's `## Notes`, or leaves it out when it has no tracker. The owner's remarks are exempt: every one is filed.
+- **Bar at filing.** An item's first `## Notes` bullet says what goes wrong for a user of the library or a reader of the docs if the item is ignored. A raiser (the lead, a lookup, the runner, a builder, a verifier) that cannot say it files no item: it writes the point in its tracker's `## Notes`, or leaves it out when it has no tracker. A raiser files an item only for what needs the owner's choice: a fault with one right answer gets no item and no decision, and goes to a milestone ([discuss.md](discuss.md), Screen). The owner's remarks are exempt: every one is filed.
 - `## Notes` bullets are facts and remarks as found: path:line, measurement, lookup result, what the owner said. A lookup agent adds its facts to the item it was given with `queue/item.py <release> --fact Q<n> "<text>"`.
 - `## Details` and `## Options:` are the item. Chat shows it whole on the first post and on `restate`, and as a diff of the lead's edit after a change. The lead writes the two sections on the first post and edits only the changed lines after that ([discuss.md](discuss.md), Item format, Storing).
 - Citations elsewhere: `(Q3)` in specs and trackers; a decision file that came from an item has the line `source: Q3`; a fix's tracker cites `(Q3, Q4)` on its first line.
 - The run reports; it does not solve. Do not research solutions for a run item.
-- Not a queue item: a point that fails the bar at filing, spec text that lags shipped code, a tracker gap, a process lesson, a tooling fact with one right answer. Those go to the tracker Notes, a decision or the spec file directly (`process.md` holds project facts only); the owner sees choices only.
+- Not a queue item: a point that fails the bar at filing, spec text that lags shipped code, a tracker gap, a process lesson, a fault or a tooling fact with one right answer. Those go to the tracker Notes, a milestone, a decision (only when a rule of the skill or a behavior that a session or the owner depends on changes) or the spec file directly (`process.md` holds project facts only); the owner sees choices only.
 
 ## Settled list
 
-What the lead settled or closed without the owner (SKILL.md, Weight test; discuss.md, Screen and Lead-side close): a bold head, then one bullet per item with its id first, what it is in words anyone gets, and what was done. No paths or commit ids. The bullet of a decision the lead started ends with `started` ([discuss.md](discuss.md), Epics, Lead starts). It is a default shape, as the messages of [../templates/epic-messages.md](../templates/epic-messages.md) are.
+What the lead settled or closed without the owner (SKILL.md, Weight test; discuss.md, Screen and Lead-side close): a bold head, then one bullet per item with its id first, what it is in words anyone gets, and what was done. A fix with no item and no decision (discuss.md, Screen) gets one bullet with the name of its milestone first and no D id. No paths or commit ids. The bullet of a decision the lead started ends with `started` ([discuss.md](discuss.md), Epics, Lead starts). It is a default shape, as the messages of [../templates/epic-messages.md](../templates/epic-messages.md) are.
 
 ```Markdown
 **Settled without you**
@@ -131,6 +131,7 @@ What the lead settled or closed without the owner (SKILL.md, Weight test; discus
 - Q118 Select all with pinned rows drops virtualization: fix sent to the runner.
 - D134 The column menu closes on Escape: decided, started.
 - Q120 Same as Q84: dropped.
+- Milestone Export label: the export button showed a typo, fix sent to the runner.
 
 Name one to reopen it.
 ```
