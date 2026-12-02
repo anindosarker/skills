@@ -1,7 +1,8 @@
 # The pick of the terminal tool (D62), for run/runner.sh and run/nudge-watch.sh, which load this
 # file. It holds two rules and the call of a step of the other tool, and no step:
-# - the tool of the caller: Orca when the variable named in orca/caller.var is set (Orca sets it in
-#   each of its terminals), else tmux, also outside tmux. The steps of that tool
+# - the tool of the caller: Orca when ORCA_TERMINAL_HANDLE is set (Orca sets it in each of its
+#   terminals), else tmux, also outside tmux. The name is written here and in pick.py, not read
+#   from a file of orca/, so a session in tmux needs no file of the Orca folder (D64). The steps of that tool
 #   (<tool>/steps.sh) are loaded into the shell of the script, so a step is a shell function.
 # - the tool of a handle: a handle that starts with "term_" is of Orca; every other handle
 #   ("<session>:@<n>", "%<n>") is of tmux; an empty handle, or "-" (the empty field in a line of
@@ -15,13 +16,7 @@
 
 TRANSPORT_DIR="${BASH_SOURCE[0]%/*}"
 TERM_TOOL=tmux
-while IFS= read -r term_var; do
-  case "$term_var" in
-    ""|"#"*) ;;
-    *) [ -z "${!term_var:-}" ] || TERM_TOOL=orca ;;
-  esac
-done < "$TRANSPORT_DIR/orca/caller.var"
-unset term_var
+[ -z "${ORCA_TERMINAL_HANDLE:-}" ] || TERM_TOOL=orca
 . "$TRANSPORT_DIR/$TERM_TOOL/steps.sh"
 
 # in_tool <tool> <step> [args]: the step of that tool, in a bash of its own with the options of
