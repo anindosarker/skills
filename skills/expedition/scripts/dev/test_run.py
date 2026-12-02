@@ -13,7 +13,8 @@ time limit, and prints one line "step <n> <what>: pass|fail|skip (<seconds> s)" 
   1 project      a new git repository <root>/zzt with hello.txt, the release v9.9.x from
                  plan/new_release.py of the copy, and a process file; status/report.py exits 0
   2 lead         a window with claude in the project; "/<name> discuss v9.9.x" typed; the
-                 registry of the copy has the lead entry of that window, named <code>-9.9-L
+                 registry of the copy has the lead entry of that window, named <code>-9.9-L, or
+                 the next number (-L2, -L3) when an earlier run left a lead entry (run/name.py)
   3 item         one remark typed (a second line "second" in hello.txt), then "iterate" once the
                  lead posted the item; an item file and a decision file with "decider: you"
   4 spec writer  the registry of the copy has the fork entry <code>-9.9-E1, its window is alive
@@ -62,8 +63,7 @@ own calls of a terminal tool are the start and the end of the tmux server of the
 It never types into, reads, renames or closes a window that it did not open or that a session of
 the run did not open, and it never writes the registry or the state folder of the live skill: it
 reads them before step 2 and at step 10, and it names the live skill only through BASE.
-In the registry of the copy it writes one thing: before step 2 it removes the lead entry of
-v9.9.x that an earlier run left, because run/name.py --apply would take its name for the new lead.
+It writes the registry of the copy only through the scripts of the copy.
 
 Refuses, exit 2, with one line that says what to do, and opens no window: a <name> with no
 .test-copy in ~/.claude/skills/<name>; tmux with no tmux command; orca from a shell that is not
@@ -76,7 +76,6 @@ and EXPEDITION_TEST_LIVE_STATE (the files step 10 reads in place of the registry
 folder of the live skill); EXPEDITION_TEST_RUN_LIMIT (seconds: no time limit is longer, for a run
 with a stub).
 """
-import fcntl
 import json
 import os
 import re
@@ -271,35 +270,6 @@ class Run:
     def entry(self, name):
         e = self.registry().get(name)
         return e if isinstance(e, dict) else {}
-
-    def drop_lead(self):
-        """Remove the lead entry of v9.9.x of an earlier run from the registry of the copy (under
-        its lock, replaced by rename, as runner.sh writes it); the session of this run's lead keeps
-        its entry. run/name.py --apply takes the name of that entry as the name of a session that
-        has none yet, so a new lead would not record itself (tracker of spec 32, Attention).
-        The name of the session of the removed entry, or ""."""
-        if not self.copy_registry.is_file():
-            return ""
-        with open(str(self.copy_registry) + ".lock", "a") as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)
-            d = read_json(self.copy_registry, {})
-            lead = d.get("lead") if isinstance(d, dict) and isinstance(d.get("lead"), dict) else None
-            if not lead:
-                return ""
-            rels = lead.get("releases") if isinstance(lead.get("releases"), dict) else {}
-            old = rels.get(RELEASE) if isinstance(rels.get(RELEASE), dict) else {}
-            if not old or old.get("session") == self.lead_uuid:
-                return ""
-            rels.pop(RELEASE)
-            if lead.get("session") == old.get("session"):
-                for k in ("tmux", "pane", "session", "name", "cwd"):
-                    lead.pop(k, None)
-            if not rels and not lead.get("session"):
-                d.pop("lead")
-            tmp = self.copy_registry.with_name(self.copy_registry.name + f".tmp{os.getpid()}")
-            tmp.write_text(json.dumps(d, indent=2) + "\n", encoding="utf-8")
-            os.replace(tmp, self.copy_registry)
-            return f"{old.get('name')} (session {old.get('session')})"
 
     def run_entries(self):
         """The runner and fork entries of the copy that are of this run: release v9.9.x, a folder
@@ -504,7 +474,10 @@ A test release that scripts/dev/test_run.py of the skill runs: the script types 
             self.waited = f"the default name of the lead from run/name.py: {(r.stdout + r.stderr).strip()}"
             return False, ""
         self.prefix = self.lead_name[:-1]
-        dropped = self.drop_lead()
+        # The lead entry of an earlier run stays: run/name.py --apply gives the new lead session
+        # the next number (-L2 after -L), and takes no name from an entry of another session (Q77).
+        old = self.lead_entry()
+        old = old if old.get("session") and old.get("session") != self.lead_uuid else {}
         if self.tool == "orca" and not self.trusted(self.repo):
             print(f"  note: claude does not trust {self.repo} yet: answer 'Yes, I trust this folder' in the tab "
                   f"{self.lead_name}, or run the tmux part first", flush=True)
@@ -519,17 +492,31 @@ A test release that scripts/dev/test_run.py of the skill runs: the script types 
             return False, ""
 
         def recorded():
-            lead = self.registry().get("lead") or {}
-            e = (lead.get("releases") or {}).get(RELEASE) or (lead if lead.get("name") else {})
+            e = self.lead_entry()
             # The session id too: a tmux handle such as zzt:@1 comes again in each new server, so
-            # the lead entry of an earlier run can have the same handle and name.
-            return e if (e.get("tmux") == self.lead_handle and e.get("name") == self.lead_name
-                         and e.get("session") == self.lead_uuid) else None
-        if not self.wait(f"the lead entry {self.lead_name} with the window {self.lead_handle} in {self.copy_registry}",
-                         LEAD_TURN, recorded):
+            # the lead entry of an earlier run can have the same handle. A new session takes a
+            # name of its own: not the name of the entry of an earlier run.
+            name = str(e.get("name", ""))
+            return e if (e.get("tmux") == self.lead_handle and e.get("session") == self.lead_uuid
+                         and re.fullmatch(re.escape(self.prefix) + r"L\d*", name)
+                         and name != old.get("name")) else None
+        e = self.wait(f"the lead entry {self.prefix}L<n> of session {self.lead_uuid} with the window {self.lead_handle} in {self.copy_registry}"
+                      + (f", not named {old.get('name')} (the entry of an earlier run)" if old else ""),
+                      LEAD_TURN, recorded)
+        if not e:
             return False, ""
+        self.lead_name = e["name"]
         return True, (f"lead {self.lead_name} in {self.lead_handle}, session {self.lead_uuid}"
-                      + (f"; the lead entry of an earlier run removed: {dropped}" if dropped else ""))
+                      + (f"; the lead entry of an earlier run: {old.get('name')} (session {old.get('session')})" if old else ""))
+
+    def lead_entry(self):
+        """The lead entry of v9.9.x in the registry of the copy (its entry under "releases", else
+        the top-level fields of key "lead", the old form), or {}."""
+        lead = self.registry().get("lead")
+        lead = lead if isinstance(lead, dict) else {}
+        rels = lead.get("releases") if isinstance(lead.get("releases"), dict) else {}
+        e = rels.get(RELEASE) if isinstance(rels.get(RELEASE), dict) else (lead if lead.get("name") and not rels else {})
+        return e
 
     def launcher(self, file, folder, *args):
         """A script in the scratch folder that starts claude in <folder>: no variable of another
