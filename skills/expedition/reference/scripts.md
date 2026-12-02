@@ -10,7 +10,7 @@ For any session that is about to run a command of the skill: how to run them, th
 ## How to run them
 
 - Mechanical steps use the scripts, never hand-written files. A command typed wrong (a missing or unknown argument) prints `error:`, its usage line and one or two `Example:` lines, exit 2. The main agent calls scripts, never does a script's job by hand, and never spawns an agent only to call one (the spec writer calls `plan/new_spec.py` and `plan/milestone.py` as part of its work).
-- The scripts sit in `scripts/` by subject, one job each: `plan/`, `epics/`, `sprints/`, `queue/`, `decisions/`, `status/`, `run/`, `lead/`, `migrate/`. `<skill>` is this skill's directory.
+- The scripts sit in `scripts/` by subject, one job each: `plan/`, `epics/`, `sprints/`, `queue/`, `decisions/`, `status/`, `run/`, `lead/`, `dev/`, `migrate/`. `<skill>` is this skill's directory.
 - `scripts/lib/` holds the code they share, loaded by file path: `common.py` (release folder lookup, file and git helpers), `ownership.py` (the ownership facts and the epic table), `grid.py` (the grid and its refresh chain), `queue.py` (the item files, the list, the blocked check and the queue page data), `decisions.py` (the decision files and their status rule), `specs.py` (spec edits), `status.py` (the status file), `dashboard.py` (the data of the dashboard page).
 - Each runs as `python3 -I ${CLAUDE_SKILL_DIR}/scripts/<command> <release>`; `run/runner.sh` runs as `${CLAUDE_SKILL_DIR}/scripts/run/runner.sh`.
 - Run it from the repo, a folder inside it, or a folder above it, so sessions never `cd` for the scripts and use `git -C <repo>` for git. Each script takes the git top level of the cwd when it holds `.ai/plans/<release>/`, else the one direct child folder that does, else a folder one or two levels above that does (`plan/new_release.py` looks for `.ai/plans/`). Several matches stop with a list; `--root PATH` picks one.
@@ -51,6 +51,7 @@ For any session that is about to run a command of the skill: how to run them, th
 - `status/waits.py <release> [--new] [--skip <id>]`, `--held`: the Waits for you line under each message of the lead, and the held block.
 - `status/tokens.py <release> [--days <n> | --since <YYYY-MM-DD>] [--sessions]`: the tokens of each role for each day, from the session transcripts; writes nothing.
 - The runner's own: `run/runs.py` (the run id record) and `run/check.py` (the wake check).
+- `dev/test_skill.py install|remove <name>`, `list`: a test copy of the skill under its own name, beside the live skill, to test a branch with real sessions before it goes live (D65).
 
 ## Each script
 
@@ -490,3 +491,24 @@ The steps on a window of `run/runner.sh`, `run/nudge-watch.sh` and `run/name.py`
 - Does: reads the hook JSON on stdin and blocks a Bash command that no run needs: a git push that forces; a shell read of a credential store; `rm -r` whose target is `/`, the home folder, or a path outside the session's repo, its worktrees folder, the working folder and a temp folder.
 - A block prints one line on stderr and exits 2. Anything else, and any input it cannot parse, exits 0 with no output, so the guard never holds up a run. It is a guard against mistakes and poisoned text, not a sandbox.
 - When: every Bash call of a runner or a spec writer
+
+### dev/test_skill.py
+
+- Command: `python3 -I <skill>/scripts/dev/test_skill.py install <name>`, `remove <name>`, `list`. For `install`, `<skill>` is the skill folder of a worktree; `remove` and `list` run from any copy of the skill.
+- `install <name>` copies the skill folder of the script to `~/.claude/skills/<name>/`, a real folder, not a link. In the copy each place where the skill names itself names the copy:
+  - the `name:` line of the front matter of `SKILL.md`;
+  - the path of the skill folder under `~/.claude/skills/`, where it is the whole name of the folder;
+  - the registry file and the state folder: `~/.claude/<name>-runners.json` and `~/.claude/<name>-runners/`;
+  - the slash command, where it is the whole command: `/<name>`;
+  - the name of the skill followed by the word "skill" in a prompt or a printed line, for example "reference/plan.md of the `<name>` skill" in the prompt of a spec writer;
+  - the skill of each scene of `evals.json`: `"skills": ["<name>"]`.
+- So a session that runs `/<name>` reads the rules of the copy, and each script of the copy writes the registry and the state folder of the copy, with no environment variable set, in a tmux window and in an Orca tab. The hooks of `templates/runner-settings.json`, the runner brief, the loop prompt of a runner, `templates/workflow.js` and the starter prompt of a handoff of the copy name the copy. The copy has its own note watcher, with its pid file in its own state folder.
+- Start a session of the copy in a shell that sets none of `EXPEDITION_RUNNER_SH`, `EXPEDITION_REGISTRY`, `EXPEDITION_STATE_DIR`, `EXPEDITION_ROLLOVER_SH`, `NUDGE_REGISTRY`, `NUDGE_STATE`, `NUDGE_LOG` and `NUDGE_RESUME_STATE`: each wins over the paths of the copy, and a shell that another session of the skill started can have one of them. Start a lead of the copy without `EXPEDITION_RUNNER` too: a shell with it set makes the session a runner. A tmux server for the copy starts with them unset too, because its windows get its variables. `install` prints one `warning:` line that names each path variable its own shell sets, and one more when it sets `EXPEDITION_RUNNER`.
+- Not changed in the copy: `CHANGELOG.md`, `scripts/migrate/` and `example/`, the names of the `EXPEDITION_` variables and the default session names. The copy has no `roll-over` skill of its own: it uses the one of this machine.
+- `install` writes the copy into a new folder and searches it for each name that it changes; a line still found is printed with its file, and `install` exits 1 and installs nothing. Then the copy replaces the files of a copy of that name; the registry and the state folder of the copy stay. The file `.test-copy` of the copy holds the worktree, the skill folder in it, its commit, whether it had uncommitted changes, and the time.
+- `remove <name>` stops the note watcher of the copy, then deletes the folder of the copy, its registry and its state folder.
+- `list` prints one line for each copy: its name, the folder and the commit it was made from (`+uncommitted` when it had uncommitted changes), the time, and the count of its runner and spec writer entries that are not stopped.
+- Refuses, exit 1, with one line that says why and what to do, and writes nothing: the name of the skill itself, of its old Orca name or `roll-over`; a name that is not lowercase letters, digits and hyphens (no dot: version 2.3 is `v2-3`); a folder `~/.claude/skills/<name>` that is a link or that has no `.test-copy`; `install` run from a copy; `remove` while an entry of the registry of the copy has a live window, or while the windows of its tool cannot be read (the `orca` command does not answer).
+- Never writes a file of the skill it is run from, nor the live skill, its registry or its state folder.
+- Example: `python3 -I <skill>/scripts/dev/test_skill.py install expedition-v2-3`, then `/expedition-v2-3 discuss <release>` in a new `claude` session.
+- When: before a branch of the skill goes live, to test it beside the live skill
