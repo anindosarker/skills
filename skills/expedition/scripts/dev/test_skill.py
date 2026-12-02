@@ -286,20 +286,46 @@ def lead_entries(reg):
     return [(f"lead {r}", e.get("tmux") or "") for r, e in rels.items() if isinstance(e, dict)]
 
 
-def alive_handles(target, handles):
-    """The handles of the list whose window is alive, by the steps of the copy (transport/pick.py)."""
-    if not handles:
-        return set()
-    spec = importlib.util.spec_from_file_location("test_copy_pick", target / "scripts/run/transport/pick.py")
-    pick = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(pick)
-    live = set()
-    for tool in sorted({pick.tool_of(h) for h in handles}):
+def load(path, mod_name):
+    spec = importlib.util.spec_from_file_location(mod_name, path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def windows_of(target, tool):
+    """The live windows of a tool by the steps of the copy, or None when they cannot be read. No
+    tmux server, or no tmux command, means no live tmux window; for Orca the orca command must answer."""
+    run = target / "scripts/run/transport"
+    try:
+        if tool == "orca":
+            ot = load(run / "orca/orca_term.py", "test_copy_orca_term")
+            r = ot.orca("terminal", "list")
+            if r is None:
+                return None
+            return {t["handle"] for t in r.get("terminals", []) if t.get("connected") and t.get("handle")}
+        steps = load(run / "tmux/steps.py", "test_copy_tmux_steps")
         try:
-            live |= set(pick.steps(tool).live_windows() or ())
-        except (Exception, SystemExit):  # a tool that is not on this machine has no live window
-            pass
-    return {h for h in handles if h in live}
+            r = steps.tmux("list-windows", "-a", "-F", "#{session_name}:#{window_id}")
+        except OSError:
+            return set()  # no tmux command: no tmux window
+        if r.returncode and not re.search(r"no server running|error connecting", r.stderr):
+            return None
+        return set(r.stdout.split())
+    except (Exception, SystemExit):
+        return None
+
+
+def alive_handles(target, handles):
+    """(the handles of the list whose window is alive, the tools whose windows cannot be read)."""
+    live, unread = set(), []
+    for tool in sorted({"orca" if h.startswith("term_") else "tmux" for h in handles}):
+        w = windows_of(target, tool)
+        if w is None:
+            unread.append(tool)
+        else:
+            live |= w
+    return {h for h in handles if h in live}, unread
 
 
 def watcher_pid(target, state):
@@ -318,7 +344,12 @@ def cmd_remove(name):
     target = check_name(name, "remove")
     reg = read_registry(name)
     entries = open_entries(reg) + lead_entries(reg)
-    live = alive_handles(target, [h for _, h in entries if h])
+    live, unread = alive_handles(target, [h for _, h in entries if h])
+    for tool in unread:
+        which = [n for n, h in entries if h and ("orca" if h.startswith("term_") else "tmux") == tool]
+        die(f"cannot read the windows of {tool} for {', '.join(which)} of the copy {name}; nothing written. "
+            f"Run remove from a terminal of {tool}, where its command answers; or stop each runner with "
+            f"{target}/scripts/run/runner.sh stop <release>, then remove again")
     busy = [n for n, h in entries if h and h in live]
     if busy:
         die(f"{', '.join(busy)} of the copy {name} still has a live window; nothing written. Stop each with "
