@@ -1,8 +1,9 @@
 """The pick of the terminal tool (D62), for run/name.py and the live page job of
 run/nudge-watch.sh, which load this file by its path. It holds the two rules of transport/pick.sh
 and the load of the steps of a tool, and no step:
-- the tool of the caller: Orca when the variable named in orca/caller.var is set, else tmux, also
-  outside tmux;
+- the tool of the caller: Orca when ORCA_TERMINAL_HANDLE is set (Orca sets it in each of its
+  terminals), else tmux, also outside tmux; the name is written here and in pick.sh, not read from
+  a file of orca/, so a session in tmux needs no file of the Orca folder (D64);
 - the tool of a handle: "term_..." is of Orca, every other handle of tmux, an empty handle of the
   caller.
 steps(tool) gives the module <tool>/steps.py (the tool of the caller by default), loaded once by
@@ -20,11 +21,7 @@ _STEPS = {}
 
 
 def caller_tool():
-    for line in (HERE / "orca" / "caller.var").read_text().splitlines():
-        line = line.strip()
-        if line and not line.startswith("#") and os.environ.get(line):
-            return "orca"
-    return "tmux"
+    return "orca" if os.environ.get("ORCA_TERMINAL_HANDLE") else "tmux"
 
 
 def tool_of(handle):

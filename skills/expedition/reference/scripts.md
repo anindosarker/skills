@@ -230,7 +230,6 @@ The steps on a window of `run/runner.sh`, `run/nudge-watch.sh` and `run/name.py`
 - `run/transport/orca/steps.sh`: the shell steps of Orca ([transport.md](transport.md), [transport/orca.md](transport/orca.md)).
 - `run/transport/orca/steps.py`: the Python steps of Orca ([transport.md](transport.md), [transport/orca.md](transport/orca.md)).
 - `run/transport/orca/orca_term.py`: every call of the `orca` command ([transport.md](transport.md), [transport/orca.md](transport/orca.md)).
-- `run/transport/orca/caller.var`: the name of the variable that marks an Orca terminal, read by the pick ([transport.md](transport.md), [transport/orca.md](transport/orca.md)).
 
 ### run/runs.py
 
