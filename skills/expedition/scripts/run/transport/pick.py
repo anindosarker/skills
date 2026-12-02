@@ -6,9 +6,10 @@ and the load of the steps of a tool, and no step:
 - the tool of a handle: "term_..." is of Orca, every other handle of tmux, an empty handle of the
   caller.
 steps(tool) gives the module <tool>/steps.py (the tool of the caller by default), loaded once by
-its path; for_handle(handle) the module of the tool of a handle. tools(registry) names the tools
-of a job over the whole registry: the tool of the caller, and the other tool when an entry of the
-registry has a handle of it, so a registry of one tool loads no file of the other.
+its path; steps(tool_of(handle)) is the module of the tool of a handle. tools(registry) names the
+tools of a job over the whole registry: the tool of the caller, and the other tool when an entry
+other than "lead" that is not stopped has a handle of it (the rule of each_tool in pick.sh), so a
+registry of one tool loads no file of the other.
 """
 import importlib.util
 import os
@@ -42,13 +43,10 @@ def steps(tool=None):
     return _STEPS[tool]
 
 
-def for_handle(handle):
-    return steps(tool_of(handle))
-
-
 def tools(registry):
-    """The tool of the caller first, then the other tool when an entry has a handle of it."""
+    """The tool of the caller first, then the other tool when an entry other than "lead" that is
+    not stopped has a handle of it."""
     mine = caller_tool()
     found = {tool_of(e.get("tmux")) for n, e in (registry or {}).items()
-             if n != "lead" and isinstance(e, dict) and e.get("tmux")}
+             if n != "lead" and isinstance(e, dict) and e.get("state") != "stopped" and e.get("tmux")}
     return [mine] + sorted(found - {mine})
