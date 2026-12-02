@@ -81,8 +81,12 @@ and one line says so. No running runner: no line is sent. Then the check of the 
 (D67): when runner.sh watch status says that none runs and runner.sh list shows a live runner or
 spec writer window of any release, runner.sh watch start, and one line "Note watcher was not
 running: started." (a start that fails: "Note watcher was not running, and it did not start:
-<reason>. Run run/runner.sh watch start."; exit 0 all the same); a running watcher, or no live
-window: no line, nothing started. Then status/waits.py --held, queue/next.py, status/waits.py.
+<reason>. Run run/runner.sh watch start."; a start after which watch status does not say
+"nudge watcher running" gives the reason "the watcher ended at once"); a watch status or list that
+fails: "Note watcher not checked: <reason>. Run run/runner.sh <command>."; exit 0 all the same. A
+running watcher, or no live window: no line, nothing started. A later step that stops the verb
+puts the line of the watcher at the end of its second stop line. Then status/waits.py --held,
+queue/next.py, status/waits.py.
 Prints the text of the handoff (--handoff), the line of the send, the line of the watcher, the
 held block, the Next line with the text of the item (as with --text), the Waits for you line.
 A --handoff path that is not a file stops the verb before anything is sent; exit 1. It does not
@@ -289,10 +293,14 @@ class Step:
         self.ran(wrote)
         return r.stdout
 
+    def runner_run(self, *args):
+        """Runs run/runner.sh with args and returns the CompletedProcess; it never stops the verb."""
+        cmd = [self.runner] if os.access(self.runner, os.X_OK) else ["bash", self.runner]
+        return subprocess.run([*cmd, *args], stdin=subprocess.DEVNULL, capture_output=True, text=True)
+
     def runner_sh(self, step, *args, wrote=None):
         self.i += 1
-        cmd = [self.runner, *args] if os.access(self.runner, os.X_OK) else ["bash", self.runner, *args]
-        r = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True)
+        r = self.runner_run(*args)
         if r.returncode:
             self.stop(step, last_line(r), self.runner_cmd(*args))
         self.ran(wrote)
@@ -1055,13 +1063,13 @@ def start(s, a):
                 f"or name it with run/name.py {s.release} lead --apply.")
     elif runner:
         s.i += 1
-        cmd = [s.runner] if os.access(s.runner, os.X_OK) else ["bash", s.runner]
-        r = subprocess.run([*cmd, "send", "--confirm", s.release, f"LEAD {name}"],
-                           stdin=subprocess.DEVNULL, capture_output=True, text=True)
+        r = s.runner_run("send", "--confirm", s.release, f"LEAD {name}")
         s.ran(None)
         sent = (r.stdout.strip() if not r.returncode else
                 f"No LEAD line sent: {last_line(r)}. Send it: {s.runner_cmd('send', '--confirm', s.release, f'LEAD {name}')}")
     watch = watch_line(s)
+    if watch:  # a later step that stops the verb still gives the line, in its stop line
+        s.warn = f" {watch}"
     held = s.waits("--held")
     nxt = s.script("next", "queue/next.py")
     w = s.waits()
@@ -1072,14 +1080,17 @@ def watch_line(s):
     """The check of the note watcher at the start of a lead session (D67): when runner.sh watch
     status says that none runs and runner.sh list shows a live runner or spec writer window of any
     release, run runner.sh watch start. A watcher with no live window ends at once by itself, so
-    none is started then. The line for the lead, or "" when nothing was done. A call that fails
-    does not stop start: its line says what to run by hand."""
+    none is started then. Exit 0 of watch start says only that the process began, so watch status
+    is asked once more after it. The line for the lead, or "" when nothing was done. A call that
+    fails does not stop start: its line says what to run by hand."""
     def call(*args):
-        cmd = [s.runner] if os.access(s.runner, os.X_OK) else ["bash", s.runner]
         try:
-            return subprocess.run([*cmd, *args], stdin=subprocess.DEVNULL, capture_output=True, text=True)
+            return s.runner_run(*args)
         except OSError as e:
-            return subprocess.CompletedProcess(cmd, 1, "", f"error: {e}")
+            return subprocess.CompletedProcess([s.runner, *args], 1, "", f"error: {e}")
+
+    def running(r):
+        return not r.returncode and r.stdout.strip().startswith("nudge watcher running")
 
     def why(r):
         return last_line(r).rstrip(".")
@@ -1087,7 +1098,7 @@ def watch_line(s):
     r = call("watch", "status")
     if r.returncode:
         return f"Note watcher not checked: {why(r)}. Run run/runner.sh watch status."
-    if r.stdout.strip().startswith("nudge watcher running"):
+    if running(r):
         return ""
     r = call("list")
     if r.returncode:
@@ -1095,6 +1106,8 @@ def watch_line(s):
     if not any_live_window(r.stdout):
         return ""
     r = call("watch", "start")
+    if not r.returncode and not running(call("watch", "status")):
+        r = subprocess.CompletedProcess(r.args, 1, "", "the watcher ended at once")
     if r.returncode:
         return f"Note watcher was not running, and it did not start: {why(r)}. Run run/runner.sh watch start."
     return "Note watcher was not running: started."
