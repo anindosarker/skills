@@ -104,18 +104,21 @@ term_pane_folder() {
   printf '%s\n' "$folder"
 }
 
-# term_type <handle> <line> [seconds]: the text and Enter in one orca terminal send. While Orca
+# term_type <handle> <text> [seconds]: a text of one line and Enter in one orca terminal send; a
+# text of several lines goes in as one paste and then one Enter (orca_term.py paste), so that a
+# line break does not send it (D70). While Orca
 # answers agent_prompt_blocked (a dialog is open in the tab, as in a new tab), the send is tried
 # again once a second for up to [seconds] (runner.sh: EXPEDITION_SEND_READY, the time it waits
 # for the input box; the note watcher: 0, it tries the note again at its next poll). A person
 # answers such a dialog: no key is sent to close it. A send Orca refuses: one line with the reason
 # on stdout, exit 0, nothing typed.
 term_type() {
-  local wait="${3:-0}" end err
+  local wait="${3:-0}" end err op=send
+  [ "${2%%$'\n'*}" = "$2" ] || op=paste
   [[ "$wait" =~ ^[0-9]+$ ]] || wait=0
   end=$((SECONDS + wait))
   while :; do
-    err="$(ot send "$1" "$2" 2>&1 >/dev/null)" && return 0
+    err="$(ot "$op" "$1" "$2" 2>&1 >/dev/null)" && return 0
     case "$err" in
       # A person needs seconds to answer the dialog; one orca call a second costs nothing.
       *agent_prompt_blocked*) if [ "$SECONDS" -lt "$end" ]; then sleep 1; continue; fi ;;

@@ -14,6 +14,9 @@ Usage: python3 -I orca_term.py <op> [args]
                                  program is not a shell
   screen <handle>                the rendered screen, one line per row
   send <handle> <text>           type the text and Enter
+  paste <handle> <text>          the text as one bracketed paste, so that a line break in it does not
+                                 send it, then Enter (D70); a refused Enter is one line on stderr,
+                                 exit 0: the text is in the input box
   enter <handle>                 Enter only
   close <handle>                 close the terminal
   rename <handle> <title>        set the tab title
@@ -41,9 +44,13 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 SHELLS = {"zsh", "bash", "sh", "fish", "dash", "ksh", "tcsh"}
+# Seconds between a paste and its Enter: the same wait as the tmux step (term_type); the program
+# needs a moment to take the paste in before Enter, or the Enter goes in before the paste ends.
+PASTE_SETTLE = 0.3
 
 
 def orca(*args):
@@ -350,6 +357,18 @@ def main(argv):
         if orca(*args) is None:
             print(f"orca terminal send to {a[0]} failed: {orca.last_error}", file=sys.stderr)
             return 1
+        return 0
+    if op == "paste":
+        # Without --enter, orca writes the text to the terminal as it is: the paste marks go with
+        # it, and the program reads the text as one paste. A text has no escape byte of its own
+        # here: the note watcher takes every control character but the line break out of it.
+        text = "\x1b[200~" + a[1] + "\x1b[201~"
+        if orca("terminal", "send", "--terminal", a[0], "--text", text) is None:
+            print(f"orca terminal send to {a[0]} failed: {orca.last_error}", file=sys.stderr)
+            return 1
+        time.sleep(PASTE_SETTLE)
+        if orca("terminal", "send", "--terminal", a[0], "--enter") is None:
+            print(f"{a[0]}: the Enter after the paste was refused ({orca.last_error})", file=sys.stderr)
         return 0
     if op == "close":
         return 0 if orca("terminal", "close", "--terminal", a[0]) is not None else 1

@@ -34,4 +34,6 @@ A session reads only the file of its own tool, and only when it needs it:
 - [transport/tmux.md](transport/tmux.md): what tmux needs, the registry fields, the test variable, the files.
 - [transport/orca.md](transport/orca.md): what Orca needs, the registry fields, the three handlings only Orca has, the test variable, the files, and the list "What Orca cannot do".
 
+A text of one line is typed as it is, then Enter. A text of several lines (a `NUDGE` message with a long text, D70) goes into the window as one paste, so that a line break in it does not send it, then one Enter: tmux pastes it from a buffer with bracketed paste, and Orca writes it inside the paste marks with `orca terminal send` and no `--enter`, then sends the Enter.
+
 The scripts have the same cut. `scripts/run/runner.sh`, `run/nudge-watch.sh` and `run/name.py` call no tool. `scripts/run/transport/pick.sh` and `pick.py` pick the tool. The folder of each tool, under `scripts/run/transport/`, holds the same steps under the same names. A change for one tool changes the files of that tool only.
