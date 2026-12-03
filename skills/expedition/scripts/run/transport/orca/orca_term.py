@@ -12,7 +12,8 @@ Usage: python3 -I orca_term.py <op> [args]
   exists <handle>                exit 0 when Orca knows the handle (connected or exited)
   typable <handle> <registry>    exit 0 when connected, writable, and its foreground program is
                                  not a shell (pid known and live) or Orca detects an agent in it
-                                 (no pid, or the process of the pid is gone)
+                                 (no pid, or the process of the pid is gone: agentIdentity of
+                                 `terminal show`, no `terminal list` call)
   screen <handle>                the rendered screen, one line per row
   send <handle> <text>           type the text and Enter
   paste <handle> <text>          the text as one bracketed paste, so that a line break in it does not
@@ -21,7 +22,9 @@ Usage: python3 -I orca_term.py <op> [args]
   enter <handle>                 Enter only
   close <handle>                 close the terminal
   rename <handle> <title>        set the tab title
-  live                           the handles of every connected terminal, one per line
+  live [registry]                the handles of every connected terminal, one per line; with the
+                                 registry, an entry whose handle is not among them is healed first
+                                 and the handles are those of the list of that heal
   heal <registry>                re-find entries whose handle went stale (after an Orca restart)
                                  or that have none (a rolled-over runner adopted by expedition's
                                  runner.sh): the one connected terminal in a tab titled with the
@@ -37,8 +40,16 @@ Usage: python3 -I orca_term.py <op> [args]
                                  false); a terminal in which a program still runs is kept
   worktree                       the workspace selector of the caller's Orca workspace
 
-Env: EXPEDITION_ORCA_CMD (the orca command; tests point it at a stub), ORCA_TERMINAL_HANDLE and
-ORCA_WORKTREE_ID (set by Orca in its terminals).
+A handle that changes: Orca 1.4.286 gives some tabs a new handle at each `terminal list` call, and
+the handle before it is then unknown (terminal_handle_stale); show, read and send keep a handle
+valid. Each op on a handle (alive, exists, typable, screen, send, paste, enter, close, rename,
+login, retire) that Orca answers with terminal_handle_stale, for a handle of a registry entry,
+heals the registry (one `terminal list` call) and runs again on the handle of now of that entry,
+up to STALE_TRIES times. Orca has no key of a tab that `orca terminal` takes in place of a handle.
+
+Env: EXPEDITION_ORCA_CMD (the orca command; tests point it at a stub), EXPEDITION_REGISTRY (the
+registry of the ops on a handle, else ~/.claude/expedition-runners.json; typable and heal take it
+as an argument), ORCA_TERMINAL_HANDLE and ORCA_WORKTREE_ID (set by Orca in its terminals).
 """
 import fcntl
 import json
@@ -53,11 +64,25 @@ SHELLS = {"zsh", "bash", "sh", "fish", "dash", "ksh", "tcsh"}
 # Seconds between a paste and its Enter: the same wait as the tmux step (term_type); the program
 # needs a moment to take the paste in before Enter, or the Enter goes in before the paste ends.
 PASTE_SETTLE = 0.3
+# The answer of Orca for a handle it no longer knows.
+STALE = "terminal_handle_stale"
+# Tries of an op on a stale handle, each after a heal: a `terminal list` call of another process
+# (the note watcher makes one each poll, 5 s) between the heal and the op makes the new handle
+# stale again; an op takes well under a second, so a third such call in a row means something else
+# lists without a stop, and the op fails as before.
+STALE_TRIES = 3
+# The old handles heal keeps for each move, in the file "<registry>.handles" beside the registry
+# ({old handle: entry name}): a command holds the handle it read at its start and runs several ops
+# on it, so an op must find the entry of a handle that an op before it, or another process, moved
+# on. A handle is needed for the seconds of one command; 100 is far more than the moves of a tab
+# in that time (one per `terminal list` call), and keeps the file small.
+OLD_HANDLES = 100
 
 
 def orca(*args):
     """The "result" of an orca --json call, or None when it fails."""
     cmd = [os.environ.get("EXPEDITION_ORCA_CMD") or "orca", *args, "--json"]
+    orca.last_error = ""  # the error of this call only: on_entry reads it after the op
     try:
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
         d = json.loads(r.stdout or "{}")
@@ -139,9 +164,9 @@ def typable(handle, registry):
     table = procs() if pid.isdigit() else {}
     if not pid.isdigit() or int(pid) not in table:
         # No pid known (an entry adopted from another terminal), or its process is gone (the login
-        # of a terminal the session left): Orca's own agent detection.
-        rows = terminals().get("terminals", [])
-        return any(r.get("handle") == handle and r.get("agentIdentity") for r in rows)
+        # of a terminal the session left): Orca's own agent detection, which `terminal show` holds.
+        # No `terminal list` call: it can give the tab a new handle and make this one unknown.
+        return bool(t.get("agentIdentity"))
     _, name = foreground(int(pid), table)
     return bool(name) and name not in SHELLS
 
@@ -212,7 +237,8 @@ def login_pid(row, table=None):
 
 
 def heal(registry):
-    """An entry follows its terminal, found by the tab title (the entry name, set at create, and by
+    """({name: new handle}, the `terminal list` result it read, or None when it made no call).
+    An entry follows its terminal, found by the tab title (the entry name, set at create, and by
     the roll-over skill) when exactly one connected terminal is in such a tab:
     - a stale handle (after an Orca restart, or a session that moved to a new terminal): the new
       handle and its login pid ("orca_pid"); when that pid is not found, no "orca_pid", since the
@@ -222,7 +248,7 @@ def heal(registry):
     try:
         data = json.loads(Path(registry).read_text())
     except (OSError, ValueError):
-        return
+        return {}, None
     live = {n: e for n, e in data.items() if n != "lead" and isinstance(e, dict) and e.get("state") != "stopped"}
     stale = {n: e for n, e in live.items() if str(e.get("tmux") or "").startswith("term_")}
     # An entry with no handle, or an Orca handle and no pane; a tmux entry of the older form (a
@@ -230,23 +256,23 @@ def heal(registry):
     empty = {n: e for n, e in live.items()
              if not e.get("tmux") or (str(e.get("tmux")).startswith("term_") and not e.get("pane"))}
     if not stale and not empty:
-        return
+        return {}, None
     res = terminals(layouts=True)
     if not res:
-        return
+        return {}, None
     rows = {t["handle"]: t for t in res.get("terminals", []) if t.get("handle")}
     connected = {h for h, t in rows.items() if t.get("connected")}
     stale = {n: e for n, e in stale.items() if e.get("tmux") not in connected and n not in empty}
     want = {**stale, **empty}
     if not want:
-        return
+        return {}, res
     found = {}
     for title, handles in tabs(res.get("visualLayouts") or [], []):
         if title in want:
             found.setdefault(title, []).extend(h for h in handles if h in connected)
     moves = {n: hs[0] for n, hs in found.items() if len(hs) == 1}
     if not moves:
-        return
+        return {}, res
     table = procs()
     pids = {n: login_pid(rows.get(h, {}), table) for n, h in moves.items()}
 
@@ -270,8 +296,96 @@ def heal(registry):
                 done = True
         return done
     write_registry(registry, change)
-    for n, h in moves.items():
-        print(f"{n}\t{h}")
+    old = {str(want[n].get("pane") or want[n].get("tmux") or ""): n for n in moves}
+    old.pop("", None)
+    if old:
+        def keep(d):
+            d.update(old)
+            for h in list(d)[:-OLD_HANDLES]:
+                del d[h]
+            return True
+        write_registry(str(registry) + ".handles", keep)
+    return moves, res
+
+
+def registry_path():
+    return os.environ.get("EXPEDITION_REGISTRY") or str(Path.home() / ".claude" / "expedition-runners.json")
+
+
+def entry_of(handle, registry):
+    """The name of the registry entry (not "lead") whose pane or window is handle, or was before a
+    heal moved it (OLD_HANDLES); "" if none."""
+    try:
+        data = json.loads(Path(registry).read_text())
+    except (OSError, ValueError):
+        return ""
+    if not isinstance(data, dict):
+        return ""
+    for n, e in data.items():
+        if n != "lead" and isinstance(e, dict) and handle in (e.get("pane"), e.get("tmux")):
+            return n
+    try:  # a handle the entry had before a heal moved it on
+        name = json.loads(Path(str(registry) + ".handles").read_text()).get(handle, "")
+    except (OSError, ValueError, AttributeError):
+        return ""
+    return name if isinstance(data.get(name), dict) else ""
+
+
+def follow(handle, registry):
+    """The handle of now of the registry entry whose terminal had handle, after one heal; "" when
+    the handle is of no entry or the heal finds no other handle for it."""
+    name = entry_of(handle, registry)
+    if not name:
+        return ""
+    moves, _ = heal(registry)
+    if moves.get(name):
+        return moves[name]
+    # Another process healed the entry first: its handle in the registry.
+    try:
+        e = json.loads(Path(registry).read_text()).get(name) or {}
+    except (OSError, ValueError, AttributeError):
+        return ""
+    new = str(e.get("pane") or e.get("tmux") or "") if isinstance(e, dict) else ""
+    return new if new and new != handle else ""
+
+
+def on_entry(handle, op, registry=None):
+    """(op(handle), the handle it ran on). When Orca no longer knows the handle (STALE) and it is
+    the handle of a registry entry, the registry is healed and op runs on the handle of now, up to
+    STALE_TRIES times (the module doc: a handle that changes)."""
+    registry = registry or registry_path()
+    orca.last_error = ""
+    r = op(handle)
+    for _ in range(STALE_TRIES):
+        if orca.last_error != STALE:
+            break
+        new = follow(handle, registry)
+        if not new:
+            break
+        handle = new
+        r = op(handle)
+    return r, handle
+
+
+def live_healed(registry):
+    """The handles of every connected terminal, after a heal when an entry of the registry that is
+    not stopped has an Orca handle that is not among them: then the handles of the list of that
+    heal, so that each healed handle is among them (a second list call can change it again)."""
+    rows = terminals().get("terminals", [])
+    handles = [t["handle"] for t in rows if t.get("connected") and t.get("handle")]
+    try:
+        data = json.loads(Path(registry).read_text())
+    except (OSError, ValueError):
+        return handles
+    if not isinstance(data, dict):
+        return handles
+    if any(n != "lead" and isinstance(e, dict) and e.get("state") != "stopped"
+           and str(e.get("tmux") or "").startswith("term_") and e.get("tmux") not in handles
+           for n, e in data.items()):
+        _, res = heal(registry)
+        if res:
+            handles = [t["handle"] for t in res.get("terminals", []) if t.get("connected") and t.get("handle")]
+    return handles
 
 
 def self_info():
@@ -308,7 +422,7 @@ def login_info(handle):
     if handle and handle == os.environ.get("ORCA_TERMINAL_HANDLE", ""):
         _, pid, folder = self_info()
         return pid, folder
-    t = show(handle)
+    t, _ = on_entry(handle, show)
     if not t:
         return "", ""
     table = procs()
@@ -325,7 +439,7 @@ def retire(registry, name):
     except (OSError, ValueError, AttributeError):
         return
     handle = str((e or {}).get("tmux") or "") if isinstance(e, dict) else ""
-    t = show(handle)
+    t, handle = on_entry(handle, show, registry)
     if t and not t.get("connected") and not t.get("orphaned"):
         orca("terminal", "close", "--terminal", handle)
 
@@ -351,20 +465,20 @@ def main(argv):
         print(t["handle"], t.get("processId") or "")
         return 0
     if op == "alive":
-        return 0 if alive(a[0]) else 1
+        return 0 if on_entry(a[0], alive)[0] else 1
     if op == "exists":
-        return 0 if show(a[0]) is not None else 1
+        return 0 if on_entry(a[0], show)[0] is not None else 1
     if op == "typable":
-        return 0 if typable(a[0], a[1]) else 1
+        return 0 if on_entry(a[0], lambda h: typable(h, a[1]), a[1])[0] else 1
     if op == "screen":
-        s = screen(a[0])
+        s, _ = on_entry(a[0], screen)
         if s is None:
             return 1
         print(s)
         return 0
     if op in ("send", "enter"):
-        args = ["terminal", "send", "--terminal", a[0]] + (["--text", a[1]] if op == "send" else []) + ["--enter"]
-        if orca(*args) is None:
+        extra = (["--text", a[1]] if op == "send" else []) + ["--enter"]
+        if on_entry(a[0], lambda h: orca("terminal", "send", "--terminal", h, *extra))[0] is None:
             print(f"orca terminal send to {a[0]} failed: {orca.last_error}", file=sys.stderr)
             return 1
         return 0
@@ -373,22 +487,25 @@ def main(argv):
         # it, and the program reads the text as one paste. A text has no escape byte of its own
         # here: the note watcher takes every control character but the line break out of it.
         text = "\x1b[200~" + a[1] + "\x1b[201~"
-        if orca("terminal", "send", "--terminal", a[0], "--text", text) is None:
+        r, handle = on_entry(a[0], lambda h: orca("terminal", "send", "--terminal", h, "--text", text))
+        if r is None:
             print(f"orca terminal send to {a[0]} failed: {orca.last_error}", file=sys.stderr)
             return 1
         time.sleep(PASTE_SETTLE)
-        if orca("terminal", "send", "--terminal", a[0], "--enter") is None:
+        if on_entry(handle, lambda h: orca("terminal", "send", "--terminal", h, "--enter"))[0] is None:
             print(f"{a[0]}: the Enter after the paste was refused ({orca.last_error})", file=sys.stderr)
         return 0
     if op == "close":
-        return 0 if orca("terminal", "close", "--terminal", a[0]) is not None else 1
+        return 0 if on_entry(a[0], lambda h: orca("terminal", "close", "--terminal", h))[0] is not None else 1
     if op == "rename":
-        return 0 if orca("terminal", "rename", "--terminal", a[0], "--title", a[1]) is not None else 1
+        return 0 if on_entry(a[0], lambda h: orca("terminal", "rename", "--terminal", h, "--title", a[1]))[0] is not None else 1
     if op == "live":
-        print("\n".join(live()))
+        print("\n".join(live_healed(a[0]) if a else live()))
         return 0
     if op == "heal":
-        heal(a[0])
+        moves, _ = heal(a[0])
+        for n, h in moves.items():
+            print(f"{n}\t{h}")
         return 0
     if op == "self":
         print("\t".join(self_info()))
