@@ -11,7 +11,7 @@ Three steps, in this order, nothing else:
 2. Run `${CLAUDE_SKILL_DIR}/scripts/rollover.sh --handoff <absolute handoff path>`. Add `--name "<name>"` only when the user gave a name for the next session. Run it exactly as written. Do none of its steps yourself.
 3. Reply with the line the script printed and end the turn. Call no more tools.
 
-What the script does once this turn has ended, in this session's own tmux window, or, outside tmux, in its own Orca terminal tab (`$ORCA_TERMINAL_HANDLE`):
+What the script does once this turn has ended, in this session's own tmux window, or, outside tmux, in its own Orca terminal tab (found again before each typed line, also when Orca gave the tab a new handle):
 
 - Types `/clear`. Workflows and background tasks keep running, and their results still arrive in this window.
 - Types `/rename <next name>` (in Orca it also sets the tab title to that name): the name the user gave, else the handoff's `## Session name` line, else this session's name with its version bumped (`v0.9.x lead` to `v0.9.x lead v2`, `Parallel workflow V3` to `Parallel workflow V4`). A default expedition name keeps its form: `Exp-2.1-L` to `Exp-2.1-L2`, `Exp-2.1-L2` to `Exp-2.1-L3`, `Exp-2.1-R` to `Exp-2.1-R2`.
