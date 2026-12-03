@@ -14,7 +14,9 @@
 #   line (the note watcher) or stop with one line (runner.sh); term_enter prints a refused
 #   second Enter in one line and succeeds, and the line counts as typed;
 # - heal: term_heal and term_live find each terminal of the registry again by its tab title,
-#   after an Orca restart gave it a new handle.
+#   after an Orca restart gave it a new handle; each step on a handle does the same when Orca no
+#   longer knows the handle, and runs again on the new one (orca_term.py: a handle that changes,
+#   as Orca 1.4.286 gives some tabs a new handle at each `orca terminal list` call).
 #
 # Env (tests): EXPEDITION_ORCA_CMD (the orca command); REGISTRY, else EXPEDITION_REGISTRY, else
 # ~/.claude/expedition-runners.json (the registry, for the pid of an entry).
@@ -22,7 +24,11 @@
 ORCA_STEPS="${BASH_SOURCE[0]%/*}"
 
 # Every Orca call goes through orca_term.py, to the orca command or to $EXPEDITION_ORCA_CMD in tests.
-ot() { python3 -I "$ORCA_STEPS/orca_term.py" "$@"; }
+# The registry goes with it: a step on a handle that Orca no longer knows heals that registry.
+ot() {
+  EXPEDITION_REGISTRY="${REGISTRY:-${EXPEDITION_REGISTRY:-$HOME/.claude/expedition-runners.json}}" \
+    python3 -I "$ORCA_STEPS/orca_term.py" "$@"
+}
 
 # term_inside: the caller is inside an Orca terminal.
 term_inside() {
@@ -154,10 +160,12 @@ term_rename() {
 }
 
 # term_live: every connected Orca terminal handle, one per line, after stale handles in the
-# registry follow their terminals (heal).
+# registry follow their terminals (heal). live with the registry heals again when a handle of the
+# registry is not in its list, and then prints the list of that heal: the handle in the registry is
+# among the handles printed, also for a tab that gets a new handle at each list call.
 term_live() {
   ot heal "${REGISTRY:-${EXPEDITION_REGISTRY:-$HOME/.claude/expedition-runners.json}}" >/dev/null 2>&1 || true
-  ot live 2>/dev/null || true
+  ot live "${REGISTRY:-${EXPEDITION_REGISTRY:-$HOME/.claude/expedition-runners.json}}" 2>/dev/null || true
 }
 
 # term_heal <registry>: each entry follows its terminal (orca_term.py heal).
