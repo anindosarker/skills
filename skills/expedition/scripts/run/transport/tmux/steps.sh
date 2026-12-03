@@ -107,10 +107,20 @@ term_pane_folder() {
   tmux display-message -p -t "$1" '#{pane_current_path}'
 }
 
-# term_type <pane> <line> [seconds]: type the line literally, then Enter as a separate key. It
-# prints nothing (the third argument is for another tool). Called plainly, never inside "$(...)".
+# term_type <pane> <text> [seconds]: a text of one line is typed literally; a text of several
+# lines goes in as one paste (a tmux buffer, pasted with bracketed paste when the program in the
+# pane asks for it, as claude does, and its line breaks kept), so that a line break does not send
+# it (D70). Then Enter as a separate key. It prints nothing (the third argument is for another
+# tool). Called plainly, never inside "$(...)".
 term_type() {
-  tmux send-keys -t "$1" -l -- "$2"
+  local buf
+  if [ "${2%%$'\n'*}" = "$2" ]; then
+    tmux send-keys -t "$1" -l -- "$2"
+  else
+    buf="expedition-paste-$$-$RANDOM"
+    printf '%s' "$2" | tmux load-buffer -b "$buf" -
+    tmux paste-buffer -p -r -d -b "$buf" -t "$1"
+  fi
   sleep 0.3  # tmux needs a moment to draw the typed text before Enter; less and the line is sent cut
   tmux send-keys -t "$1" Enter
 }
