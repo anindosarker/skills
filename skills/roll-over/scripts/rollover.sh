@@ -4,6 +4,8 @@
 # Orca: with $ORCA_TERMINAL_HANDLE set and no tmux pane ($TMUX_PANE or the process tree; no
 # title guess), the same steps go through the orca CLI
 # ($EXPEDITION_ORCA_CMD, else orca) into that terminal, and the tab title is set to the next name.
+# The terminal is found again before each typed line by its pane key ($ORCA_PANE_KEY), as its
+# handle can change while the worker waits.
 #
 # Usage: rollover.sh --handoff <abs path> [--name "<next name>"] [--dry-run]
 #
@@ -36,13 +38,27 @@ mtime() { stat -f %m "$1" 2>/dev/null || stat -c %Y "$1"; }
 
 # Orca worker: the same steps as the tmux worker below, through the orca CLI (ORCA_TERMINAL_HANDLE).
 # A send Orca refuses (agent_prompt_blocked, a closed terminal) is logged and the worker stops.
+# A handle that changes: after a restart Orca can give a tab a new handle at each `orca terminal
+# list` call (any process makes them; the expedition note watcher every 5 s), and the handle before
+# it is then unknown (terminal_handle_stale), also the one in ORCA_TERMINAL_HANDLE. The worker
+# finds its terminal at the start and right before each typed line and the tab rename: the row of
+# `terminal list` whose tabId:leafId is ORCA_PANE_KEY (Orca sets it in each terminal; it does not
+# change), else, with no pane key to match, the one connected terminal in a tab titled with the
+# session's name. A call that Orca answers with terminal_handle_stale did nothing: the worker finds
+# the terminal and tries again.
 if [ "${1:-}" = "--worker" ] && [[ "${2:-}" == orca:* ]]; then
-  handle="${2#orca:}" transcript="$3" name="$4" prompt="$5"
+  handle="${2#orca:}" transcript="$3" name="$4" prompt="$5" current="${6:-}"
   ORCA="${EXPEDITION_ORCA_CMD:-orca}"
-  # ocall <args>: one orca --json call; ok: its JSON on stdout; else one log line, exit status 1.
+  # Tries of a call on a stale handle, each after a find: another process's `terminal list` call
+  # between the find and the call makes the handle stale again; a call takes well under a second
+  # and the note watcher lists every 5 s, so a third stale answer in a row means something lists
+  # without a stop, and the call fails as a refused one.
+  STALE_TRIES=3
+  # ocall <args>: one orca --json call, its reply in REPLY_JSON. Status 0: ok; 2: the handle is
+  # stale; 1: refused or no reply. A failure is one log line.
   ocall() {
-    local out code
-    out="$("$ORCA" "$@" --json 2>&1)" || true
+    local code
+    REPLY_JSON="$("$ORCA" "$@" --json 2>&1)" || true
     code="$(python3 -I -c 'import json,sys
 try:
     d = json.loads(sys.stdin.read())
@@ -50,37 +66,110 @@ except Exception:
     print("no JSON reply"); sys.exit()
 if not d.get("ok"):
     e = d.get("error") or {}
-    print(e.get("code") or e.get("message") or "failed")' <<<"$out")"
-    if [ -n "$code" ]; then echo "$(date '+%F %T') orca $1 $2 failed: $code" >&2; return 1; fi
-    printf '%s' "$out"
+    print(e.get("code") or e.get("message") or "failed")' <<<"$REPLY_JSON")"
+    [ -n "$code" ] || return 0
+    echo "$(date '+%F %T') orca $1 $2 failed: $code" >&2
+    [ "$code" = terminal_handle_stale ] && return 2
+    return 1
   }
-  # screen: the rendered screen of the terminal, one row per line.
+  # find_terminal <title> <title>: set handle to the handle of now of this session's terminal: the
+  # row of `terminal list` with the pane key; with no pane key to match, the one connected
+  # terminal in a tab with the first title, else with the second. Found nothing: handle stays.
+  find_terminal() {
+    local h
+    h="$("$ORCA" terminal list --include-visual-layouts --json 2>/dev/null | python3 -I -c 'import json,sys
+key, titles = sys.argv[1], [t for t in sys.argv[2:] if t]
+try:
+    d = json.load(sys.stdin)
+except Exception:
+    sys.exit()
+res = (d.get("result") or {}) if isinstance(d, dict) and d.get("ok") else {}
+rows = [t for t in res.get("terminals") or [] if isinstance(t, dict) and t.get("handle")]
+tab, _, leaf = key.partition(":")
+for t in rows:
+    if tab and leaf and t.get("tabId") == tab and t.get("leafId") == leaf:
+        print(t["handle"]); sys.exit()
+if tab and leaf and any(t.get("tabId") and t.get("leafId") for t in rows):
+    sys.exit()  # Orca lists pane keys and none is this one: no title guess into another tab
+connected = {t["handle"] for t in rows if t.get("connected")}
+def handles(node, out):
+    if isinstance(node, dict):
+        if node.get("type") == "terminal" and node.get("handle"):
+            out.append(node["handle"])
+        for k in ("first", "second", "panes", "children"):
+            handles(node.get(k), out)
+    elif isinstance(node, list):
+        for x in node:
+            handles(x, out)
+    return out
+def tabs(node, out):
+    if isinstance(node, dict):
+        for tab in node.get("tabs") or []:
+            out.append((tab.get("title") or "", handles(tab.get("panes"), [])))
+        for k, v in node.items():
+            if k != "tabs":
+                tabs(v, out)
+    elif isinstance(node, list):
+        for x in node:
+            tabs(x, out)
+    return out
+all_tabs = tabs(res.get("visualLayouts") or [], [])
+for want in titles:
+    hs = [h for title, hs in all_tabs if title == want for h in hs if h in connected]
+    if len(hs) == 1:
+        print(hs[0]); sys.exit()' "${ORCA_PANE_KEY:-}" "$1" "$2")" || true
+    if [ -n "$h" ] && [ "$h" != "$handle" ]; then
+      echo "$(date '+%F %T') terminal found again: $h"
+      handle="$h"
+    fi
+  }
+  # The tab title: the old name until the worker sets it to the new one.
+  titles=("$current" "$name")
+  # hcall <orca subcommand> <subcommand> <args>: ocall on this terminal (--terminal after the two
+  # subcommand words); a stale handle: find the terminal, try again, STALE_TRIES tries in all.
+  hcall() {
+    local try=1 rc
+    while :; do
+      ocall "$1" "$2" --terminal "$handle" "${@:3}" && return 0 || rc=$?
+      [ "$rc" = 2 ] && [ "$try" -lt "$STALE_TRIES" ] || return 1
+      find_terminal "${titles[@]}"; try=$((try + 1))
+    done
+  }
+  # screen: SCREEN gets the rendered screen of the terminal, one row per line; empty when unread.
   screen() {
-    ocall terminal read --terminal "$handle" --screen 2>/dev/null | python3 -I -c 'import json,sys
+    SCREEN=""
+    hcall terminal read --screen 2>/dev/null || return 0
+    SCREEN="$(python3 -I -c 'import json,sys
 try:
     print("\n".join(json.load(sys.stdin)["result"]["terminal"].get("tail") or []))
 except Exception:
-    pass'
+    pass' <<<"$REPLY_JSON")"
   }
-  box_shown() { [ "$(screen | grep -c '^[[:space:]]*─')" -ge 2 ]; }
-  # typeline <text>: the text and Enter; refused: stop, nothing more typed.
+  box_shown() { screen; [ "$(grep -c '^[[:space:]]*─' <<<"$SCREEN")" -ge 2 ]; }
+  # typeline <text>: find the terminal, then the text and Enter; refused: stop, nothing more typed.
   typeline() {
-    ocall terminal send --terminal "$handle" --text "$1" --enter >/dev/null \
+    find_terminal "${titles[@]}"
+    hcall terminal send --text "$1" --enter \
       || { echo "$(date '+%F %T') stopped: \"$1\" not typed; nothing more typed"; exit 1; }
   }
+  find_terminal "${titles[@]}"
   echo "$(date '+%F %T') worker: orca terminal=$handle name=$name"
   sleep 4
   waited=4
   while [ "$waited" -lt "$MAX_WAIT_SECONDS" ]; do
     age=$(( $(date +%s) - $(mtime "$transcript") ))
-    if [ "$age" -ge "$QUIET_SECONDS" ] && ! screen | grep -q 'esc to interrupt'; then break; fi
+    if [ "$age" -ge "$QUIET_SECONDS" ]; then
+      screen
+      grep -q 'esc to interrupt' <<<"$SCREEN" || break
+    fi
     sleep 2; waited=$((waited + 2))
   done
   echo "$(date '+%F %T') turn ended after ${waited}s, typing"
   typeline '/clear'; sleep 3
   typeline "/rename $name"; sleep 2
   # The tab title follows the name (expedition finds a runner's tab by its title).
-  ocall terminal rename --terminal "$handle" --title "$name" >/dev/null || echo "$(date '+%F %T') tab title not set to $name"
+  find_terminal "${titles[@]}"
+  if hcall terminal rename --title "$name"; then titles=("$name" "$current"); else echo "$(date '+%F %T') tab title not set to $name"; fi
   while IFS= read -r line; do
     [ -n "$line" ] || continue
     waited=0
