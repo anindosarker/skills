@@ -10,10 +10,14 @@ Usage: python3 -I orca_term.py <op> [args]
   create <worktree selector> <title> <command>   new terminal tab; prints "<handle> <pid>"
   alive <handle>                 exit 0 when the terminal exists and is connected
   exists <handle>                exit 0 when Orca knows the handle (connected or exited)
-  typable <handle> <registry>    exit 0 when connected, writable, and (pid known) its foreground
-                                 program is not a shell
+  typable <handle> <registry>    exit 0 when connected, writable, and its foreground program is
+                                 not a shell (pid known and live) or Orca detects an agent in it
+                                 (no pid, or the process of the pid is gone)
   screen <handle>                the rendered screen, one line per row
   send <handle> <text>           type the text and Enter
+  paste <handle> <text>          the text as one bracketed paste, so that a line break in it does not
+                                 send it, then Enter (D70); a refused Enter is one line on stderr,
+                                 exit 0: the text is in the input box
   enter <handle>                 Enter only
   close <handle>                 close the terminal
   rename <handle> <title>        set the tab title
@@ -22,7 +26,8 @@ Usage: python3 -I orca_term.py <op> [args]
                                  or that have none (a rolled-over runner adopted by expedition's
                                  runner.sh): the one connected terminal in a tab titled with the
                                  entry name; the registry gets the handle (lock and rename, as
-                                 runner.sh), and orca_pid for an entry that had none
+                                 runner.sh), and orca_pid: the login pid of the new terminal, or
+                                 no orca_pid when that pid is not found
   self                           "<handle>\t<login pid>\t<folder>" of the calling terminal: the
                                  folder its foreground program (the claude session) runs in
   login <handle>                 "<login pid>\t<folder>" of any terminal: the folder its foreground
@@ -41,9 +46,13 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 SHELLS = {"zsh", "bash", "sh", "fish", "dash", "ksh", "tcsh"}
+# Seconds between a paste and its Enter: the same wait as the tmux step (term_type); the program
+# needs a moment to take the paste in before Enter, or the Enter goes in before the paste ends.
+PASTE_SETTLE = 0.3
 
 
 def orca(*args):
@@ -127,11 +136,13 @@ def typable(handle, registry):
     if not t or not t.get("connected") or not t.get("writable"):
         return False
     pid = entry_pid(handle, registry)
-    if not pid.isdigit():
-        # No pid known (an entry adopted from another terminal): Orca's own agent detection.
+    table = procs() if pid.isdigit() else {}
+    if not pid.isdigit() or int(pid) not in table:
+        # No pid known (an entry adopted from another terminal), or its process is gone (the login
+        # of a terminal the session left): Orca's own agent detection.
         rows = terminals().get("terminals", [])
         return any(r.get("handle") == handle and r.get("agentIdentity") for r in rows)
-    _, name = foreground(int(pid))
+    _, name = foreground(int(pid), table)
     return bool(name) and name not in SHELLS
 
 
@@ -203,7 +214,9 @@ def login_pid(row, table=None):
 def heal(registry):
     """An entry follows its terminal, found by the tab title (the entry name, set at create, and by
     the roll-over skill) when exactly one connected terminal is in such a tab:
-    - a stale handle (after an Orca restart): the new handle;
+    - a stale handle (after an Orca restart, or a session that moved to a new terminal): the new
+      handle and its login pid ("orca_pid"); when that pid is not found, no "orca_pid", since the
+      old one is the login of the terminal the session left and typable reads it;
     - no handle (a runner that rolled over and registered with expedition's runner.sh adopt, which
       records no window or pane): the handle and its login pid ("orca_pid")."""
     try:
@@ -234,8 +247,8 @@ def heal(registry):
     moves = {n: hs[0] for n, hs in found.items() if len(hs) == 1}
     if not moves:
         return
-    table = procs() if any(n in empty for n in moves) else None
-    pids = {n: login_pid(rows.get(h, {}), table) for n, h in moves.items() if n in empty}
+    table = procs()
+    pids = {n: login_pid(rows.get(h, {}), table) for n, h in moves.items()}
 
     def change(d):
         done = False
@@ -250,6 +263,10 @@ def heal(registry):
                 done = True
             elif n in stale and e.get("tmux") == stale[n].get("tmux"):
                 e.update(tmux=h, pane=h)
+                if pids.get(n):
+                    e["orca_pid"] = pids[n]
+                else:
+                    e.pop("orca_pid", None)
                 done = True
         return done
     write_registry(registry, change)
@@ -350,6 +367,18 @@ def main(argv):
         if orca(*args) is None:
             print(f"orca terminal send to {a[0]} failed: {orca.last_error}", file=sys.stderr)
             return 1
+        return 0
+    if op == "paste":
+        # Without --enter, orca writes the text to the terminal as it is: the paste marks go with
+        # it, and the program reads the text as one paste. A text has no escape byte of its own
+        # here: the note watcher takes every control character but the line break out of it.
+        text = "\x1b[200~" + a[1] + "\x1b[201~"
+        if orca("terminal", "send", "--terminal", a[0], "--text", text) is None:
+            print(f"orca terminal send to {a[0]} failed: {orca.last_error}", file=sys.stderr)
+            return 1
+        time.sleep(PASTE_SETTLE)
+        if orca("terminal", "send", "--terminal", a[0], "--enter") is None:
+            print(f"{a[0]}: the Enter after the paste was refused ({orca.last_error})", file=sys.stderr)
         return 0
     if op == "close":
         return 0 if orca("terminal", "close", "--terminal", a[0]) is not None else 1

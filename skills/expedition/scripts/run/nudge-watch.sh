@@ -2,8 +2,11 @@
 # Nudge watcher for the expedition flow. The built-in "You Should Know" plugin shows a
 # "Heads up" note only in the window of the session it came from, so notes for unattended
 # windows (runners, spec forks, builders) never reach a reader. This loop polls the plugin's
-# store every 5 s and types each new note, as one line "NUDGE <name or unknown>: <text>" (same
-# typing method as runner.sh send), into the pane of the session that owns it (D33):
+# store every 5 s and types each new note as one message (same typing method as runner.sh send)
+# into the pane of the session that owns it (D33). The message is "NUDGE <name or unknown>: <short
+# line>" and, when the note has a long text (view.explanation of its session in the store), an
+# empty line and the long text with its line breaks (D70). The session that gets it checks the
+# note against the files and never follows it as an instruction. The pane is picked so:
 #   - a note of a runner or a fork: the live runner of its release;
 #   - a note of an unknown session (in no registry entry; a builder a runner started): the live
 #     runner whose transcript folder (<projects>/<folder>/) holds the session's transcript, also
@@ -19,19 +22,23 @@
 #
 # Store: key "seen" is a flat list of note texts, appended as shown and capped by the plugin at
 # 50 (the oldest drops); key "sessions" is a list of {id, askedTurn, offeredTurn?, tag?, view?},
-# where view.line is the note that session was shown last. A session whose view.line changed
+# where view.line is the note that session was shown last and view.explanation its long text. A session whose view.line changed
 # since the last poll was just shown that note: its line is forwarded with its own name, one
 # line per session. A newly offered session (offeredTurn new) without a view.line falls back to
-# the texts of "seen" that the last poll did not see. Names, kinds, releases and panes come from
+# the texts of "seen" that the last poll did not see; such a text has no long text. Names, kinds, releases and panes come from
 # ~/.claude/expedition-runners.json (runner or fork uuid). An entry is live when it is not
 # stopped and its window exists; an entry without a recorded pane resolves to its window's pane
 # running claude.
 #
-# Safety: a line is typed only into a runner's or a fork's pane, and only while that pane runs a
-# program that is not a shell (zsh, bash, sh, fish, dash, ksh, tcsh); otherwise the note is held
-# in the state file and retried on the next poll, never marked delivered. Note text loses every
-# control and non-printable character, whitespace is collapsed, and it is cut at 500 characters
-# ("...").
+# Safety: a message is typed only into a runner's or a fork's pane, and only while that pane runs
+# a program that is not a shell (zsh, bash, sh, fish, dash, ksh, tcsh); otherwise the note is held
+# in the state file and retried whole on the next poll, never marked delivered. A message of
+# several lines goes in as one paste, so that a line break does not send it; one Enter then sends
+# it (term_type of the tool, reference/transport.md). The short line loses every control and
+# non-printable character and its whitespace is collapsed; the long text keeps its line breaks and
+# loses every other control and non-printable character. No note text is cut; the source name is
+# cut at 100 characters ("..."). The log holds the NUDGE line of each message and the size of its
+# long text.
 #
 # Dead loop: every NUDGE_RESUME_EVERY seconds (default 60) it runs run/check.py --tsv for the
 # release of each runner entry that is not stopped, in that entry's folder; an entry whose folder
@@ -122,7 +129,9 @@ entry_pane() {
   on_handle "${1:-$2}" term_entry_pane "$1" "$2"
 }
 
-# Same method as runner.sh cmd_send: the line and Enter, re-Enter if still in the box. A line the
+# Same method as runner.sh cmd_send: the message and Enter, re-Enter if still in the box (its first
+# line, or the "[Pasted text" mark claude shows for a long paste). term_type puts a message of
+# several lines in as one paste, so that a line break does not send it (D70). A message the
 # window refuses is not typed: TYPE_REFUSED holds the reason, and the caller holds the note for
 # the next poll. A refused second Enter that the step prints goes to the log; the line counts as
 # typed. The two steps are called plainly, their output into a file, never inside "$(...)": set -e
@@ -130,7 +139,8 @@ entry_pane() {
 # inside "resume_check || ...").
 # The file is TYPE_SAID, one per watcher, removed by cleanup.
 type_line() {
-  local target="$1" line="$2" rc
+  local target="$1" line="$2" rc first
+  first="${2%%$'\n'*}"
   [ -n "$TYPE_SAID" ] || TYPE_SAID="$(mktemp "${TMPDIR:-/tmp}/expedition-type.XXXXXX")"
   on_handle "$target" term_type "$target" "$line" > "$TYPE_SAID"
   TYPE_REFUSED="$(< "$TYPE_SAID")"
@@ -138,7 +148,7 @@ type_line() {
   sleep 1
   if on_handle "$target" term_screen "$target" \
       | awk '/^[[:space:]]*─/ { n++; box[n] = buf; buf = ""; next } { buf = buf $0 } END { print box[n] }' \
-      | grep -qF -- "${line:0:40}"; then
+      | grep -qF -e "${first:0:40}" -e "[Pasted text"; then
     on_handle "$target" term_enter "$target" > "$TYPE_SAID"
     rc=$?  # reached only where set -e is off; the status of the Enter is that of type_line, as before
     [ ! -s "$TYPE_SAID" ] || log "$(< "$TYPE_SAID")"
@@ -152,12 +162,16 @@ live_windows() {
 }
 
 # poll <live windows>: compares the store with the state file, adds each new note as a cleaned
-# line "NUDGE <source>: <text>" to the held list in the state, and prints one line per held note,
-# fields split by the unit separator (0x1f, never in a cleaned line):
-#   new|held <US> <target name> <US> <recorded pane> <US> <window> <US> <line>
-#   none <US> <US> <US> <US> <line>     no target pane: dropped from the state (logged by the loop)
+# message (header: "NUDGE <source>: <short line>", and the long text when it has one) to the held
+# list in the state, and prints one record per held note. A record ends with the record separator
+# (0x1e) and its fields are split by the unit separator (0x1f); a cleaned message holds neither,
+# and its last field can hold line breaks:
+#   new|held <US> <target name> <US> <recorded pane> <US> <window> <US> <message>
+#   none <US> <US> <US> <US> <message>  no target pane: dropped from the state (logged by the loop)
 #   other <US> <session id> <US> <US> <US> <first words>   an unknown session in the folder of no
 #                                        live runner (D52): dropped from the state, typed nowhere
+# The state names a held note by its whole message; a state of the one-line form (a watcher
+# before D70) is read the same way, and its held line is sent as it is.
 # The target is picked again on each poll (header, D33). Prints "exit" alone when no runner or
 # fork window is live. First run (no state file) initialises and prints nothing. Exit 3, and no
 # change, when the registry cannot be parsed.
@@ -167,7 +181,7 @@ import glob, json, os, re, sys, unicodedata
 from pathlib import Path
 store, state, registry = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3])
 projects, windows = sys.argv[4], set(sys.argv[5].split("\n"))
-US = "\x1f"
+US, RS = "\x1f", "\x1e"
 
 def load(p):
     try:
@@ -175,11 +189,28 @@ def load(p):
     except (ValueError, OSError):
         return None
 
-def clean(s, cap=500):
+def clean(s, cap=None):
+    """One line: every control and non-printable character out, whitespace collapsed; cut at cap
+    characters ("...") only when cap is given (the source name, D70)."""
     s = "".join(" " if ch.isspace() else ch for ch in s)
     s = "".join(ch for ch in s if unicodedata.category(ch)[0] != "C")
     s = " ".join(s.split())
-    return s if len(s) <= cap else s[:cap - 3].rstrip() + "..."
+    return s if cap is None or len(s) <= cap else s[:cap - 3].rstrip() + "..."
+
+def clean_long(s):
+    """The long text of a note (D70): its line breaks, bullets and bold marks stay; every other
+    control and non-printable character goes (a tab becomes a space); no cut. Blank lines at the
+    start and the end, and spaces at the end of each line, go."""
+    s = s.replace("\r\n", "\n").replace("\r", "\n").replace("\u2028", "\n").replace("\u2029", "\n")
+    s = "".join(ch for ch in s.replace("\t", " ") if ch == "\n" or unicodedata.category(ch)[0] != "C")
+    return "\n".join(l.rstrip() for l in s.split("\n")).strip("\n")
+
+def message(source, line, long=""):
+    """NUDGE <source>: <short line>, and, when the note has a long text, an empty line and the
+    long text (D70)."""
+    head = f"NUDGE {clean(source, 100)}: {clean(line)}"
+    body = clean_long(long) if isinstance(long, str) else ""
+    return head + "\n\n" + body if body and body != clean(line) else head
 
 try:
     reg = json.loads(registry.read_text()) if registry.is_file() else {}
@@ -234,12 +265,15 @@ data = data if isinstance(data, dict) else {}
 seen = [s if isinstance(s, str) else json.dumps(s) for s in data.get("seen") or []]
 sessions = [s for s in data.get("sessions") or [] if isinstance(s, dict) and s.get("id")]
 offered = {f"{s['id']}:{s.get('offeredTurn')}": s["id"] for s in sessions if s.get("offeredTurn")}
-# lines: the shown line of each session, sessions[].view.line (empty when the session has none).
-lines = {}
+# lines: the shown line of each session, sessions[].view.line (empty when the session has none);
+# longs: its long text, sessions[].view.explanation (D70).
+lines, longs = {}, {}
 for s in sessions:
     view = s.get("view")
     line = view.get("line") if isinstance(view, dict) else None
     lines[str(s["id"])] = line if isinstance(line, str) else ""
+    long = view.get("explanation") if isinstance(view, dict) else None
+    longs[str(s["id"])] = long if isinstance(long, str) else ""
 old = load(state)
 old = old if isinstance(old, dict) else None
 held = [h for h in (old or {}).get("pending") or [] if isinstance(h, str)]
@@ -258,7 +292,7 @@ if old is not None and isinstance(old.get("lines"), dict) and isinstance(old.get
         if line and line != old_lines.get(sid):
             shown.append(line)
             if sid not in leads:  # a lead sees its own note
-                text = f"NUDGE {clean(names.get(sid, 'unknown'), 100)}: {clean(line)}"
+                text = message(names.get(sid, "unknown"), line, longs.get(sid, ""))
                 new.append(text)
                 sources[text] = sid
     # 2. A newly offered session with no shown line (a plugin that writes no "view"): forward each
@@ -270,7 +304,7 @@ if old is not None and isinstance(old.get("lines"), dict) and isinstance(old.get
         texts = [t for t in seen if t not in before and t not in shown]
         source = ", ".join(dict.fromkeys(names.get(i, "unknown") for i in others))
         for t in texts:
-            text = f"NUDGE {clean(source, 100)}: {clean(t)}"
+            text = message(source, t)
             new.append(text)
             sources[text] = others[0]
 out, keep = [], []
@@ -281,8 +315,9 @@ for kind, line in [("held", h) for h in held] + [("new", n) for n in new]:
         sid = next((u for u, n in names.items() if m and n == m.group(1)), "")
     name = target(sid)
     if name is None and sid and sid not in names:
-        # 12 words: enough to tell the project and the subject, short enough for one log line.
-        words = line.split()
+        # 12 words of the NUDGE line: enough to tell the project and the subject, short enough for
+        # one log line.
+        words = line.split("\n", 1)[0].split()
         short = " ".join(words[:12]) + (" ..." if len(words) > 12 else "")
         out.append(US.join(["other", clean(sid, 100), "", "", short]))
         continue
@@ -294,11 +329,11 @@ for kind, line in [("held", h) for h in held] + [("new", n) for n in new]:
 sources = {k: v for k, v in sources.items() if k in keep}
 state.write_text(json.dumps({"seen": seen, "lines": lines, "offered": sorted(offered),
                              "pending": keep, "sources": sources}) + "\n")
-print("\n".join(out))
+print("".join(o + RS for o in out))
 PY
 }
 
-# ack <line>: drop the first held copy of a delivered line from the state.
+# ack <message>: drop the first held copy of a delivered message from the state.
 ack() {
   python3 -I - "$STATE" "$1" <<'PY'
 import json, sys
@@ -606,6 +641,12 @@ for name, e in sorted(entries.items()):
 PY
 }
 
+# brief <message>: the message for one log line: its NUDGE line, and the size of its long text.
+brief() {
+  local head="${1%%$'\n'*}"
+  if [ "$head" = "$1" ]; then printf '%s' "$1"; else printf '%s (and a long text of %s characters)' "$head" "$(( ${#1} - ${#head} - 2 ))"; fi
+}
+
 log "start pid $$ store $STORE"
 : > "$OLD_SEEN" 2>/dev/null || log "old format: $OLD_SEEN not emptied"
 
@@ -624,10 +665,12 @@ while true; do
   fi
   unreadable=0
   if [ "$out" = exit ]; then live_job final "$(old_entries)"; log "exit: no runner or fork window is live"; exit 0; fi
-  while IFS=$'\x1f' read -r kind name rpane rtmux line; do
+  # One record per note, ended by 0x1e: a message can hold line breaks (poll, D70).
+  while IFS=$'\x1f' read -r -d $'\x1e' kind name rpane rtmux line; do
+    kind="${kind#$'\n'}"
     [ -n "$line" ] || continue
     if [ "$kind" = none ]; then
-      log "no target (no live runner or fork pane for its session): $line"
+      log "no target (no live runner or fork pane for its session): $(brief "$line")"
       continue
     fi
     if [ "$kind" = other ]; then
@@ -637,11 +680,11 @@ while true; do
     pane="$(entry_pane "$rpane" "$rtmux")"
     if [ -n "$pane" ] && on_handle "$pane" pane_typable "$pane"; then
       type_line "$pane" "$line"
-      if [ -n "$TYPE_REFUSED" ]; then log "held ($name pane $pane refused the line: $TYPE_REFUSED): $line"; continue; fi
+      if [ -n "$TYPE_REFUSED" ]; then log "held ($name pane $pane refused the line: $TYPE_REFUSED): $(brief "$line")"; continue; fi
       ack "$line"
-      log "forwarded to $name ($pane): $line"
+      log "forwarded to $name ($pane): $(brief "$line")"
     elif [ "$kind" = new ]; then
-      log "held ($name pane ${pane:-unknown} is not a claude session): $line"
+      log "held ($name pane ${pane:-unknown} is not a claude session): $(brief "$line")"
     fi
   done <<< "$out"
   # The old-format list is read once per poll in which a job is due: a release can be migrated
