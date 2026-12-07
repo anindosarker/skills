@@ -24,10 +24,10 @@ For the lead: read this file before the first item of a session. It shows the be
 - Not this: `The editor, the mail app and the file browser all keep the width.` (other apps as the reason).
 - Not this: `sidebarState.width is not persisted.` (a name from the code, and no verb a reader can use).
 - This: `Today the sidebar forgets its width at each reload. A user who works with a wide sidebar must drag it again every time.`
-- Not this: a table of all 9 settings pages when only 2 of them have the fault.
+- Not this: a table that lists all 9 settings pages, while only 2 pages are wrong.
 - This: `2 of the 9 settings pages open in a new tab. There the sidebar is not shown:` and one line for each of the 2 pages.
 - This, the worst case as a small story: `A user changes the team name on a page that opened in a new tab. The user closes the tab before saving. The change is lost, and no message tells the user.`
-- Not this: `Settings: 9 pages.` (no verb; the reader cannot tell what it means).
+- Not this: `Layout picker: 3 menus.` (no verb; the reader cannot tell what it means).
 - Not this: `The sidebar is the bar on the left side of the app.` (the owner knows the sidebar already).
 
 ## Options
@@ -47,7 +47,7 @@ For the lead: read this file before the first item of a session. It shows the be
 
 ## An item that records a design
 
-Some items keep a design that the lead and the owner worked out in the talk: the pages, the fields, the steps and the choices of the lead. Such an item keeps every fact, every code block and every choice, also when it is long. The lead only rewords the title and each line that has no verb or uses a word of the code: it removes no line.
+Some items keep a design that the lead and the owner worked out in the talk: the pages, the fields, the steps and the choices of the lead. Such an item loses nothing: its facts, its code blocks and the choices of the lead all stay, also when the item is long. The lead changes the words only. It gives each line a verb, and it puts a plain word in place of a word of the code. It removes no line.
 
 ## A whole item
 
