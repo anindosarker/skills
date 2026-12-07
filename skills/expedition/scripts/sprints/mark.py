@@ -13,11 +13,20 @@ entry and in every prompt.
 The verb sets the milestone's status (mark_status below): wait and stop need --reason "<text>",
 merge needs --commit <sha>. Under the .ids.lock lock: the status file, the Sprint column of every
 unfinished epic's table and the decision files follow it (lib/grid.py refresh), and the page data
-is written (sprints/swimlanes.py). Prints one line. launch first runs the sync of the release
-folder when it has uncommitted changes and the milestone is not yet in progress (D38), and then
-prints the line of status/sync.py too. The launch and the merge are the two sync points of a run
-(D59): the go of an epic, the lead and the runner make no sync before a launch, so the launch
-commits their files, and the runner runs it before it creates the branch of the milestone.
+is written (sprints/swimlanes.py). Prints one line. The launch and the merge are the two plan
+commits of a run (D59, D71):
+- launch first runs the sync of the release folder when the milestone is not yet in progress and
+  a file its builder reads differs from HEAD or is not in git (builder_files: the spec, the task
+  files, the tracker, process.md, <release>-plan.md, decisions.md), and then prints the line of
+  status/sync.py too. Other changes (statuses, queue items) stay uncommitted. The runner runs the
+  launch before it creates the branch of the milestone.
+- merge, run after the merge commit and before the push, puts every change under the release
+  folder into the merge commit (git commit --amend, lib/common.py amend_merge), writes the id of
+  the amended commit to the status file, which stays uncommitted, and prints one line with it. When
+  the merge commit is not HEAD, not a merge, pushed already or in another repository than the
+  release folder, or the amend fails, it prints one line with the case and makes one plan commit.
+- launch and merge print one line with the count of the plan commits made by hand since the last
+  merge of a milestone (lib/common.py hand_commits), when there are any. It blocks nothing.
 
 A milestone with no tracker of that name is refused with one line, exit 1. A repeat call (the
 milestone already has the status) changes nothing, prints one line and exits 0.
@@ -35,6 +44,7 @@ import fcntl
 import importlib.util
 import io
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -53,17 +63,28 @@ C = _common()
 
 
 def milestone_of(own, folder, release, key):
-    """(spec number, milestone name, tracker path) of the milestone whose tracker file is
-    <key>-tracker.md, or None."""
-    blocks = own.new_collect(folder, folder / f"{release}-plan.md")["blocks"]
-    for num, bl in blocks.items():
+    """(spec number, milestone name, tracker path, the files its builder reads) of the milestone
+    whose tracker file is <key>-tracker.md, or None. The files its builder reads (builder_files)
+    decide whether the launch makes a commit (D71)."""
+    found = own.new_collect(folder, folder / f"{release}-plan.md")
+    specs = dict(found["docs"])
+    for num, bl in found["blocks"].items():
         for b in bl:
             if b["tracker"].name == f"{key}-tracker.md":
-                return num, b["name"], b["tracker"]
+                return num, b["name"], b["tracker"], builder_files(folder, release, specs.get(num), b)
     return None
 
 
-def mark_status(a, st, root, folder, key, num, name):
+def builder_files(folder, release, spec, block):
+    """The files of the release folder the builder of a milestone reads (D71): the spec, the task
+    files of its block and its tracker, and the files the build prompt of templates/workflow.js
+    names, process.md, <release>-plan.md and decisions.md."""
+    files = [spec, block["tracker"], *(t["path"] for t in block["tasks"] if t.get("path"))]
+    files += [folder / "process.md", folder / f"{release}-plan.md", folder / "decisions.md"]
+    return [f for f in files if f is not None]
+
+
+def mark_status(a, st, root, folder, key, num, name, reads):
     """The verb is a status of the status file (lib/status.py). launch: in progress, and
     "launched": true in the milestone's entry, which no later verb changes. resume, on a blocked
     milestone only: in progress when it was launched before (its "launched" value,
@@ -72,14 +93,16 @@ def mark_status(a, st, root, folder, key, num, name):
     look. wait and stop: blocked, with --reason; a stop whose reason starts with a decision id
     ("D15 ...") is archived. It writes the one release folder the scripts keep their lock in,
     also when run from a milestone worktree that holds a copy of the plan folder. No plan script
-    commits by itself (D38), so launch first runs the sync (lib/status.py sync_commit) when the
-    release folder has uncommitted changes: the plan a builder reads from git (a milestone just
-    added with plan/milestone.py add, its task files, the files of the go of an epic, D59) is in
-    git before the launch; with a clean folder, or a milestone already in progress (a repeat
-    call), it makes no commit, and a failed sync stops the launch before any status changes. The
-    status change of launch, wait, resume and stop makes no commit (D22): the next launch or
-    merge commits it; merge, and a verb that makes an epic done, end with the sync (lib/status.py
-    finish): one commit of every change under the release folder, with the message of the verb."""
+    commits by itself (D38), so launch first runs the sync (lib/status.py sync_commit) when a file
+    of reads (builder_files) differs from HEAD or is not in git (D71): the plan a builder reads
+    (a milestone just added with plan/milestone.py add, its task files, the spec of the go of an
+    epic) is in git before the launch; with no such file, or a milestone already in progress (a
+    repeat call), it makes no commit, and a failed sync stops the launch before any status
+    changes. The status change of launch, wait, resume and stop makes no commit (D22): the next
+    plan commit takes it; a verb that makes an epic done ends with the sync (lib/status.py
+    finish). merge ends with lib/status.py merge_sync: the changes under the release folder go
+    into the merge commit, or into one plan commit with the message of the verb (D71). Before
+    that, launch and merge print the line of lib/common.py hand_commits_line when it has one."""
     word = {"launch": "in progress", "merge": "done"}.get(a.action, "blocked")
     if a.action == "resume":
         now = st.entries(folder)[0].get(key, {}).get("status", "to-do")
@@ -93,7 +116,12 @@ def mark_status(a, st, root, folder, key, num, name):
         # A repeat launch (already in progress) changes nothing and makes no commit: one line.
         stored_now = st.entries(folder)[0].get(key, {})
         repeat = stored_now.get("status") == "in progress" and stored_now.get("launched")
-        synced = a.action == "launch" and not repeat and st.sync_commit(
+        if (a.action == "launch" and not repeat) or (a.action == "merge" and stored_now.get("status") != "done"):
+            hand = C.hand_commits_line(folder, a.release, merged_id(root, folder, a.commit))
+            if hand:
+                print(hand)
+        # D71: the launch commits only when a file its builder reads differs from HEAD or is not in git.
+        synced = a.action == "launch" and not repeat and C.changed_in_git(root, reads) and st.sync_commit(
             root, folder, f"docs(plan): {a.release} sync before {key} launch",
             why=f"{key}: launch stopped, no status changed: the sync of the release folder failed: {{}}; "
                 "fix the git error, then run the launch again")
@@ -106,12 +134,24 @@ def mark_status(a, st, root, folder, key, num, name):
         if stored is None:
             print(f"{key}: already {e['status']}, nothing changed")
             return
-        made = st.finish(root, folder, f"docs(plan): {a.release} {key} {a.action}",
-                         sync=a.action == "merge", done_before=done_before)
+        message = f"docs(plan): {a.release} {key} {a.action}"
+        made = (st.merge_sync(root, folder, key, a.commit, message) if a.action == "merge"
+                else st.finish(root, folder, message, done_before=done_before))
         fcntl.flock(lock, fcntl.LOCK_UN)
     # The line says committed only when a commit was made: launch, wait, resume and stop make
     # none, and their line is the same line without "; committed".
     print(f"{key}: {stored} ({num} {name})" + ("; committed" if made else ""))
+
+
+def merged_id(root, folder, sha):
+    """The full id of the merge commit sha in the repository of the release folder, "" when sha
+    is empty or no commit there: the count of hand-made commits at a merge starts before it."""
+    if not sha:
+        return ""
+    repo, _ = C.plan_repo(root, [folder])
+    r = subprocess.run(["git", "-C", str(repo), "rev-parse", "--verify", "-q", f"{sha}^{{commit}}"],
+                       capture_output=True, text=True)
+    return r.stdout.strip()
 
 
 def mark_step(a, st, folder, key, num, name):
@@ -151,11 +191,11 @@ def main():
     hit = milestone_of(C.load("lib/ownership"), folder, a.release, key)
     if hit is None:
         C.die(f"no milestone has the tracker {C.TRACKERS_DIR}/{key}-tracker.md")
-    num, name, _ = hit
+    num, name, _, reads = hit
     if a.action == "step":
         mark_step(a, C.load("lib/status"), folder, key, num, name)
         return
-    mark_status(a, C.load("lib/status"), root, folder, key, num, name)
+    mark_status(a, C.load("lib/status"), root, folder, key, num, name, reads)
 
 
 if __name__ == "__main__":

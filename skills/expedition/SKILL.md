@@ -175,11 +175,13 @@ Folded into stage 1: the run's items are queue items and come up through `queue/
 - Epics: `epics/new.py`, `epics/overlap.py` (with no id: the lines of the Epic ready message, and under `Lead starts:` the decisions the lead starts; `D<n> --files` for a decision that no spec cites), `epics/table.py`, `run/go.py`, `sprints/check.py`, `sprints/refresh.py`, `sprints/grid.py` (prints the grid).
 - Statuses: `status/status.py` (set, get, list), `sprints/mark.py` (a milestone, by the run's verbs), `status/sync.py` (the sync).
 - No plan script commits by itself, and a hand edit of a plan file gets no commit of its own. The release folder has uncommitted changes until the next sync, `status/sync.py <release>`, commits it in one commit. The sync points, and no other (D59):
-  - the launch of a milestone: `sprints/mark.py ... launch` syncs first when the release folder has uncommitted changes, so it also commits the go of an epic and a new milestone; the runner launches before it creates the branch;
-  - the merge of a milestone and an epic that becomes `done`: the sync runs by itself;
+  - the launch of a milestone: `sprints/mark.py ... launch` syncs first when a file the builder reads (its spec, task files, tracker, `process.md`, `<release>-plan.md`, `decisions.md`) differs from HEAD or is not in git, so it also commits the spec of the go of an epic and a new milestone; the runner launches before it creates the branch;
+  - the merge of a milestone: `sprints/mark.py ... merge`, run before the push, puts the plan changes into the merge commit, or makes one plan commit when it cannot amend (D71);
+  - an epic that becomes `done`: the sync runs by itself;
   - a handoff of the lead (`lead/step.py handoff`) and a roll over: the session syncs; the runner's handoff rewrite at a milestone boundary makes no sync;
   - a merge that git refuses because a file under the release folder has an uncommitted change: the session that merges syncs, then merges again;
   - the owner's word: any session syncs when the owner asks.
+- No session makes a plan commit by hand: `launch` and `merge` print the count of such commits since the last merge.
 - Never `git checkout --`, `git restore` or `git stash` on the release folder: that throws away statuses and plan changes the sync has not taken yet.
 - State: `status/report.py`, `status/progress.py`, `status/waits.py` (the Waits for you line; `--new` for a turn the owner did not start, `--held` for the held block), `status/tokens.py` (the tokens of each role for each day).
 - The runner and the spec writer: `run/runner.sh start|list|stop|send|fork|resume|adopt`.

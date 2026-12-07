@@ -490,6 +490,34 @@ def sync_commit(root, folder, message, why=""):
     return done
 
 
+def merge_sync(root, folder, key, sha, message):
+    """The plan commit of sprints/mark.py merge (D71), under the lock, after the statuses are
+    written: every change under the release folder goes into the merge commit sha (lib/common.py
+    amend_merge). Then the id of the amended commit is written to the milestone's "commit" in
+    status.json and the page data, and one line names it: that one change stays uncommitted, and
+    the next plan commit takes it. When the step cannot amend (sha is not HEAD, not a merge
+    commit, pushed already, in another repository than the release folder, or the amend failed)
+    it prints one line with the case and makes the plan commit of the sync (sync_commit) with
+    message, as before D71. Returns True when a commit was made or amended."""
+    (folder / PENDING).unlink(missing_ok=True)
+    new, case = C.amend_merge(root, folder, sha)
+    if new == "":
+        return False
+    if new is None:
+        print(f"merge commit not amended: {case}; one plan commit instead")
+        return sync_commit(root, folder, message)
+    short = new[:len(sha)]
+    data = load(folder)
+    for m in data["milestones"]:
+        if m["id"] == key:
+            m["commit"] = short
+    write_json(path(folder), dump(data))
+    write_page_data(folder, data)
+    print(f"merge commit amended: {short} holds the plan changes (was {sha}); status/data/status.json "
+          "names it and stays uncommitted: the next plan commit takes it")
+    return True
+
+
 def synced_line(root, folder):
     """The line of a sync that made a commit: "synced: <n> file(s), <short sha>", from HEAD of the
     plan repository (lib/common.py plan_repo)."""
