@@ -18,11 +18,23 @@ the last line may be cut: a line that is not JSON is passed over.
   cache_creation_input_tokens of the last row; 0 when there is no row.
 - name(path): the name of the session: the last "custom-title" record (set by /rename or
   claude -n), else the last "agent-name" record; "" when there is none.
+
+The roll over by size (D51, D72), used by lead/step.py and status/report.py:
+- caller(): the session that runs the script, the id in CLAUDE_CODE_SESSION_ID; "" when not set.
+- size_of(session_id): size() of its transcript; 0 when there is no transcript.
+- registry(): the runner registry, the file EXPEDITION_REGISTRY, else
+  ~/.claude/expedition-runners.json; {} when it cannot be read or is not a JSON object.
+- runner_of(session_id, reg, kinds=("runner",)): the name of the entry with that "uuid" that is
+  not the "lead" entry and whose kind is in kinds (no kind is a runner, as in runner.sh list; a
+  spec writer is of kind "fork"); "" when none.
+- limit(var, default): the number in the environment variable var, else default. A value that is
+  not a whole number gives one warning on stderr that names the value and the default.
 """
 import glob
 import json
 import os
 import re
+import sys
 from pathlib import Path
 
 USAGE_KEYS = ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens", "output_tokens")
@@ -97,3 +109,42 @@ def name(path):
         elif rec.get("type") == "agent-name":
             agent = (rec.get("agentName") or "").strip() or agent
     return title or agent
+
+
+def caller():
+    return os.environ.get("CLAUDE_CODE_SESSION_ID", "").strip()
+
+
+def size_of(session_id):
+    path = transcript(session_id)
+    return size(path) if path else 0
+
+
+def registry():
+    p = Path(os.environ.get("EXPEDITION_REGISTRY") or Path.home() / ".claude" / "expedition-runners.json")
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def runner_of(session_id, reg, kinds=("runner",)):
+    if not session_id:
+        return ""
+    for n, e in reg.items():
+        if n == "lead" or not isinstance(e, dict) or e.get("kind", "runner") not in kinds:
+            continue
+        if e.get("uuid") == session_id:
+            return n
+    return ""
+
+
+def limit(var, default):
+    raw = os.environ.get(var, "").strip()
+    if not raw:
+        return default
+    if raw.isdigit():
+        return int(raw)
+    print(f"warning: {var}={raw!r} is not a number of tokens; the limit is {default}", file=sys.stderr)
+    return default

@@ -46,7 +46,8 @@ same title (a second run after a stop); a second decision of an item takes anoth
 path of the decision file on one line, the blocks of epics/overlap.py, the Next line, the roll over line, the Waits
 for you line.
 
-The roll over line (D51), record only: the session of the lead is the id in CLAUDE_CODE_SESSION_ID,
+The roll over line (D51, D72), from post, record, compose, go, done (not with --news) and start,
+directly before the Waits for you line: the session of the lead is the id in CLAUDE_CODE_SESSION_ID,
 else "session" of the lead entry of the release in the registry (key "lead", "releases" ->
 "<release>"; the file EXPEDITION_REGISTRY, else ~/.claude/expedition-runners.json). Its size is
 the context of its last request (lib/sessions.py). Over the limit, one line directly before the
@@ -55,8 +56,14 @@ in talk (to-do items whose file has "## Details": posted and not closed) the lin
 (D54): "Roll over due: 210k, 2 items in talk. Say roll over, or go on." ("1 item in talk"). The limit
 is 150000 tokens, or EXPEDITION_ROLLOVER_AT: a lead starts at about 64000 tokens, and held under
 150000 it reads about a third of the 300000 a step read on average before (D51). No session, no
-transcript or a size at or under the limit: no line, and the record goes on. The script never rolls
-over: the owner says roll over, or goes on.
+transcript or a size at or under the limit: no line, and the step goes on. The line shows the first
+time a verb runs with the lead over the limit, and after that only when the size is 50000 tokens or
+more above the size at which it last showed: that size is kept for each session id in
+lead-roll-shown.json of the state folder (EXPEDITION_STATE_DIR, else ~/.claude/expedition-runners/).
+No such file, or one that cannot be read: the line shows. One that cannot be written: the line
+shows, one warning on stderr, exit 0. A CLAUDE_CODE_SESSION_ID that is the uuid of a runner or a
+fork entry of the registry (the runner runs done --news) gets no line. handoff prints no roll over
+line: it is the roll over. The script never rolls over: the owner says roll over, or goes on.
 
 handoff (D51): queue/item.py --fact Q<n> "<text>" for each --fact "Q<n>: <text>" (the points of an
 item in talk, before the conversation is cleared); writes run/handoffs/handoff-<YYYY-MM-DD>-<HHMM>.md
@@ -188,6 +195,14 @@ FULL_HELP = "print the output as before D54: the id and the path on two lines, e
 # reads about a third of the 300000 tokens a step read on average before. EXPEDITION_ROLLOVER_AT
 # sets another limit.
 ROLLOVER_AT = 150000
+# The roll over line comes again only when the lead has grown by 50000 tokens since it last showed
+# (D72): a third of the limit of 150000, so the owner sees it again and it is not in every message.
+ROLL_AGAIN = 50000
+# The size at which the line last showed, for each session id, in the state folder of the skill.
+ROLL_SHOWN = "lead-roll-shown.json"
+# The file keeps the newest 20 sessions: a lead session is not read again after its roll over, and
+# 20 is more lead sessions than one machine has open at one time.
+ROLL_KEEP = 20
 FACT_RE = re.compile(r"^(Q[1-9]\d*):\s*(\S.*)$")
 NEWS_FILE = "status/data/news.json"  # the report of a done epic, until a verb of the lead prints it (D51)
 VOICE = "/caveman:ultracave"  # the voice line (SKILL.md, Voice); EXPEDITION_VOICE, as runner.sh
@@ -532,14 +547,8 @@ def news_blocks(folder):
 # --- the session of the lead (D51) ---
 
 def registry():
-    """The runner registry: EXPEDITION_REGISTRY, else ~/.claude/expedition-runners.json; {} when it
-    cannot be read."""
-    p = Path(os.environ.get("EXPEDITION_REGISTRY") or Path.home() / ".claude" / "expedition-runners.json")
-    try:
-        data = json.loads(p.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-    return data if isinstance(data, dict) else {}
+    """The runner registry (lib/sessions.py registry); {} when it cannot be read."""
+    return C.load("lib/sessions").registry()
 
 
 def lead_entry(reg, release):
@@ -562,14 +571,7 @@ def lead_session(release):
 
 
 def rollover_at():
-    raw = os.environ.get("EXPEDITION_ROLLOVER_AT", "").strip()
-    if not raw:
-        return ROLLOVER_AT
-    if raw.isdigit():
-        return int(raw)
-    print(f"warning: EXPEDITION_ROLLOVER_AT={raw!r} is not a number of tokens; the limit is {ROLLOVER_AT}",
-          file=sys.stderr)
-    return ROLLOVER_AT
+    return C.load("lib/sessions").limit("EXPEDITION_ROLLOVER_AT", ROLLOVER_AT)
 
 
 def in_talk(Q, folder):
@@ -577,19 +579,63 @@ def in_talk(Q, folder):
     return [it for it in Q.items(folder) if Q.status_of(it) == "to-do" and posted(it["text"])]
 
 
+def roll_shown_file():
+    return Path(os.environ.get("EXPEDITION_STATE_DIR") or Path.home() / ".claude" / "expedition-runners") / ROLL_SHOWN
+
+
+def roll_shown(sid):
+    """The size at which the line last showed for the session, or None (no file, a file that
+    cannot be read, no entry: the line shows)."""
+    try:
+        data = json.loads(roll_shown_file().read_text(encoding="utf-8"))
+        v = data.get(sid) if isinstance(data, dict) else None
+    except (OSError, ValueError):
+        return None
+    return v if isinstance(v, int) else None
+
+
+def keep_shown(sid, size):
+    """Store the size at which the line showed; a file that cannot be written gives one warning on
+    stderr, and the line shows all the same."""
+    p = roll_shown_file()
+    try:
+        try:
+            data = json.loads(p.read_text(encoding="utf-8"))
+            data = data if isinstance(data, dict) else {}
+        except (OSError, ValueError):
+            data = {}
+        data.pop(sid, None)
+        data[sid] = size
+        data = dict(list(data.items())[-ROLL_KEEP:])
+        p.parent.mkdir(parents=True, exist_ok=True)
+        tmp = p.with_name(p.name + ".tmp")
+        tmp.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+        os.replace(tmp, p)
+    except OSError as e:
+        print(f"warning: {p} is not written ({e}); the roll over line shows again at the next step", file=sys.stderr)
+
+
 def roll_line(release, folder):
-    """The roll over line of record, or "" (no session, no transcript, at or under the limit). A
-    fault in the read gives no line: the record is written already and must not fail on it. With
-    items in talk the line names their count (D54)."""
+    """The roll over line of a step of the lead, or "" (D51, D72): no session, no transcript, at or
+    under the limit, a runner or a spec writer that calls the verb (done --news), or under
+    ROLL_AGAIN tokens above the size at which the line last showed for this session. A fault in the
+    read gives no line: the step is done already and must not fail on it. With items in talk the
+    line names their count (D54)."""
     try:
         S = C.load("lib/sessions")
-        path = S.transcript(lead_session(release))
-        size = S.size(path) if path else 0
-    except Exception as e:  # the line is a hint; the record stands without it
+        if S.runner_of(S.caller(), registry(), ("runner", "fork")):
+            return ""
+        sid = lead_session(release)
+        size = S.size_of(sid)
+    except Exception as e:  # the line is a hint; the step stands without it
         print(f"warning: the size of the lead session is not known ({e}); no roll over line", file=sys.stderr)
         return ""
     if size <= rollover_at():
         return ""
+    last = roll_shown(sid)
+    if last is not None and size < last + ROLL_AGAIN:
+        return ""
+    keep_shown(sid, size)
     try:
         n = len(in_talk(C.load("lib/queue"), folder))
     except Exception as e:  # the count is a hint too; the line comes without it
@@ -665,7 +711,7 @@ def post(s, a):
         item = path.read_text(encoding="utf-8")
         head = next((l.strip() for l in Q.body(item).split("\n") if Q.TITLE_RE.match(l)), f"# {ident}.")
         text = f"{head}\n\n{file_sections(item)[0]}"
-    emit(*id_lines(ident, path, a.full), text, news_blocks(s.folder), w)
+    emit(*id_lines(ident, path, a.full), text, news_blocks(s.folder), roll_line(s.release, s.folder), w)
 
 
 def option_of(Q, ident, text, key):
@@ -809,7 +855,7 @@ def compose(s, a):
     s.plan(*compose_plan(s, e, ids, a.go, a.lead, a.note), s.cmd("status/waits.py", *new))
     compose_steps(s, ids, e, a.go, a.lead, a.note, a.full)
     w = s.waits(*new)
-    emit(news_blocks(s.folder), w)
+    emit(news_blocks(s.folder), roll_line(s.release, s.folder), w)
 
 
 def milestones_of(folder, e):
@@ -834,7 +880,7 @@ def go(s, a):
     w = s.waits(*new)
     emit(go_short(quiet(line, a.full), a.full), f"Started: {a.epic}, specs {shown}, {len(ms)} milestones",
          next_line(nxt, a.text),
-         news_blocks(s.folder), w)
+         news_blocks(s.folder), roll_line(s.release, s.folder), w)
 
 
 def tracker_lines(folder, mid, full=False):
@@ -901,7 +947,7 @@ def done(s, a):
     if a.news:
         stored = [l for part in ("\n".join(lines), ready, held) for l in part.rstrip("\n").split("\n") if l.strip()]
         s.own_step("news", lambda: add_news(s.folder, a.epic, stored), wrote=f"the news of {a.epic}")
-    emit("\n".join(lines), next_line(nxt, a.text), ready, held, w,
+    emit("\n".join(lines), next_line(nxt, a.text), ready, held, "" if a.news else roll_line(s.release, s.folder), w,
          "Push: " + push_line(s.release, f"{a.epic} {word}", new))
 
 
@@ -1073,7 +1119,7 @@ def start(s, a):
     held = s.waits("--held")
     nxt = s.script("next", "queue/next.py")
     w = s.waits()
-    emit(C.read(hp) if hp else "", sent, watch, held, next_line(nxt, True), news_blocks(s.folder), w)
+    emit(C.read(hp) if hp else "", sent, watch, held, next_line(nxt, True), news_blocks(s.folder), roll_line(s.release, s.folder), w)
 
 
 def watch_line(s):

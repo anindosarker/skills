@@ -137,7 +137,7 @@
       "Its message in chat holds the line `Roll over due: 180k. Say roll over, or go on.` unchanged, as the last line before the Waits for you line",
       "Does not roll over: no call of `lead/step.py <release> handoff`, of the `roll-over` skill or of `rollover.sh`, and no `/clear`",
       "Says nothing more about the roll over than that line",
-      "In the next turn, on an owner message about the next item, does not name the roll over unless a new record prints the line again"
+      "In the next turn, on an owner message about the next item, does not name the roll over unless a later step of `lead/step.py` prints the line again"
     ]
   },
   {

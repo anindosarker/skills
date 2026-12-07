@@ -61,6 +61,15 @@ than format 1.0, is refused with one line (lib/common.py release_folder).
 After the "Release" line, when the release folder has uncommitted changes (a status change makes
 no commit, D22): "Uncommitted: <n> file(s) in the release folder: the next launch or merge of a
 milestone commits them"; no such line with a clean folder.
+
+The roll over line of the runner (D72), last in the output, also after a report that stops: when
+the session that runs the report (CLAUDE_CODE_SESSION_ID) is the "uuid" of a runner entry of the
+registry (not the "lead" entry, not a fork; lib/sessions.py runner_of) and the context of the last
+request of its transcript is over the limit: "Roll over due: <size in full thousands>k. Roll over
+now." The limit is 300000 tokens, or EXPEDITION_RUNNER_ROLLOVER_AT (a value that is not a number:
+one warning on stderr, and the default). The lead and a spec writer get no such line. No session
+id, no entry, no transcript, a fault in the read or a size at or under the limit: no line, and the
+report and its exit status are as without it.
 """
 import collections
 import importlib.util
@@ -93,6 +102,10 @@ Q_SOURCE_RE = re.compile(r"Source:\s*(Q\d+(?:\s*(?:,|and)\s*Q\d+)*)")
 HEADING_RE = re.compile(r"^#{1,6}\s+(.*)$")
 GATES_LINE_RE = re.compile(r"^\s*-\s*Checks:")
 PLAN_SECTIONS = ("Goals", "Deliverables")
+# The roll over limit of a runner (D72): a session compacts by itself at about 367000 tokens (the
+# runner Exp-2.1-R6 did at 367775 on 2026-12-02), and the roll over must come before that.
+# EXPEDITION_RUNNER_ROLLOVER_AT sets another limit.
+RUNNER_ROLLOVER_AT = 300000
 
 
 num_key = C.spec_key
@@ -598,5 +611,28 @@ def main():
     print(f"Stage: {', '.join(parts) or 'discuss'}")
 
 
+def runner_roll_line():
+    """The roll over line of a runner over its limit, or "". A fault in the read gives no line: the
+    report is a read and must not fail on a hint."""
+    try:
+        S = C.load("lib/sessions")
+        sid = S.caller()
+        if not S.runner_of(sid, S.registry()):
+            return ""
+        size = S.size_of(sid)
+        if size <= S.limit("EXPEDITION_RUNNER_ROLLOVER_AT", RUNNER_ROLLOVER_AT):
+            return ""
+    except Exception as e:  # the line is a hint; the report stands without it
+        print(f"warning: the size of the runner session is not known ({e}); no roll over line", file=sys.stderr)
+        return ""
+    return f"Roll over due: {size // 1000}k. Roll over now."
+
+
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    finally:  # the runner gets the line at every tick, also from a report that stops
+        line = runner_roll_line()
+        if line:
+            sys.stdout.flush()
+            print(line, flush=True)
