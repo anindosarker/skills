@@ -4,20 +4,20 @@ decision: D58
 option: 1
 decider: you
 ---
-# Q42. The sidebar has no shortcut to open and close it
+# Q42. A keyboard shortcut opens and closes the sidebar, as it does in the editor
 
 ## Notes
 
 ## Details
 
-- No keyboard shortcut opens or closes the sidebar. The owner wants one that works as in the editor.
-- `Cmd+B` is also the bold shortcut of a text editor.
+- Today the sidebar opens and closes only with a click on its button. No key does it.
+- In a text field, `Cmd+B` already makes the selected text bold.
 
 ## Options:
 
-1. Recommended: `Cmd+B` on macOS and `Ctrl+B` elsewhere
+1. Recommended: `Cmd+B` on macOS and `Ctrl+B` on every other system, as in the editor
    - The shortcut opens and closes the sidebar.
    - The open or closed state is kept across reloads.
-   - Nothing happens while focus is in a text input.
+   - While the cursor is in a text field, the shortcut does nothing. So `Cmd+B` still makes text bold there.
 2. Change nothing
-   - The sidebar stays without a keyboard shortcut.
+   - The sidebar has no keyboard shortcut. A user must still click its button to open or close it.
