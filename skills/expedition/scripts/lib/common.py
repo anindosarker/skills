@@ -9,7 +9,7 @@ Holds: the argument parser that prints examples on a usage error (Parser), the r
 the release folder paths, die, the repository root and the owner
 lookup, the release folder lookup with its refusals of older formats, spec number order, file
 reading, code fences, pipe tables, the .gitignore lines for the status/ renders, the sync commit, the
-tracker and Deliverables row helpers the spec scripts share, and the planning rules lookup.
+amend of a merge commit and the count of the plan commits made by hand (D71), the tracker and Deliverables row helpers the spec scripts share, and the planning rules lookup.
 """
 import argparse
 import collections
@@ -46,6 +46,12 @@ RENDER_IGNORES = (".ai/plans/*/*/status/index.html", ".ai/plans/*/*/status/data/
 # A release also has status/src/, the copies of board/src/ that its dashboard page loads (D15): a
 # render too. The line is written with page_src=True, by the scripts that write the page.
 PAGE_SRC_IGNORE = ".ai/plans/*/*/status/src/"
+# The subjects of the plan commits the scripts make (hand_commits counts the others): the commit of
+# a sprints/mark.py verb (the launch commit, the fallback commit of the merge, an epic made done),
+# of status/status.py when an epic becomes done, of lead/step.py handoff and of a plain
+# status/sync.py (a roll over). {release} is the escaped release name.
+SCRIPT_SUBJECT = (r"^docs\(plan\): {release} (sync before \S+ launch|\S+ (launch|wait|resume|merge|stop)"
+                  r"|(milestone|task) \S+ .+|handoff of the lead|sync)$")
 
 
 class Parser(argparse.ArgumentParser):
@@ -483,6 +489,118 @@ def commit_tree(root, folder, message, why=""):
               file=sys.stderr)
     push_plans(root, repo)
     return True
+
+
+def amend_merge(root, folder, sha):
+    """The plan commit of sprints/mark.py merge (D71): put every change under folder (git add -A,
+    by that path only) into the merge commit sha with git commit --amend, its subject and both
+    parents kept. Amends only when sha is HEAD of the repo plan_repo names, HEAD has two parents
+    and no remote branch holds HEAD: a pushed commit is never changed, and nothing is pushed here.
+    Returns (the id of the amended commit, ""); ("", "") when folder has nothing to commit; or
+    (None, the case) when it did not amend, the case one phrase for the line of the caller, which
+    then makes the plan commit of commit_tree. The check after the amend: the new HEAD has the
+    same subject and parents, else the amend is undone (git reset --soft, the changes stay)."""
+    repo, (path,) = plan_repo(root, [folder])
+    g = lambda *args: subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True)
+    full = g("rev-parse", "--verify", "-q", f"{sha}^{{commit}}").stdout.strip()
+    if not full:
+        return None, f"{sha} is not a commit of {repo}, the repository of the release folder"
+    head = g("rev-parse", "HEAD").stdout.strip()
+    if head != full:
+        return None, f"HEAD of {repo} is {head[:len(sha)]}, not the merge commit {sha}"
+    parents = g("rev-list", "--parents", "-n", "1", "HEAD").stdout.split()[1:]
+    if len(parents) != 2:
+        return None, f"{sha} has {len(parents)} parent(s), not the two of a merge commit"
+    remote = g("for-each-ref", "--contains", "HEAD", "--format=%(refname:short)", "refs/remotes").stdout.split()
+    if remote:
+        return None, f"{sha} is on the remote branch {remote[0]} already, and a pushed commit is never changed"
+    subject = g("log", "-1", "--format=%s", "HEAD").stdout
+    r = g("add", "-A", "--", path)
+    if r.returncode:
+        return None, git_failed(r, "git add", "{}")
+    if not g("diff", "--cached", "--name-only", "--", path).stdout.strip():
+        return "", ""
+    r = g("commit", "--amend", "--no-edit", "-q", "--only", "--", path)
+    if r.returncode:
+        return None, git_failed(r, "git commit --amend", "{}")
+    new = g("rev-parse", "HEAD").stdout.strip()
+    if (g("rev-list", "--parents", "-n", "1", "HEAD").stdout.split()[1:] != parents
+            or g("log", "-1", "--format=%s", "HEAD").stdout != subject):
+        g("reset", "-q", "--soft", full)
+        return None, f"the amended commit {new[:len(sha)]} lost the subject or a parent of {sha}, so the amend was undone"
+    return new, ""
+
+
+def changed_in_git(root, paths):
+    """The paths of paths that differ from HEAD or are not in git (git status, by those paths
+    only), as git prints them. [] when the repo of the plan folder cannot run git status: a
+    release folder in no git repository has nothing to commit."""
+    repo, specs = plan_repo(root, paths)
+    r = subprocess.run(["git", "-C", str(repo), "-c", "core.quotePath=false", "status", "--porcelain",
+                        "--untracked-files=all", "--", *specs], capture_output=True, text=True)
+    return [] if r.returncode else [l[3:] for l in r.stdout.splitlines() if l.strip()]
+
+
+def hand_commits(folder, release, skip=""):
+    """The count of the plan commits made by hand since the last merge of a milestone (D71): on
+    the first parent line of HEAD of the repo that holds folder, the commits after the last one
+    whose subject starts with "merge: " or is the fallback commit of sprints/mark.py merge
+    ("docs(plan): <release> <milestone> merge"); skip, a full commit id, is the merge that is being
+    marked, which is not that last merge. Counted: a commit with one parent that changes only files
+    under folder and whose subject is none a script writes (SCRIPT_SUBJECT). None when folder is in
+    no git repository or no merge of a milestone is on that line."""
+    folder = Path(folder).resolve()
+    r = subprocess.run(["git", "-C", str(folder), "rev-parse", "--show-toplevel"], capture_output=True, text=True)
+    if r.returncode:
+        return None
+    top = Path(r.stdout.strip()).resolve()
+    rel = folder.relative_to(top).as_posix() + "/"
+    rx = re.escape(release)
+    boundary = re.compile(rf"^(merge: |docs\(plan\): {rx} \S+ merge$)")
+    script_made = re.compile(SCRIPT_SUBJECT.format(release=rx))
+    # The log is read one record at a time and stopped at the last merge: no limit is needed.
+    p = subprocess.Popen(["git", "-C", str(top), "-c", "core.quotePath=false", "log", "--first-parent",
+                          "--diff-merges=first-parent", "--name-only", "--format=%x1e%H %P%x1f%s", "HEAD"],
+                         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    count, found, rec = 0, False, None
+
+    def take(rec):
+        ids, subject, files = rec
+        if len(ids) == 2 and files and all(f.startswith(rel) for f in files) and not script_made.match(subject):
+            return 1
+        return 0
+    try:
+        for line in p.stdout:
+            line = line.rstrip("\n")
+            if line.startswith("\x1e"):
+                if rec:
+                    count += take(rec)
+                ids, _, subject = line[1:].partition("\x1f")
+                ids = ids.split()
+                if ids[0] != skip and boundary.match(subject):
+                    found = True
+                    rec = None
+                    break
+                rec = (ids, subject, [])
+            elif line and rec:
+                rec[2].append(line)
+        else:
+            if rec:
+                count += take(rec)
+    finally:
+        p.kill()
+        p.wait()
+    return count if found else None
+
+
+def hand_commits_line(folder, release, skip=""):
+    """The line of sprints/mark.py launch and merge on the commits made by hand (hand_commits), or
+    "" when there are none: a nudge, it blocks nothing."""
+    n = hand_commits(folder, release, skip)
+    if not n:
+        return ""
+    return (f"hand-made plan commits since the last merge: {n}; none is needed: the merge commit "
+            "takes the plan changes, and the launch commits what the builder reads (D71)")
 
 
 def template(name):

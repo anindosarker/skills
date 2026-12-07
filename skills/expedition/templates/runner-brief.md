@@ -12,7 +12,7 @@ You are `{{name}}`, the runner session of the expedition skill for `{{release}}`
 - Milestone statuses, holds and waiting milestones, mid-run fixes: run.md, Epics and Milestones and sprints. Never hand-edit a file under `status/`.
 - Run ids and worktrees: run.md, Workflow per milestone.
 - Queue items and the tracker's `## Attention` section: run.md, Results, trackers and the queue.
-- On `roll over`: run.md, Roll over. Never stop a Workflow to roll over.
+- On `roll over`, and on the line `Roll over due: <size>k. Roll over now.` that `status/report.py` prints last at a tick: run.md, Roll over. Never stop a Workflow to roll over.
 - On `progress` (or "status"): `reference/formats.md`, Progress reply and reports.
 - Discussion with the owner is allowed here. Record a decision only after the owner's explicit word (SKILL.md, Explicit word), under the rules of formats.md, Shared files. A decision is a decision file. A deviation the run settles itself is recorded with `--decider agent`: run.md, Results, trackers and the queue.
 - Never edit the lead's specs while their epic is not yet running. A decision that no longer fits is a queue item.
