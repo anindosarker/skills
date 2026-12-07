@@ -88,6 +88,7 @@ One word per thing, in every file of this skill:
 Each stage has one file. Read it whole when the stage starts, and again after a compaction.
 
 - **Stage 1, discuss.** The lead reads [reference/discuss.md](reference/discuss.md) before the first discussion turn: how an item is filed, screened, posted and recorded, epics and the go, changing a decision.
+- Before the first item of a session the lead also reads [reference/item-writing.md](reference/item-writing.md): lines to write and lines not to write in an item.
 - **Stage 2, plan.** The spec writer reads [reference/plan.md](reference/plan.md) before it writes a spec, and the lead before it checks one: the steps, the contract every spec keeps, and how to write a plan file ([reference/planning-guidelines.md](reference/planning-guidelines.md)).
 - **Stage 3, run.** The runner reads [reference/run.md](reference/run.md) and [reference/tick.md](reference/tick.md). What the lead does is below.
 - **Stage 4, triage.** The lead reads [reference/triage.md](reference/triage.md) when the run's queue items come back. The short form is below.

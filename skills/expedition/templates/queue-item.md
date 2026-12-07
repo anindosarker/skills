@@ -6,6 +6,7 @@ status: [to-do | blocked | done | backlog | archived]
 <!--
 One queue item: an owner remark or a finding, and later the proposal. The lead writes it with queue/item.py.
 Example of a filled file: ../example/v1.0.x/owner/queue/Q49-a-select-menu-in-the-sidebar-turns-translucent-after-a.md.
+How to word the title, the details and the options: ../reference/item-writing.md.
 -->
 
 ## Notes
