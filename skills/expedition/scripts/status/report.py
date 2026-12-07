@@ -70,6 +70,9 @@ now." The limit is 300000 tokens, or EXPEDITION_RUNNER_ROLLOVER_AT (a value that
 one warning on stderr, and the default). The lead and a spec writer get no such line. No session
 id, no entry, no transcript, a fault in the read or a size at or under the limit: no line, and the
 report and its exit status are as without it.
+A sub-agent of a runner (a builder or a reviewer of a Workflow) has the session id of the runner
+and gets the same line: only the runner session acts on it, and a check that compares the output
+of the report sets EXPEDITION_REGISTRY to a scratch file.
 """
 import collections
 import importlib.util

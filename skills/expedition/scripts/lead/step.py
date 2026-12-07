@@ -31,7 +31,7 @@ writing nothing, when the file has no "## Details" or no "## Options:" section: 
 stdin. The verb keeps no copy of a post and prints no diff: the lead writes the diff in chat from
 its edit. --text prints the heading line "# Q<n>. <title>" and the two sections of the file after
 the path (the owner's word restate). Prints the Q id and the path of the item file on one line, the item with
---text, the Waits for you line.
+--text, the roll over line when it is due, the Waits for you line.
 
 record: queue/item.py --fact for each --fact; queue/item.py D "<title>" --source Q<n> with the
 option, the decider and --new-round when given (the first decision of a triage); writes the body of
@@ -43,7 +43,7 @@ is the bullets of that option, word for word, and the title is the title of the 
 --compose with --close or --backlog, and an item whose "decision:" already is a decision of the
 same title (a second run after a stop); a second decision of an item takes another --title.
 --decider takes you or lead only: queue/item.py D --source refuses agent. Prints the D id and the
-path of the decision file on one line, the blocks of epics/overlap.py, the Next line, the roll over line, the Waits
+path of the decision file on one line, the blocks of epics/overlap.py, the Next line, the roll over line when it is due, the Waits
 for you line.
 
 The roll over line (D51, D72), from post, record, compose, go, done (not with --news) and start,
@@ -60,6 +60,9 @@ transcript or a size at or under the limit: no line, and the step goes on. The l
 time a verb runs with the lead over the limit, and after that only when the size is 50000 tokens or
 more above the size at which it last showed: that size is kept for each session id in
 lead-roll-shown.json of the state folder (EXPEDITION_STATE_DIR, else ~/.claude/expedition-runners/).
+A size under the kept size, or at or under the limit, counts as not shown (a compaction keeps the
+session id): a step at or under the limit drops the kept size, so the next step over the limit
+shows the line again.
 No such file, or one that cannot be read: the line shows. One that cannot be written: the line
 shows, one warning on stderr, exit 0. A CLAUDE_CODE_SESSION_ID that is the uuid of a runner or a
 fork entry of the registry (the runner runs done --news) gets no line. handoff prints no roll over
@@ -95,7 +98,8 @@ running watcher, or no live window: no line, nothing started. A later step that 
 puts the line of the watcher at the end of its second stop line. Then status/waits.py --held,
 queue/next.py, status/waits.py.
 Prints the text of the handoff (--handoff), the line of the send, the line of the watcher, the
-held block, the Next line with the text of the item (as with --text), the Waits for you line.
+held block, the Next line with the text of the item (as with --text), the roll over line when it
+is due, the Waits for you line.
 A --handoff path that is not a file stops the verb before anything is sent; exit 1. It does not
 read the stage file: the lead reads reference/discuss.md in the same turn.
 
@@ -104,19 +108,20 @@ run/runner.sh fork <release> E<n> "<D ids>" --from <lead>; status/waits.py. With
 epic is the next epic stub (the epic file with no row, which run/go.py wrote ahead), else the
 number after the highest epic file. Prints "Epic set: E<n>", one line "- D<n> <title>" for each
 decision, the line of runner.sh fork (the spec writer window) without its line "nudge watcher
-running", the Waits for you line.
+running", the roll over line when it is due, the Waits for you line.
 
 go: run/go.py E<n> --from <lead>; queue/next.py; status/waits.py. Prints the line of run/go.py
 (without "; ran: ...; skipped: none" when no step was skipped; a failed step stops the verb),
-"Started: E<n>, specs <numbers>, <count> milestones", "Next:", the Waits for you line.
+"Started: E<n>, specs <numbers>, <count> milestones", "Next:", the roll over line when it is due,
+the Waits for you line.
 
 done: reads the status of each milestone of the epic (status/data/status.json) and the lines under
 "## Attention" and "## Notes" of their trackers; queue/next.py; epics/overlap.py;
 status/waits.py --held; status/waits.py --new. Prints "E<n>: done" (or "E<n>: blocked" with
 --blocked, for a BLOCKED line), one line for each milestone with its status and its merge commit,
 the tracker lines (the lines under "## Attention", and one line "Notes: <count>, <tracker path>" for
-each tracker with lines under "## Notes", in place of those lines), "Next:", the blocks of epics/overlap.py, the held block, the Waits for you line
-and its "new:" lines, and one "Push:" line: "<release>: E<n> done" (or blocked) and each "new:"
+each tracker with lines under "## Notes", in place of those lines), "Next:", the blocks of epics/overlap.py, the held block, the roll over line when it is due (not
+with --news), the Waits for you line and its "new:" lines, and one "Push:" line: "<release>: E<n> done" (or blocked) and each "new:"
 entry joined by " · ", under 200 characters (the text after "Push: "), ending with "· more in
 chat" when a part does not fit. The lead sends the push with its own tool; the script sends nothing.
 With --news (the runner, when every milestone of the epic has merged; D51) it prints the same and
@@ -130,7 +135,7 @@ Push line). The file is local, git-ignored by the status/data/* line of .gitigno
 changed and written under the release's write lock (status/data/.ids.lock), because the runner
 and the lead write it from two sessions. post, record, compose, go and start print each entry as
 one block, "News:" on a line and then its lines, the older first, after their own lines and
-before the Waits for you line (record: before the roll over line), and remove the entries they
+before the Waits for you line (before the roll over line), and remove the entries they
 printed: an entry is printed one time. news prints the entries the same way and removes them;
 with none it prints "News: none". news --add "<text>" (D54) stores one entry of its own, each line
 of each --add a line of it ({"time", "lines"}, no "epic"), prints "News stored: <path>", and prints
@@ -595,8 +600,9 @@ def roll_shown(sid):
 
 
 def keep_shown(sid, size):
-    """Store the size at which the line showed; a file that cannot be written gives one warning on
-    stderr, and the line shows all the same."""
+    """Store the size at which the line showed, or drop the entry of the session with size None (the
+    session is at or under the limit again); a file that cannot be written gives one warning on
+    stderr, and the step goes on."""
     p = roll_shown_file()
     try:
         try:
@@ -605,22 +611,26 @@ def keep_shown(sid, size):
         except (OSError, ValueError):
             data = {}
         data.pop(sid, None)
-        data[sid] = size
+        if size is not None:
+            data[sid] = size
         data = dict(list(data.items())[-ROLL_KEEP:])
         p.parent.mkdir(parents=True, exist_ok=True)
         tmp = p.with_name(p.name + ".tmp")
         tmp.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
         os.replace(tmp, p)
     except OSError as e:
-        print(f"warning: {p} is not written ({e}); the roll over line shows again at the next step", file=sys.stderr)
+        why = "the roll over line shows again at the next step" if size is not None else "the kept size stays"
+        print(f"warning: {p} is not written ({e}); {why}", file=sys.stderr)
 
 
 def roll_line(release, folder):
     """The roll over line of a step of the lead, or "" (D51, D72): no session, no transcript, at or
     under the limit, a runner or a spec writer that calls the verb (done --news), or under
-    ROLL_AGAIN tokens above the size at which the line last showed for this session. A fault in the
-    read gives no line: the step is done already and must not fail on it. With items in talk the
-    line names their count (D54)."""
+    ROLL_AGAIN tokens above the size at which the line last showed for this session. A size at or
+    under the limit drops that stored size, and a size under it does not count as shown (a
+    compaction keeps the session id): the next size over the limit shows the line again. A fault in
+    the read gives no line: the step is done already and must not fail on it. With items in talk
+    the line names their count (D54)."""
     try:
         S = C.load("lib/sessions")
         if S.runner_of(S.caller(), registry(), ("runner", "fork")):
@@ -630,10 +640,12 @@ def roll_line(release, folder):
     except Exception as e:  # the line is a hint; the step stands without it
         print(f"warning: the size of the lead session is not known ({e}); no roll over line", file=sys.stderr)
         return ""
-    if size <= rollover_at():
-        return ""
     last = roll_shown(sid)
-    if last is not None and size < last + ROLL_AGAIN:
+    if size <= rollover_at():
+        if last is not None:
+            keep_shown(sid, None)
+        return ""
+    if last is not None and last <= size < last + ROLL_AGAIN:
         return ""
     keep_shown(sid, size)
     try:
