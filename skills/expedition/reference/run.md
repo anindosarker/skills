@@ -219,6 +219,8 @@ The runner then files a queue item and continues with work that does not depend 
 
 ## Roll over
 
+- A runner rolls over on the word `roll over`, and by itself on the line `Roll over due: <size>k. Roll over now.`, which `status/report.py` prints last at a tick when the context of the runner's last request is over 300,000 tokens (`EXPEDITION_RUNNER_ROLLOVER_AT` changes the limit; [tick.md](tick.md), step 4). A session compacts by itself at about 367,000 tokens, so the roll over comes first. The runner finishes the step of the tick, then rolls over in that tick.
+  - Only the runner session acts on the line. A builder or a reviewer of a Workflow has the session id of the runner, so `status/report.py` gives it the same line: it does not roll over, and a check that compares the output of the report sets `EXPEDITION_REGISTRY` to a scratch file.
 - `roll over` in any session of the run: use the `roll-over` skill. It clears the session in its own window, renames it and starts it again from the handoff. Workflows the session launched keep running and report to the same window. The skill knows nothing about leads or runners: everything below goes into the handoff.
 - A lead's handoff is written by `lead/step.py <release> handoff` from the files ([formats.md](formats.md), Handoff; [scripts.md](scripts.md), lead/step.py). On `roll over` the lead runs `lead/step.py <release> handoff --roll`, which then runs the script of the `roll-over` skill with that handoff.
   - The lead gives on stdin only what the files do not hold. The verb writes it under `## From the lead`, unchanged.
