@@ -221,19 +221,77 @@ def tabs(node, out):
     return out
 
 
-def login_pid(row, table=None):
-    """The login pid of a terminal row of `terminal list`: the login process whose program carries
-    ORCA_PANE_KEY=<tabId>:<leafId> in its environment (Orca sets it in each terminal); "" if none."""
+PANE_KEY = "ORCA_PANE_KEY="
+
+
+def key_of(line):
+    """The ORCA_PANE_KEY value in a `ps eww` line (command, then environment); "" if none. The last
+    one: the environment comes after the arguments, so a key in an argument (a grep) is passed over."""
+    keys = [w[len(PANE_KEY):] for w in line.split() if w.startswith(PANE_KEY)]
+    return keys[-1] if keys else ""
+
+
+def pane_keys():
+    """{pid: ORCA_PANE_KEY value} of every process whose environment ps shows, from one ps call for
+    the whole process table (heal runs each poll of the note watcher); None when that call shows no
+    key, so the caller reads each process alone."""
+    try:
+        out = subprocess.run(["ps", "eww", "-A", "-o", "pid=,command="],
+                             capture_output=True, text=True, timeout=30).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    keys = {}
+    for row in out.splitlines():
+        f = row.split(None, 1)
+        if len(f) == 2 and f[0].isdigit():
+            k = key_of(f[1])
+            if k:
+                keys[int(f[0])] = k
+    return keys or None
+
+
+def login_above(pid, table):
+    """The pid of the nearest login process above pid; None when there is none."""
+    seen = set()
+    p = table.get(pid, (0, ""))[0]
+    while p in table and p > 1 and p not in seen:
+        if table[p][1] == "login":
+            return p
+        seen.add(p)
+        p = table[p][0]
+    return None
+
+
+def login_pid(row, table=None, keys=None):
+    """The login pid of a terminal row of `terminal list`: the login process above the processes
+    whose environment carries ORCA_PANE_KEY=<tabId>:<leafId> (Orca sets it in each terminal); "" if
+    none. macOS shows no environment for the login shell, the direct child of login, so the key is
+    read from any process below login: the program the shell runs and its children. keys: the
+    result of pane_keys(), read once by a caller that finds several terminals."""
     if not row.get("tabId") or not row.get("leafId"):
         return ""
-    key = f"ORCA_PANE_KEY={row['tabId']}:{row['leafId']}"
+    key = f"{row['tabId']}:{row['leafId']}"
     table = table or procs()
-    for c, (pp, _) in table.items():
-        if pp in table and table[pp][1] == "login":
-            env = subprocess.run(["ps", "eww", "-o", "command=", "-p", str(c)], capture_output=True, text=True).stdout
-            if key in env.split():
-                return str(pp)
-    return ""
+    if keys is None:
+        keys = pane_keys()
+    if keys is None:
+        # ps shows no environment for the whole table: read each process below a login alone.
+        keys = {}
+        for p in table:
+            if login_above(p, table) is not None:
+                env = subprocess.run(["ps", "eww", "-o", "command=", "-p", str(p)],
+                                     capture_output=True, text=True).stdout
+                if key_of(env):
+                    keys[p] = key_of(env)
+    logins = {}
+    for p, k in keys.items():
+        if k == key:
+            lp = login_above(p, table)
+            if lp is not None:
+                logins[lp] = logins.get(lp, 0) + 1
+    # More than one login with the key: a program started from one terminal in another one keeps
+    # the key of the first; the login with the most such processes is the terminal of the key.
+    return str(max(logins, key=logins.get)) if logins else ""
 
 
 def heal(registry):
@@ -273,8 +331,8 @@ def heal(registry):
     moves = {n: hs[0] for n, hs in found.items() if len(hs) == 1}
     if not moves:
         return {}, res
-    table = procs()
-    pids = {n: login_pid(rows.get(h, {}), table) for n, h in moves.items()}
+    table, keys = procs(), pane_keys()
+    pids = {n: login_pid(rows.get(h, {}), table, keys) for n, h in moves.items()}
 
     def change(d):
         done = False
