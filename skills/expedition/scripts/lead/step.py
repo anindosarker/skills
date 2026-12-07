@@ -63,8 +63,9 @@ lead-roll-shown.json of the state folder (EXPEDITION_STATE_DIR, else ~/.claude/e
 A size under the kept size, or at or under the limit, counts as not shown (a compaction keeps the
 session id): a step at or under the limit drops the kept size, so the next step over the limit
 shows the line again.
-No such file, or one that cannot be read: the line shows. One that cannot be written: the line
-shows, one warning on stderr, exit 0. A CLAUDE_CODE_SESSION_ID that is the uuid of a runner or a
+No such file, or one that cannot be read: the line shows. One that cannot be written: over the
+limit the line shows, at or under the limit the kept size stays; one warning on stderr at each such
+step, exit 0. A CLAUDE_CODE_SESSION_ID that is the uuid of a runner or a
 fork entry of the registry (the runner runs done --news) gets no line. handoff prints no roll over
 line: it is the roll over. The script never rolls over: the owner says roll over, or goes on.
 
