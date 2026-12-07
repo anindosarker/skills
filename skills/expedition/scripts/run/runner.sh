@@ -62,10 +62,11 @@
 # start --new called from a runner window, without --model, runs the new runner on the calling
 # runner's model (the last model of its transcript). start and fork also start the nudge watcher
 # (pid file ~/.claude/expedition-runners/nudge-watch.pid) when none runs. It types
-# "NUDGE <source>: <text>" for each You Should Know note shown to a runner, a fork or an unknown
-# session into the pane of the live runner of that release, or of the fork when its release has
-# no live runner; never into the lead pane (D33). stop stops it once no runner or fork window is
-# live.
+# "NUDGE <source>: <short line>" for each You Should Know note shown to a runner, a fork or an
+# unknown session, and, for a note with a long text, an empty line and the long text in the same
+# message (D70), into the pane of the live runner of that release, or of the fork when its
+# release has no live runner; never into the lead pane (D33). stop stops it once no runner or fork
+# window is live.
 #
 # Typing: send and resume type into the entry's pane (recorded at start or fork; an older entry
 # without one: the window's pane running claude), literal text then Enter as a separate key, and
@@ -857,11 +858,14 @@ PY
 }
 
 # type_line <name> <line>: type the line and submit it; a long line can stay in the input box
-# after the first Enter: check, send Enter once more.
+# after the first Enter: check, send Enter once more. The check looks for the first line of the
+# text, cut to 40 characters (enough to know the line in the box, short enough for one row of
+# it): grep reads each line of a pattern as a pattern of its own, and an empty one matches always.
 type_line() {
+  local first="${2%%$'\n'*}"
   type_into "$1" "$2"
   sleep 1
-  if input_box "$TYPED_PANE" | grep -qF -- "${2:0:40}" && on_handle "$TYPED_PANE" pane_typable "$TYPED_PANE"; then
+  if input_box "$TYPED_PANE" | grep -qF -- "${first:0:40}" && on_handle "$TYPED_PANE" pane_typable "$TYPED_PANE"; then
     on_handle "$TYPED_PANE" term_enter "$TYPED_PANE" >&2
   fi
 }
