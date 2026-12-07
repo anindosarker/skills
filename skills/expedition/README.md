@@ -25,7 +25,7 @@ Expedition is a skill for long work that does not fit one session. It keeps the 
 ```
 expedition/
   SKILL.md  README.md  CHANGELOG.md  evals.json
-  reference/    13: discuss, plan, planning-guidelines, run, tick, triage, files, formats, scripts, first-run, migrate, playbooks, transport
+  reference/    14: discuss, item-writing, plan, planning-guidelines, run, tick, triage, files, formats, scripts, first-run, migrate, playbooks, transport
                 playbooks/ (2): long-work, quick-iteration
                 transport/ (2): tmux, orca
   templates/    14: plan, spec, task, epic, epic-messages, queue-item, queue-list, decision, decisions-list,
@@ -48,7 +48,7 @@ expedition/
 ```
 
 - `SKILL.md` holds the rules for the agent and the skill's version; `CHANGELOG.md` says what each version changed; `evals.json` holds the test scenes of the skill.
-- `reference/` has one file per stage (discuss, plan, run, triage), then files, formats, scripts, the first run, the migrations, the playbooks: the list `playbooks.md` and one file per playbook in `playbooks/`, and the window of a session: the shared `transport.md` and one file per tool in `transport/`.
+- `reference/` has one file per stage (discuss, plan, run, triage), the examples for writing an item (`item-writing.md`), then files, formats, scripts, the first run, the migrations, the playbooks: the list `playbooks.md` and one file per playbook in `playbooks/`, and the window of a session: the shared `transport.md` and one file per tool in `transport/`.
 - `templates/` has the shape of each file the agent writes; `example/` is one small release with every kind of file filled in.
 - `board/` is the dashboard page; `scripts/` holds the commands that do the mechanical steps, `scripts/run/transport/` the steps on a window, one folder per tool, and `scripts/migrate/` one folder per version step, each with a guide.
 
