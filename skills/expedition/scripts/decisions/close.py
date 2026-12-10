@@ -10,7 +10,7 @@ work closes it on merge); a decision that is done already changes nothing. --bac
 "status: backlog", for a decision that moves to another release; it is refused for an id with no
 file and for a decision that is done or archived. Then the status rule on every decision file and
 the list, and the dashboard data written again (lib/dashboard.py). It makes no commit (D38): the
-files stay written until the next sync (status/sync.py <release>). Prints one line.
+files stay written until the next checkpoint (SKILL.md, Scripts). Prints one line.
 """
 import fcntl
 import importlib.util

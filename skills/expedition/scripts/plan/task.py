@@ -21,7 +21,7 @@ milestone (plan/milestone.py add), on a done spec too.
 Refuses, writing nothing: a spec with no file or without the sections Modules, Tasks and
 Milestones; an unknown module or milestone; a milestone that has started; no --milestone on a
 spec that has no to-do milestone. Writes the spec, the task file and status.json, and makes no
-commit (D38): the next sync (status/sync.py <release>) commits them.
+commit (D38): the next checkpoint (SKILL.md, Scripts) commits them.
 """
 import contextlib
 import fcntl

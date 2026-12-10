@@ -9,7 +9,7 @@ file has its "decider" line from queue/item.py D --decider). Under the .ids.lock
 "decider" line goes after the "status" line of decisions/D<n>-<slug>.md (lib/decisions.py, the
 order of the front matter), nothing else of the file changes; then the status rule on every
 decision file and the list, and the dashboard data written again (lib/dashboard.py). It makes
-no commit (D38): the files stay written until the next sync (status/sync.py <release>). Prints
+no commit (D38): the files stay written until the next checkpoint (SKILL.md, Scripts). Prints
 one line.
 
 Refused, before anything is written: a word that is not you, lead or agent; an id with no file;

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Create or start the epic file plan/epics/E<n>.md of a release (reference/formats.md, Epic
 file), or append a note to it. It makes no commit (D38): the files stay written until the next
-sync (status/sync.py <release>).
+checkpoint (SKILL.md, Scripts).
 
 Usage: python3 -I epics/new.py <release> E<n> [--owner X] [--root PATH]
        python3 -I epics/new.py <release> E<n> <D ids> [--go] [--owner X] [--root PATH]

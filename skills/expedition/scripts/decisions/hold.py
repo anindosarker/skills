@@ -13,7 +13,7 @@ both. The command changes no other key of the entry and no line of the decision 
 Under the .ids.lock lock: the two keys written, the status rule on every decision file
 (lib/decisions.py sync_files), the keys read back, then the page data written again
 (status.data.js and the dashboard data). It makes no commit (D38): the files stay written until
-the next sync (status/sync.py <release>). Prints one line: "D14: held", "D14: held until Q8", "D9: held, <text>" or
+the next checkpoint (SKILL.md, Scripts). Prints one line: "D14: held", "D14: held until Q8", "D9: held, <text>" or
 "D14: hold off". --off on a decision with no hold prints "D14: hold off" and changes nothing.
 
 Refused with one line, before anything is written: an id with no decision file; a hold on a decision that is not to-do
