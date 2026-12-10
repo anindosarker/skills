@@ -49,17 +49,18 @@ is the bullets of that option, word for word, and the title is the title of the 
 --compose with --close or --backlog, and an item whose "decision:" already is a decision of the
 same title (a second run after a stop); a second decision of an item takes another --title.
 --decider takes you or lead only: queue/item.py D --source refuses agent. Prints the D id and the
-path of the decision file on one line, the blocks of epics/overlap.py, the Next line, the roll over line when it is due,
-with --decider you the line "checkpoint: <n> file(s), <short sha>" ("checkpoint: nothing to commit"
-when the release folder has no change), the Waits for you line.
+path of the decision file on one line, the blocks of epics/overlap.py, the Next line, the roll
+over line when it is due, with --decider you the line "checkpoint: <n> file(s), <short sha>"
+("checkpoint: nothing to commit" when the release folder has no change), the Waits for you line.
 
 The roll over line (D51, D72), from post, record, compose, go, done (not with --news) and start,
 directly before the Waits for you line (record --decider you: directly before the checkpoint line,
-which comes directly before the Waits for you line): the session of the lead is the id in CLAUDE_CODE_SESSION_ID,
-else "session" of the lead entry of the release in the registry (key "lead", "releases" ->
-"<release>"; the file EXPEDITION_REGISTRY, else ~/.claude/expedition-runners.json). Its size is
-the context of its last request (lib/sessions.py). Over the limit, one line directly before the
-Waits for you line (record --decider you: before the checkpoint line): "Roll over due: <size in full thousands>k. Say roll over, or go on." With items
+which comes directly before the Waits for you line): the session of the lead is the id in
+CLAUDE_CODE_SESSION_ID, else "session" of the lead entry of the release in the registry (key
+"lead", "releases" -> "<release>"; the file EXPEDITION_REGISTRY, else
+~/.claude/expedition-runners.json). Its size is the context of its last request (lib/sessions.py).
+Over the limit, one line directly before the Waits for you line (record --decider you: before the
+checkpoint line): "Roll over due: <size in full thousands>k. Say roll over, or go on." With items
 in talk (to-do items whose file has "## Details": posted and not closed) the line names their count
 (D54): "Roll over due: 210k, 2 items in talk. Say roll over, or go on." ("1 item in talk"). The limit
 is 150000 tokens, or EXPEDITION_ROLLOVER_AT: a lead starts at about 64000 tokens, and held under
