@@ -25,6 +25,10 @@ another session (a new lead session, not a roll over): "-L2" after "-L", "-L3" a
 - Does nothing when the session's name already starts with "<code>-<release>-L" (a rolled-over
   lead keeps its number), and nothing when this command renamed the lead of the release in this
   session before (the owner may have chosen another name since). One line says why; exit 0.
+- Refuses in a session that is not a lead: when a registry entry that is not stopped holds
+  CLAUDE_CODE_SESSION_ID (its "uuid") as a spec writer (kind "fork") or a runner, exit 1 with one
+  line that names the entry and what to do; nothing typed, nothing written, no LEAD line sent. A
+  spec writer is a copy of the lead session and may go on as a lead.
 - Not inside a window: prints the line "/rename <name>" for the owner to type; exit 0.
 - Inside a window: types "/rename <name>" into the calling pane, records the name as
   the lead of the release under registry key "lead" (as runner.sh records the lead: the entry
@@ -268,10 +272,31 @@ def live_runner(reg, release):
     return ""
 
 
+def held_by(reg, sid):
+    """The entry that holds the session sid as a spec writer or a runner, not stopped: (name, kind
+    word), else ("", "")."""
+    if not sid:
+        return "", ""
+    for n, e in reg.items():
+        if n == "lead" or not isinstance(e, dict) or e.get("state") == "stopped" or e.get("uuid") != sid:
+            continue
+        kind = e.get("kind", "runner")
+        if kind == "fork":
+            return n, "spec writer"
+        if kind == "runner":
+            return n, "runner"
+    return "", ""
+
+
 def apply(release, prefix, current_flag, folder):
     if os.environ.get("EXPEDITION_RUNNER"):
         die("called from a runner window (EXPEDITION_RUNNER is set); run --apply in the lead session")
     reg = read_json(REGISTRY)
+    # A spec writer is a copy of the lead session and may go on as a lead (E19, 2026-12-10): the
+    # registry, not the transcript, says which session is not a lead.
+    entry, kind = held_by(reg, os.environ.get("CLAUDE_CODE_SESSION_ID", ""))
+    if entry:
+        die(f"this session is the {kind} {entry}, not the lead: no name given; go on with the work of the {kind}")
     current = current_name(current_flag, reg, release)
     if current.startswith(prefix + "L"):
         print(f"lead already named {current}; nothing typed")
