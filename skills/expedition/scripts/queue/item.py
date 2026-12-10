@@ -45,7 +45,7 @@ After every command the blocked check (lib/queue.py settle) sets "blocked" or "t
 to-do or blocked item from what it waits for, the status rule runs on every decision file and
 decisions.md is written as a list (lib/decisions.py sync_files), and queue.md is written when it
 is not in step; then the page and dashboard data written again. It makes no commit (D38): the
-files stay written until the next sync (status/sync.py <release>). Prints the id alone, e.g. Q11.
+files stay written until the next checkpoint (SKILL.md, Scripts). Prints the id alone, e.g. Q11.
 """
 import argparse
 import fcntl

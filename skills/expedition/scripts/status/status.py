@@ -17,8 +17,8 @@ few words; the full text goes under "## Attention" of the milestone's tracker (l
 set works on a task or a milestone; the status of a spec and an epic is counted. It writes the
 JSON file, rolls a task change up into its milestone, counts the spec, the epic and the sprint,
 writes the same word into the "status:" front matter line of the task, spec and epic files and
-writes the page data. It commits nothing (D22, D38): the files stay written and status/sync.py
-<release> commits them; a set that makes an epic done ends with that sync, with the message of
+writes the page data. It commits nothing (D22, D38): the files stay written until the next
+checkpoint (SKILL.md, Scripts); a set that makes an epic done ends with a sync, with the message of
 the set. A task set to
 done with an open "Owner:" box becomes blocked, "waits for the owner's look"; with another open
 Verification box the change is refused. A milestone's done is its merge: it needs --commit, a

@@ -2,8 +2,8 @@
 
 Branch `v1.0/collapse-shortcut`, worktree 05
 Checks:
-- Check: types, `pnpm types:check` at e02d7f1: pass
-- Check: shortcut toggles the sidebar, headless browser run with `Meta+B` and `Control+B` at e02d7f1: pass
+- Check: types, `pnpm types:check`: pass
+- Check: shortcut toggles the sidebar, headless browser run with `Meta+B` and `Control+B`: pass
 
 ## Notes
 
