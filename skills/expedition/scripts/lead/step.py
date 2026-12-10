@@ -37,21 +37,30 @@ record: queue/item.py --fact for each --fact; queue/item.py D "<title>" --source
 option, the decider and --new-round when given (the first decision of a triage); writes the body of
 the decision file; epics/overlap.py D<m> --files with --files; decisions/close.py with --close or
 --backlog; status/status.py render; the steps of compose with --compose; epics/overlap.py;
-queue/next.py; status/waits.py --skip <the next item>; the roll over line (below). With --option and nothing on stdin the body
+queue/next.py; status/waits.py --skip <the next item>; the roll over line (below); with --decider you
+the checkpoint (D74): status/sync.py --checkpoint owner -m "docs(plan): <release> D<n> recorded", one
+commit of the release folder, the last write of the call (after --close, --backlog and --compose,
+so their files are in it), made also while a milestone runs. With --decider lead no commit: the next
+checkpoint takes the files. A commit that git refuses does not undo the record: the two stop lines
+name the failure and the rest to run, status/sync.py <release> --checkpoint owner; the verb still
+prints its other lines and ends with exit 1. With --option and nothing on stdin the body
 is the bullets of that option, word for word, and the title is the title of the option without
 "Recommended:"; a body on stdin and --title replace them. Refused before anything is written:
 --compose with --close or --backlog, and an item whose "decision:" already is a decision of the
 same title (a second run after a stop); a second decision of an item takes another --title.
 --decider takes you or lead only: queue/item.py D --source refuses agent. Prints the D id and the
-path of the decision file on one line, the blocks of epics/overlap.py, the Next line, the roll over line when it is due, the Waits
-for you line.
+path of the decision file on one line, the blocks of epics/overlap.py, the Next line, the roll
+over line when it is due, with --decider you the line "checkpoint: <n> file(s), <short sha>"
+("checkpoint: nothing to commit" when the release folder has no change), the Waits for you line.
 
 The roll over line (D51, D72), from post, record, compose, go, done (not with --news) and start,
-directly before the Waits for you line: the session of the lead is the id in CLAUDE_CODE_SESSION_ID,
-else "session" of the lead entry of the release in the registry (key "lead", "releases" ->
-"<release>"; the file EXPEDITION_REGISTRY, else ~/.claude/expedition-runners.json). Its size is
-the context of its last request (lib/sessions.py). Over the limit, one line directly before the
-Waits for you line: "Roll over due: <size in full thousands>k. Say roll over, or go on." With items
+directly before the Waits for you line (record --decider you: directly before the checkpoint line,
+which comes directly before the Waits for you line): the session of the lead is the id in
+CLAUDE_CODE_SESSION_ID, else "session" of the lead entry of the release in the registry (key
+"lead", "releases" -> "<release>"; the file EXPEDITION_REGISTRY, else
+~/.claude/expedition-runners.json). Its size is the context of its last request (lib/sessions.py).
+Over the limit, one line directly before the Waits for you line (record --decider you: before the
+checkpoint line): "Roll over due: <size in full thousands>k. Say roll over, or go on." With items
 in talk (to-do items whose file has "## Details": posted and not closed) the line names their count
 (D54): "Roll over due: 210k, 2 items in talk. Say roll over, or go on." ("1 item in talk"). The limit
 is 150000 tokens, or EXPEDITION_ROLLOVER_AT: a lead starts at about 64000 tokens, and held under
@@ -77,7 +86,8 @@ the items in talk, posted and to-do; the held block; the Waits for you line), "#
 (stdin, unchanged; left out when stdin is empty), "## Next steps", "## References" and "## Starter
 prompt" (the voice line EXPEDITION_VOICE, default /caveman:ultracave, set empty for none; then
 "/expedition discuss <release>" with the sentence that says to read reference/discuss.md and run
-start --handoff <path> in the same turn); status/sync.py. Prints the path on its first line, the
+start --handoff <path> in the same turn); status/sync.py --checkpoint handoff (a commit also while a
+milestone runs). Prints the path on its first line, the
 line of the sync, the Waits for you line. With --roll it then runs the roll over script with
 --handoff <path> and prints its output: EXPEDITION_ROLLOVER_SH, else scripts/rollover.sh of the
 skill roll-over beside this skill. No such script: one line that says to use the roll-over skill
@@ -162,7 +172,8 @@ of the script>", then one line "Written already: <what>. The rest, in order: <th
 each step not run, the failed one first>." (compose adds the epic a second run must name with
 --epic). Nothing is rolled back; the exit status is 1. runner.sh is scripts/run/runner.sh, or the
 path in the environment variable EXPEDITION_RUNNER_SH (a check points it at a stub). The script
-makes no commit, sends no push and decides nothing.
+makes two commits only, both checkpoints of D74 by status/sync.py: record --decider you and
+handoff. It sends no push and decides nothing.
 """
 import fcntl
 import importlib.util
@@ -338,8 +349,13 @@ class Step:
         return out
 
     def stop(self, step, why, command):
-        """The two stop lines: the failed step, then what is written and every command still to
-        run, in order (the failed one first). Exit 1; nothing is rolled back."""
+        """The two stop lines (stop_lines), then exit 1; nothing is rolled back."""
+        self.stop_lines(step, why, command)
+        sys.exit(1)
+
+    def stop_lines(self, step, why, command):
+        """The two stop lines on stderr: the failed step, then what is written and every command
+        still to run, in order (the failed one first)."""
         print(f"{self.verb} stopped at step {self.i} ({step}): {why}", file=sys.stderr)
         done = ", ".join(self.written) or "nothing"
         rest = list(self.tail)
@@ -349,7 +365,6 @@ class Step:
             rest = [command]
         rest = "; ".join(rest) or "nothing"
         print(f"Written already: {done}. The rest, in order: {rest}.{self.warn}", file=sys.stderr)
-        sys.exit(1)
 
     def waits(self, *flags):
         return self.script("waits", "status/waits.py", *flags)
@@ -786,7 +801,8 @@ def record(s, a):
            s.cmd("status/status.py", "render"),
            *(compose_plan(s, e, ["D<m>"], a.go, a.lead, None) if a.compose else []),
            s.cmd("epics/overlap.py"), s.cmd("queue/next.py"),
-           f"status/waits.py {s.release} --skip <the next item>{' --new' if a.new else ''}")
+           f"status/waits.py {s.release} --skip <the next item>{' --new' if a.new else ''}",
+           s.cmd("status/sync.py", "--checkpoint", "owner") if a.decider == "you" else None)
     for f in a.fact:
         s.script("fact", "queue/item.py", "--fact", a.item, f, wrote=f"a note of {a.item}")
     ident = s.script("decision", "queue/item.py", *args).strip().split("\n")[-1]
@@ -817,7 +833,35 @@ def record(s, a):
     nxt = s.script("next", "queue/next.py")
     skip = next_id(nxt)
     w = s.waits(*(["--skip", skip] if skip else []), *new)
-    emit(ready, next_line(nxt, a.text), news_blocks(s.folder), roll_line(s.release, s.folder), w)
+    news, roll = news_blocks(s.folder), roll_line(s.release, s.folder)
+    ck, failed = checkpoint(s, ident) if a.decider == "you" else ("", False)
+    emit(ready, next_line(nxt, a.text), news, roll, ck, w)
+    if failed:
+        sys.exit(1)
+
+
+def checkpoint(s, ident):
+    """The checkpoint of a decision of the owner (D74): the last write of record --decider you, one
+    commit of the release folder with the subject "docs(plan): <release> D<n> recorded", made by
+    status/sync.py --checkpoint owner (lib/status.py sync_commit: under the lock, by the path of
+    the folder only; a running milestone does not stop it). Returns (line, failed): the line
+    "checkpoint: <n> file(s), <short sha>" ("checkpoint: nothing to commit" when the folder has no
+    change), or "" and True after the two stop lines of a commit that git refused (the rest to run:
+    status/sync.py <release> --checkpoint owner); the record stays written."""
+    s.i += 1
+    msg = f"docs(plan): {s.release} {ident} recorded"
+    r = subprocess.run([sys.executable, "-I", str(C.SCRIPTS / "status" / "sync.py"), s.release,
+                        "--checkpoint", "owner", "-m", msg, "--owner", s.owner, "--root", str(s.root)],
+                       stdin=subprocess.DEVNULL, capture_output=True, text=True)
+    if r.returncode:
+        s.stop_lines("checkpoint", last_line(r), s.cmd("status/sync.py", "--checkpoint", "owner"))
+        return "", True
+    if r.stderr.strip():
+        sys.stderr.write(r.stderr)
+    s.ran("the checkpoint commit")
+    out = (r.stdout.strip().splitlines() or [""])[-1]
+    return (out.replace("synced:", "checkpoint:", 1) if out.startswith("synced:")
+            else "checkpoint: nothing to commit"), False
 
 
 def next_stub(own, folder):
@@ -1067,7 +1111,7 @@ def handoff(s, a):
     msg = f"docs(plan): {s.release} handoff of the lead"
     s.plan(*[s.cmd("queue/item.py", "--fact", q, x) for q, x in facts],
            s.cmd("queue/next.py"), s.cmd("status/waits.py", "--held"), s.cmd("status/waits.py"),
-           f"the handoff {path}, by hand", s.cmd("status/sync.py", "-m", msg),
+           f"the handoff {path}, by hand", s.cmd("status/sync.py", "--checkpoint", "handoff", "-m", msg),
            f"{roll_script()} --handoff {path}" if a.roll else None)
     for q, x in facts:
         s.script("fact", "queue/item.py", "--fact", q, x, wrote=f"a note of {q}")
@@ -1083,7 +1127,7 @@ def handoff(s, a):
             raise Stop(f"{path} reads back different from what was written")
 
     s.own_step("handoff", write, wrote=f"the handoff {path}")
-    sync = s.script("sync", "status/sync.py", "-m", msg, wrote="the sync commit")
+    sync = s.script("sync", "status/sync.py", "--checkpoint", "handoff", "-m", msg, wrote="the sync commit")
     emit(str(path), sync, w)
     if not a.roll:
         return

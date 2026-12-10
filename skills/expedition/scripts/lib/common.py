@@ -46,12 +46,17 @@ RENDER_IGNORES = (".ai/plans/*/*/status/index.html", ".ai/plans/*/*/status/data/
 # A release also has status/src/, the copies of board/src/ that its dashboard page loads (D15): a
 # render too. The line is written with page_src=True, by the scripts that write the page.
 PAGE_SRC_IGNORE = ".ai/plans/*/*/status/src/"
+# The words of status/sync.py --checkpoint (D74): the checkpoints a session makes by itself. A sync
+# with one of them commits while a milestone runs; a sync without one does not.
+CHECKPOINTS = ("handoff", "roll-over", "refused-merge", "owner")
 # The subjects of the plan commits the scripts make (hand_commits counts the others): the commit of
 # a sprints/mark.py verb (the launch commit, the fallback commit of the merge, an epic made done),
-# of status/status.py when an epic becomes done, of lead/step.py handoff and of a plain
-# status/sync.py (a roll over). {release} is the escaped release name.
+# of status/status.py when an epic becomes done, of lead/step.py handoff, of lead/step.py record
+# with --decider you ("D<n> recorded", D74), of a plain status/sync.py and of status/sync.py
+# --checkpoint ("sync (<word>)", D74). {release} is the escaped release name.
 SCRIPT_SUBJECT = (r"^docs\(plan\): {release} (sync before \S+ launch|\S+ (launch|wait|resume|merge|stop)"
-                  r"|(milestone|task) \S+ .+|handoff of the lead|sync)$")
+                  r"|(milestone|task) \S+ .+|handoff of the lead|D\d+ recorded|sync"
+                  r"|sync \((" + "|".join(CHECKPOINTS) + r")\))$")
 
 
 class Parser(argparse.ArgumentParser):

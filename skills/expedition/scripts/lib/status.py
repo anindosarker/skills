@@ -484,10 +484,26 @@ def sync_commit(root, folder, message, why=""):
     (lib/common.py commit_tree; why is the one line of a git failure, lib/common.py git_failed). The caller
     holds the lock (lib/common.py lock_file). Removes the list status/data/.pending that an older
     script left after a failed commit: its files are under the folder too. Returns False when
-    there was nothing to commit."""
+    there was nothing to commit. It commits at every call: the rule of the checkpoints (D74), no
+    commit while a milestone runs, is in status/sync.py, which calls running first."""
     done = C.commit_tree(root, folder, message, why)
     (folder / PENDING).unlink(missing_ok=True)
     return done
+
+
+def running(folder):
+    """The ids of the milestones that run (D74): their stored status is "in progress". [] for a
+    release without status.json."""
+    return [m["id"] for m in (load(folder) or {}).get("milestones", []) if m.get("status") == "in progress"]
+
+
+def open_files(root, folder):
+    """The count of the changed, new and removed files under the release folder that git does not
+    ignore: what the next checkpoint commits. 0 when git cannot read the folder."""
+    repo, (where,) = C.plan_repo(root, [folder])
+    r = subprocess.run(["git", "-C", str(repo), "status", "--porcelain", "--untracked-files=all", "--", where],
+                       capture_output=True, text=True)
+    return 0 if r.returncode else len([l for l in r.stdout.splitlines() if l.strip()])
 
 
 def merge_sync(root, folder, key, sha, message):
