@@ -14,9 +14,9 @@ Filled messages in the shapes of [../templates/epic-messages.md](../templates/ep
 - B. `compose delegate`: plan and start.
 ```
 
-## Epic ready, with the Waits for you line
+## Epic ready, with the Waits for you list
 
-In a release of format 2.2: D65 is held until Q80, and task 27-06 waits for the owner's look.
+In a release of format 2.2: D65 is held until Q80, and task 27-06 waits for the owner's look. The links are the paths of the example release on the owner's machine.
 
 ```Markdown
 **Epic ready: E12**
@@ -27,7 +27,11 @@ In a release of format 2.2: D65 is held until Q80, and task 27-06 waits for the 
 - A. `compose`: plan.
 - B. `compose delegate`: plan and start.
 
-Waits for you: D63 ready: compose · D64 ready: compose · 27-06: your look · Held: D65
+Waits for you:
+- [D63](file:///Users/owner/shop/.ai/plans/v1.0.x/owner/decisions/D63-sidebar-menu-scrolls-above-a-fixed-footer.md): compose
+- [D64](file:///Users/owner/shop/.ai/plans/v1.0.x/owner/decisions/D64-billing-is-its-own-sidebar-section-with-three-pages.md): compose
+- [27-06](file:///Users/owner/shop/.ai/plans/v1.0.x/owner/plan/specs/27-sidebar/tasks/06-menu-keeps-blur.md), your look: the blur strength looks right against the page.
+- Held: [D65](file:///Users/owner/shop/.ai/plans/v1.0.x/owner/decisions/D65-sidebar-header-shows-the-team-name.md)
 ```
 
 ## Epic ready, with a blocked decision

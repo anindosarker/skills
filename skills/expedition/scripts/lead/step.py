@@ -31,7 +31,7 @@ writing nothing, when the file has no "## Details" or no "## Options:" section: 
 stdin. The verb keeps no copy of a post and prints no diff: the lead writes the diff in chat from
 its edit. --text prints the heading line "# Q<n>. <title>" and the two sections of the file after
 the path (the owner's word restate). Prints the Q id and the path of the item file on one line, the item with
---text, the roll over line when it is due, the Waits for you line.
+--text, the roll over line when it is due, the Waits for you list.
 
 record: queue/item.py --fact for each --fact; queue/item.py D "<title>" --source Q<n> with the
 option, the decider and --new-round when given (the first decision of a triage); writes the body of
@@ -51,15 +51,15 @@ same title (a second run after a stop); a second decision of an item takes anoth
 --decider takes you or lead only: queue/item.py D --source refuses agent. Prints the D id and the
 path of the decision file on one line, the blocks of epics/overlap.py, the Next line, the roll
 over line when it is due, with --decider you the line "checkpoint: <n> file(s), <short sha>"
-("checkpoint: nothing to commit" when the release folder has no change), the Waits for you line.
+("checkpoint: nothing to commit" when the release folder has no change), the Waits for you list.
 
 The roll over line (D51, D72), from post, record, compose, go, done (not with --news) and start,
-directly before the Waits for you line (record --decider you: directly before the checkpoint line,
-which comes directly before the Waits for you line): the session of the lead is the id in
+directly before the Waits for you list (record --decider you: directly before the checkpoint line,
+which comes directly before the Waits for you list): the session of the lead is the id in
 CLAUDE_CODE_SESSION_ID, else "session" of the lead entry of the release in the registry (key
 "lead", "releases" -> "<release>"; the file EXPEDITION_REGISTRY, else
 ~/.claude/expedition-runners.json). Its size is the context of its last request (lib/sessions.py).
-Over the limit, one line directly before the Waits for you line (record --decider you: before the
+Over the limit, one line directly before the Waits for you list (record --decider you: before the
 checkpoint line): "Roll over due: <size in full thousands>k. Say roll over, or go on." With items
 in talk (to-do items whose file has "## Details": posted and not closed) the line names their count
 (D54): "Roll over due: 210k, 2 items in talk. Say roll over, or go on." ("1 item in talk"). The limit
@@ -82,13 +82,13 @@ handoff (D51): queue/item.py --fact Q<n> "<text>" for each --fact "Q<n>: <text>"
 item in talk, before the conversation is cleared); writes run/handoffs/handoff-<YYYY-MM-DD>-<HHMM>.md
 (reference/formats.md, Handoff) with "## State" (the four bullets Stage, Next, Runner, Writer from
 status/report.py, queue/next.py, the registry and this session; the epics in progress or blocked;
-the items in talk, posted and to-do; the held block; the Waits for you line), "## From the lead"
+the items in talk, posted and to-do; the held block; the Waits for you list), "## From the lead"
 (stdin, unchanged; left out when stdin is empty), "## Next steps", "## References" and "## Starter
 prompt" (the voice line EXPEDITION_VOICE, default /caveman:ultracave, set empty for none; then
 "/expedition discuss <release>" with the sentence that says to read reference/discuss.md and run
 start --handoff <path> in the same turn); status/sync.py --checkpoint handoff (a commit also while a
 milestone runs). Prints the path on its first line, the
-line of the sync, the Waits for you line. With --roll it then runs the roll over script with
+line of the sync, the Waits for you list. With --roll it then runs the roll over script with
 --handoff <path> and prints its output: EXPEDITION_ROLLOVER_SH, else scripts/rollover.sh of the
 skill roll-over beside this skill. No such script: one line that says to use the roll-over skill
 with the handoff; exit 0. Exit 3 of the script (not in a tmux pane): its output only, which says
@@ -110,7 +110,7 @@ puts the line of the watcher at the end of its second stop line. Then status/wai
 queue/next.py, status/waits.py.
 Prints the text of the handoff (--handoff), the line of the send, the line of the watcher, the
 held block, the Next line with the text of the item (as with --text), the roll over line when it
-is due, the Waits for you line.
+is due, the Waits for you list.
 A --handoff path that is not a file stops the verb before anything is sent; exit 1. It does not
 read the stage file: the lead reads reference/discuss.md in the same turn.
 
@@ -119,12 +119,12 @@ run/runner.sh fork <release> E<n> "<D ids>" --from <lead>; status/waits.py. With
 epic is the next epic stub (the epic file with no row, which run/go.py wrote ahead), else the
 number after the highest epic file. Prints "Epic set: E<n>", one line "- D<n> <title>" for each
 decision, the line of runner.sh fork (the spec writer window) without its line "nudge watcher
-running", the roll over line when it is due, the Waits for you line.
+running", the roll over line when it is due, the Waits for you list.
 
 go: run/go.py E<n> --from <lead>; queue/next.py; status/waits.py. Prints the line of run/go.py
 (without "; ran: ...; skipped: none" when no step was skipped; a failed step stops the verb),
 "Started: E<n>, specs <numbers>, <count> milestones", "Next:", the roll over line when it is due,
-the Waits for you line.
+the Waits for you list.
 
 done: reads the status of each milestone of the epic (status/data/status.json) and the lines under
 "## Attention" and "## Notes" of their trackers; queue/next.py; epics/overlap.py;
@@ -132,7 +132,7 @@ status/waits.py --held; status/waits.py --new. Prints "E<n>: done" (or "E<n>: bl
 --blocked, for a BLOCKED line), one line for each milestone with its status and its merge commit,
 the tracker lines (the lines under "## Attention", and one line "Notes: <count>, <tracker path>" for
 each tracker with lines under "## Notes", in place of those lines), "Next:", the blocks of epics/overlap.py, the held block, the roll over line when it is due (not
-with --news), the Waits for you line and its "new:" lines, and one "Push:" line: "<release>: E<n> done" (or blocked) and each "new:"
+with --news), the Waits for you list and its "new:" lines, and one "Push:" line: "<release>: E<n> done" (or blocked) and each "new:"
 entry joined by " · ", under 200 characters (the text after "Push: "), ending with "· more in
 chat" when a part does not fit. The lead sends the push with its own tool; the script sends nothing.
 With --news (the runner, when every milestone of the epic has merged; D51) it prints the same and
@@ -141,12 +141,12 @@ error: a blocked run still wakes the lead with a BLOCKED line.
 
 The news (D51): status/data/news.json holds {"entries": [{"time", "epic", "lines"}]}; "lines" are
 the lines of the report of done --news: the head line, the milestone lines, the tracker lines, the
-blocks of epics/overlap.py and the held block (not the Next line, the Waits for you line or the
+blocks of epics/overlap.py and the held block (not the Next line, the Waits for you list or the
 Push line). The file is local, git-ignored by the status/data/* line of .gitignore. It is read,
 changed and written under the release's write lock (status/data/.ids.lock), because the runner
 and the lead write it from two sessions. post, record, compose, go and start print each entry as
 one block, "News:" on a line and then its lines, the older first, after their own lines and
-before the Waits for you line (before the roll over line), and remove the entries they
+before the Waits for you list (before the roll over line), and remove the entries they
 printed: an entry is printed one time. news prints the entries the same way and removes them;
 with none it prints "News: none". news --add "<text>" (D54) stores one entry of its own, each line
 of each --add a line of it ({"time", "lines"}, no "epic"), prints "News stored: <path>", and prints
@@ -156,7 +156,7 @@ from start. done without --news stores nothing.
 --full (post, record, compose, go, done) prints the output as before D54: the id and the path on
 two lines, the line "nudge watcher running", the parts ran: and skipped: of the line of run/go.py,
 the lines under "## Notes" of a tracker. The roll over line, the Next line, a News: block and the
-Waits for you line are the same with and without it.
+Waits for you list are the same with and without it.
 
 The Next line (D50), the same for record, go and done: "Next: none" when no item is to-do; "Next:
 <path>" and the text of the item below it when its file has no "## Details" (the item was never
@@ -164,8 +164,9 @@ posted, and the lead needs its notes to post it); else one line "Next: <path> <t
 discussion)", with the text of the item below it only with --text (a lead that starts fresh).
 
 --new is given to status/waits.py in a turn the owner did not start; done always uses it. The
-Waits for you line is what status/waits.py prints, unchanged, at the end of the output; when it
-prints nothing, the verb prints no such line.
+Waits for you list is every line status/waits.py prints, unchanged, at the end of the output (its
+"new:" lines keep the short form with no link, and done builds its Push line from them); when it
+prints nothing, the verb prints no list.
 
 A step that fails stops the verb with one line "<verb> stopped at step <i> (<name>): <the error
 of the script>", then one line "Written already: <what>. The rest, in order: <the command of
@@ -549,7 +550,7 @@ def add_news(folder, epic, lines):
 def news_blocks(folder):
     """The stored entries as "News:" blocks, the older first, and removes them: "" when none.
     Any error (a file that cannot be read or written, a bad entry) gives one warning on stderr and
-    "": the verb has done its steps and still prints its own lines and the Waits for you line."""
+    "": the verb has done its steps and still prints its own lines and the Waits for you list."""
     try:
         if not (folder / NEWS_FILE).is_file():
             return ""
