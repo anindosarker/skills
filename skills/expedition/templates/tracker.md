@@ -7,4 +7,4 @@ Example of a filled file: ../example/v1.0.x/owner/run/trackers/27-sidebar-menus-
 
 Branch `[branch]`, worktree [name]
 Checks:
-- Check: [name], `[command]` at [commit]: [pass | fail]
+- Check: [name], `[command]`: [pass | fail]
