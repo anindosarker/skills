@@ -98,6 +98,7 @@ One kind of spec, three levels, one home each. The filled shape: [../example/v1.
 - New work is always the same three additions, made by one command, `plan/milestone.py add`: the next module, one or more task files, a milestone. Numbers only go up.
 - Each piece of work is its own milestone and is built at the same time as the others. `Depends on` is written only where two of them touch the same thing.
 - A Verification line is a fact that can be seen when the task is done. A plain line: the builder checks it. `Browser:` the builder checks it in a browser. `Owner:` the owner checks it himself, and no agent opens a browser for it. Lint, type-check and build are never listed.
+  - The text of an `Owner:` box says where to look (the address of the page, a pull request, a file), the steps, and what the owner must see there: the Waits for you list shows this text to the owner word for word, as the look line of the task ([formats.md](formats.md), Waits for you list). Example: `- [ ] Owner: http://localhost:3000/settings, close the sidebar: the toast closes after five seconds.`
 - A spec takes new modules, tasks and milestones, also when it is `done`; it is then `in progress` again until the new milestone has merged. Later work on the same subject goes into the same spec.
 
 ## Cutting an epic into specs
