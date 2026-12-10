@@ -7,7 +7,7 @@
 - Item file
 - Settled list
 - Progress reply and reports
-- Waits for you line
+- Waits for you list
 - decisions.md
 - Decision file
 - Epic file
@@ -142,7 +142,7 @@ Name one to reopen it.
 
 ## Progress reply and reports
 
-- On `progress` (or "status") the session, lead or runner, runs `status/progress.py <release>`. No warning and nothing the session knows to be wrong: it replies with the output unchanged and nothing else. Otherwise it checks, corrects the source (`status/status.py` or `sprints/mark.py`), runs the script again and replies with that output. Only when no file field can hold the truth does it correct the block text itself, in the same format. The owner sees one block, no added line, apart from the Waits for you line under it (Waits for you line). When the block says a milestone waits on the lead, the lead does that work in the same turn, after the block. Example output:
+- On `progress` (or "status") the session, lead or runner, runs `status/progress.py <release>`. No warning and nothing the session knows to be wrong: it replies with the output unchanged and nothing else. Otherwise it checks, corrects the source (`status/status.py` or `sprints/mark.py`), runs the script again and replies with that output. Only when no file field can hold the truth does it correct the block text itself, in the same format. The owner sees one block, no added line, apart from the Waits for you list under it (Waits for you list). When the block says a milestone waits on the lead, the lead does that work in the same turn, after the block. Example output:
 
   ```
   **E12** · Specs 6/12
@@ -155,31 +155,45 @@ Name one to reopen it.
   `Running` lists each spec with a milestone running, including a spec that is being retried or fixed. `Blocked` lists only work that has stopped, with the run's own reason and who it waits on (`waits on the owner: ...` or `waits on the lead: ...`).
 - Reporting on epic work (after a regroup, an added fix, a note to the runner, a release check): the default report is that same progress block, followed by the settled list (Settled list, above) when run items were settled. Add a plain sentence only when the block cannot show what was done or what the owner has to do. No commit id, sprint number, file path or script leftover; a leftover is fixed, or filed as a queue item when it needs a decision. A reply to a skill-update prompt keeps the form that prompt asks for.
 
-## Waits for you line
+## Waits for you list
 
-The last line of every message of the lead to the owner: `status/waits.py <release>` prints it from the rows of the dashboard data, built at each call, so it is never older than the files. The line of a message is the one the last plan command of the turn printed: each verb of `lead/step.py` ends its output with it. A turn that ran no plan command repeats the line of the turn before, unchanged, and makes no call. The first turn of a session gets the line and the held block in the call that reads the queue; a turn another session started makes its one call with `--new`, alone or through a verb. Never edit the line. When the lead calls it and when it pushes: [discuss.md](discuss.md), Discussing items, Waits for you line, and Epics, Push.
+The last lines of every message of the lead to the owner: `status/waits.py <release>` prints the list from the rows of the dashboard data, built at each call, so it is never older than the files. The list of a message is the one the last plan command of the turn printed: each verb of `lead/step.py` ends its output with it. A turn that ran no plan command repeats the list of the turn before, unchanged, and makes no call. The first turn of a session gets the list and the held block in the call that reads the queue; a turn another session started makes its one call with `--new`, alone or through a verb. The lead copies every line of the list, unchanged. When the lead calls it and when it pushes: [discuss.md](discuss.md), Discussing items, Waits for you list, and Epics, Push.
 
 ```
-Waits for you: E3 planned: delegate · D14 ready: compose · 05-04: your look · Held: D9
+Waits for you:
+- [E3](file:///…/plan/epics/E3.md): delegate
+- [D14](file:///…/decisions/D14-….md): compose
+- [D15](file:///…/decisions/D15-….md): hold over, compose
+- [05-04](file:///…/plan/specs/05-…/tasks/04-….md), your look: http://localhost:3000/settings, close the sidebar: the toast closes after five seconds.
+- [05-toast-timer](file:///…/run/trackers/05-toast-timer-tracker.md): <the reason>
+- [Q18](file:///…/queue/Q18-….md): 1, 2 or 3
+- [Q19](file:///…/queue/Q19-….md): record it
+- Held: [D9](file:///…/decisions/D9-….md), [D16](file:///…/decisions/D16-….md)
 ```
 
-- The line is `Waits for you: `, then one entry per row that waits, joined by ` · `: epics, decisions, tasks, milestones, queue items, and inside a kind in the order of the numbers.
+- The first line is `Waits for you:`, then one line per row that waits: epics, decisions, tasks, milestones, queue items, and inside a kind in the order of the numbers. The `Held:` line is the last.
+- The id of each line is a link that opens its file: `<url>` is the absolute path of the file as a `file://` address, so a space in a path is `%20`. A row whose file is not found gets its id with no link. After the id comes only the answer that is expected; no title is in the list.
 
-  | Row | Entry |
-  |---|---|
-  | epic, `blocked`, turn `you` (planned, waits for `delegate`) | `E3 planned: delegate` |
-  | decision of the owner, ready, no hold | `D14 ready: compose` |
-  | decision of the owner, ready, a hold that is over | `D14: hold over, ready: compose` |
-  | task, turn `you` (waits for the owner's look) | `05-04: your look` |
-  | milestone, turn `you`, and none of its tasks has an entry | `<label>: <the reason>`, without a leading `owner: ` |
-  | queue item, turn `you` (its options are written, it waits for the owner's word) | `Q18: record it` |
+  | Row | Line | The link opens |
+  |---|---|---|
+  | epic, `blocked`, turn `you` (planned, waits for `delegate`) | `- [E3](<url>): delegate` | the epic file |
+  | decision of the owner, ready, no hold | `- [D14](<url>): compose` | the decision file |
+  | decision of the owner, ready, a hold that is over | `- [D15](<url>): hold over, compose` | the decision file |
+  | task, turn `you` (waits for the owner's look) | `- [05-04](<url>), your look: <text>` | the task file |
+  | milestone, turn `you`, and none of its tasks has a line | `- [<label>](<url>): <the reason>`, without a leading `owner: ` | the tracker of the milestone |
+  | queue item, turn `you` (its options are written, it waits for the owner's word) | `- [Q18](<url>): <answer>` | the item file |
+  | held decisions | `- Held: [D9](<url>), [D16](<url>)`, the last line | each decision file |
+
+- The answer of a queue item comes from the numbered options under `## Options:` of its item file: one option, or none, `record it`; two options `1 or 2`; three or more, the numbers joined by `, ` and the last one by ` or `, for example `1, 2 or 3`.
+- The text of a look line is the text of each open `Owner:` box of the task file (`- [ ] Owner: <text>`), without the word `Owner:`, in the order of the file, joined by one space. A task with no such text gets `- [05-04](<url>): your look`. How to write that text: [plan.md](plan.md), Modules, tasks, milestones, the `Owner:` box.
+- Each line also has a short form, with no link: `E3 planned: delegate`, `D14 ready: compose`, `D14: hold over, ready: compose`, `05-04: your look`, `<label>: <the reason>`, `Q18: record it`. The `new:` lines of `--new` and the push use it, and the keys are made from it.
 
 - Ready: the decision is `to-do`, has no `epic` line and no row in the table of an epic file, and has no hold or a hold that is over ([../board/README.md](../board/README.md), the field `ready`).
 - A ready decision has an entry only when the owner made it (`decider: you`, or a file with no `decider` line). A ready decision with `decider: lead` or `decider: agent` has none: the lead starts it ([discuss.md](discuss.md), Epics, Lead starts).
-- The last part is `Held: D9, D14`: each decision with a hold that is not over, ids only, in the order of the numbers. Absent when no decision is held. A held decision has no entry of its own.
-- No entry and nothing held: the command prints nothing, and the message has no line.
+- The `Held:` line names each decision with a hold that is not over, in the order of the numbers. Absent when no decision is held. A held decision has no line of its own.
+- No entry and nothing held: the command prints nothing, and the message has no list.
 - `--skip Q19` leaves out the entries of that id: the item the same message posts.
-- `--new` prints the line, then one line `new: <entry>` for each entry that was not in the line of the call before. A held decision is never a `new:` line. The keys of what each call printed are in `status/data/waits.json` (git-ignored); an entry that leaves the line loses its key, so a thing that waits a second time is new again.
+- `--new` prints the list, then one line `new: <entry>`, in the short form, for each entry that was not in the list of the call before. A held decision is never a `new:` line. The keys of what each call printed are in `status/data/waits.json` (git-ignored); an entry that leaves the list loses its key, so a thing that waits a second time is new again.
 - A hold is the entry of the decision in the status file (Status): `hold` is `yes`, or `until <id>` (a queue item, a decision or an epic), and `hold_reason` holds the owner's reason in words, with `hold: yes` only. A hold `until <id>` is over when `<id>` is `done` or `archived`; every other hold ends only on the owner's word. `decisions/hold.py` writes both keys; `epics/new.py` removes them from each decision it takes into an epic, and the refresh chain removes them from a decision that is no longer `to-do` or `blocked`.
 
 The held block, `status/waits.py <release> --held`: one line per held decision, its id, its title, and after a colon `until <id>` or the reason in words when there is one. A hold that is over is not in it. Nothing held: nothing printed.
@@ -396,7 +410,7 @@ Checks:
 - Copies, written on every change and never read back as the truth: the `status:` front matter line of the task, spec and epic file; the page data. `status/report.py` flags a `status:` line that differs from the JSON file. The grid is printed from the store (The grid).
 - Ids: a task is `<spec>-<number>` (`27-03`), a milestone its tracker file name without `-tracker.md` (`27-collapse-shortcut`), a spec its number, an epic `E11`. `status/status.py <release> list --status blocked` lists what waits. A stored status is never thrown away: when a milestone or task with a status is renamed or removed, or a spec loses its Deliverables link, every script stops and names the entries until the spec is restored or each entry is removed with `status/status.py <release> drop <id>`. A set that changes nothing writes nothing.
 - The file is also the data of the dashboard page: `release`, `format` (the skill version whose form the release has, written by `plan/new_release.py` and by a migration), `updated`, `statuses` (the six words, in the order above), `sprints`, `epics`, `specs`, `milestones`, `tasks`. An epic entry holds `reason`, `step`, `changed` (the time its status or its step last changed; a build that changes neither keeps it) and `decider`; a milestone entry holds `number` (its position in its spec), `section` (`2.2.<number>`) and `ref` (`<spec>.<number>`, for example `27.1`) after its name, and `sprint`, `launched`, `step` and `decider`. A filled file: [../example/v1.0.x/owner/status/data/status.json](../example/v1.0.x/owner/status/data/status.json).
-- `decisions`: one entry per decision, `D<n>`, with `round` (Decision file), `files` (the files the lead gave with `epics/overlap.py <release> D<n> --files`, kept while no spec cites the decision), and `hold` and `hold_reason` while the owner holds it (Waits for you line).
+- `decisions`: one entry per decision, `D<n>`, with `round` (Decision file), `files` (the files the lead gave with `epics/overlap.py <release> D<n> --files`, kept while no spec cites the decision), and `hold` and `hold_reason` while the owner holds it (Waits for you list).
 - The page is the dashboard page, `status/index.html`, a copy of `board/dashboard.html`, with its scripts in `status/src/` (copies of `board/src/`). It has six views: Dashboard, Queue, Epics, Milestones, Tasks and Sprints. Its data, all in `status/data/`, git-ignored and written by the scripts:
   - `status.data.js` (`window.STATUS_DATA`): the status file plus `root`, the release folder on this machine, after `updated`; read by Epics, Milestones, Tasks and Sprints, and reloaded every 2 seconds while the tab is visible. A machine path is never committed.
   - `dashboard.data.js` (`window.DASHBOARD_DATA`): one row for every queue item, decision, epic, milestone and task, with `release`, `updated`, `roots`, `sources` and `rows`; read by Dashboard and Queue. A decision row takes its status and its decider from its decision file; a `blocked` decision has the reason `Waits for E11, same file`.
@@ -457,7 +471,7 @@ A runner writes its handoff with the `write-handoff` skill. The lead's handoff i
 
   The `roll-over` skill types each line as its own message; a person pastes them one at a time.
 - The handoff of the lead (D51): `lead/step.py <release> handoff [--roll] [--fact "Q<n>: <text>"]...` writes it from the files, with the lead's block on stdin ([scripts.md](scripts.md), lead/step.py). The sections, in this order:
-  - `## State`: the four bullets above, then the epics that are `in progress` or `blocked`, the items in talk (posted and `to-do`), the held block and the Waits for you line.
+  - `## State`: the four bullets above, then the epics that are `in progress` or `blocked`, the items in talk (posted and `to-do`), the held block and the Waits for you list.
   - `## From the lead`: the block on stdin, unchanged: what only the lead knows, such as a talk that is in no item file, a lean of the owner, a gotcha, an idle agent. With nothing on stdin the section is left out.
   - `## Next steps`: the start command, then the item in talk or the next item.
   - `## References`: the release folder and the item files in talk.

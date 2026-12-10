@@ -1,7 +1,7 @@
 # Epic messages
 
 <!--
-Messages of the lead to the owner, in chat. Each shape is a default: the lead leaves it when a case needs something else, and no script reads these messages. The Waits for you line is the last line of the message, after the `Say:` block when there is one (../reference/formats.md, Waits for you line). The settled list has its own shape: ../reference/formats.md, Settled list.
+Messages of the lead to the owner, in chat. Each shape is a default: the lead leaves it when a case needs something else, and no script reads these messages. The Waits for you list is the last lines of the message, after the `Say:` block when there is one: every line `status/waits.py` printed, unchanged (../reference/formats.md, Waits for you list). The settled list has its own shape: ../reference/formats.md, Settled list.
 Example of filled messages: ../example/epic-messages.md.
 -->
 
@@ -15,6 +15,10 @@ Example of filled messages: ../example/epic-messages.md.
 **Say:**
 - A. `compose`: plan.
 - B. `compose delegate`: plan and start.
+
+Waits for you:
+- [D<n>](<file:// url of the decision file>): compose
+- [D<n>](<file:// url of the decision file>): compose
 ```
 
 ## Epic planned
