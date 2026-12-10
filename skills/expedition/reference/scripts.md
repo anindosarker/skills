@@ -45,7 +45,7 @@ For any session that is about to run a command of the skill: how to run them, th
 - `decisions/supersede.py <release> D<old> D<new>`: supersede a built decision.
 - `decisions/decider.py <release> D<n> you|lead|agent [--change]`: the decider of a decision file that has none; `--change` replaces an existing one.
 - `decisions/hold.py <release> D<n> [--until <id> | --reason "<text>" | --off]`: the owner's hold of a decision, in the status file.
-- `status/sync.py <release> [-m "<message>"] [--checkpoint handoff|roll-over|refused-merge|owner]`: one commit of every change under the release folder (the sync), at a checkpoint only (D74): while a milestone runs, a call without `--checkpoint` makes no commit. No other plan script commits by itself, except `lead/step.py record --decider you` and `handoff`, which run this command. The sync commits what the other scripts wrote.
+- `status/sync.py <release> [-m "<message>"] [--checkpoint handoff|roll-over|refused-merge|owner]`: one commit of every change under the release folder (the sync), at a checkpoint only (D74, D75): a call without `--checkpoint` makes no commit, also when no milestone is `in progress`. No other plan script commits by itself, except `lead/step.py record --decider you` and `handoff`, which run this command. The sync commits what the other scripts wrote.
 - `status/report.py <release>`: state and gaps.
 - `status/progress.py <release>`: the progress reply for the owner (formats.md, Progress reply and reports).
 - `status/waits.py <release> [--new] [--skip <id>]`, `--held`: the Waits for you line under each message of the lead, and the held block.
@@ -326,7 +326,7 @@ The steps on a window of `run/runner.sh`, `run/nudge-watch.sh` and `run/name.py`
   | Verb | Runs | Prints |
   |---|---|---|
   | `post` | `queue/item.py Q` with `--title`; `queue/item.py --fact` for each `--fact`; writes `## Details` and `## Options:` from stdin into the item file (with nothing on stdin after an edit of `Q<n>`: no write); `status/status.py render`; `status/waits.py --skip Q<n>`; reads the size of the lead session | the Q id and the path of the item file on one line, the item with `--text`, the roll over line when it is due, the Waits for you line |
-  | `record` | `queue/item.py --fact` for each `--fact`; `queue/item.py D --source Q<n>` with the option, the decider and `--new-round`; writes the body of the decision file; `epics/overlap.py D<m> --files` with `--files`; `decisions/close.py` with `--close` or `--backlog`; `status/status.py render`; the steps of `compose` with `--compose`; `epics/overlap.py`; `queue/next.py`; `status/waits.py --skip <the next item>`; reads the size of the lead session; with `--decider you`, last, the checkpoint (D74): `status/sync.py --checkpoint owner -m "docs(plan): <release> D<n> recorded"`, one commit of the release folder, also while a milestone runs; with `--decider lead` no commit | the D id and the path of the decision file on one line, the blocks of `epics/overlap.py`, the `Next:` line, the roll over line when it is due, with `--decider you` the line `checkpoint: <n> file(s), <short sha>` (`checkpoint: nothing to commit` when the release folder has no change), the Waits for you line |
+  | `record` | `queue/item.py --fact` for each `--fact`; `queue/item.py D --source Q<n>` with the option, the decider and `--new-round`; writes the body of the decision file; `epics/overlap.py D<m> --files` with `--files`; `decisions/close.py` with `--close` or `--backlog`; `status/status.py render`; the steps of `compose` with `--compose`; `epics/overlap.py`; `queue/next.py`; `status/waits.py --skip <the next item>`; reads the size of the lead session; with `--decider you`, last, the checkpoint (D74): `status/sync.py --checkpoint owner -m "docs(plan): <release> D<n> recorded"`, one commit of the release folder, whatever the statuses of the milestones; with `--decider lead` no commit | the D id and the path of the decision file on one line, the blocks of `epics/overlap.py`, the `Next:` line, the roll over line when it is due, with `--decider you` the line `checkpoint: <n> file(s), <short sha>` (`checkpoint: nothing to commit` when the release folder has no change), the Waits for you line |
   | `compose` | `epics/new.py E<n> <D ids>` (`--go` when given); `epics/new.py E<n> --note` with `--note`; `run/runner.sh fork`; `status/waits.py`; reads the size of the lead session | `Epic set: E<n>`, one line `- D<n> <title>` for each decision, the line of `run/runner.sh fork` without `nudge watcher running`, the roll over line when it is due, the Waits for you line |
   | `go` | `run/go.py E<n> --from <lead>`; `queue/next.py`; `status/waits.py`; reads the size of the lead session | the line of `run/go.py` (without `ran:` and `skipped:` when no step was skipped), `Started: E<n>, specs <numbers>, <count> milestones`, the `Next:` line, the roll over line when it is due, the Waits for you line |
   | `done` | reads the status of each milestone of the epic and the lines under `## Attention` and `## Notes` of their trackers; `queue/next.py`; `epics/overlap.py`; `status/waits.py --held`; `status/waits.py --new`; reads the size of the lead session (not with `--news`) | `E<n>: done` (`blocked` with `--blocked`), one line for each milestone with its status and its merge commit, the lines under `## Attention` of each tracker, one line `Notes: <count>, <tracker path>` for each tracker with lines under `## Notes`, the `Next:` line, the blocks of `epics/overlap.py`, the held block, the roll over line when it is due (not with `--news`), the Waits for you line and its `new:` lines, one `Push:` line; with `--news` it also stores the report as news |
@@ -451,15 +451,15 @@ The steps on a window of `run/runner.sh`, `run/nudge-watch.sh` and `run/name.py`
 ### status/sync.py
 
 - Command: `python3 -I <skill>/scripts/status/sync.py v0.<n>.x [-m "<message>"] [--checkpoint handoff|roll-over|refused-merge|owner]`
-- Does: under the `.ids.lock` lock, stages every change under the release folder (changed, new and removed files; git-ignored renders stay out) and commits it in one commit, by that path only: a change outside the folder stays uncommitted. Default subject `docs(plan): <release> sync`, with `--checkpoint` `docs(plan): <release> sync (<word>)`. Prints `synced: <n> file(s), <sha>`, or `nothing to sync` and exit 0. No other plan script commits by itself (D38), except `lead/step.py record --decider you` and `handoff`, which run this command.
-- A commit is a checkpoint (D74). A milestone runs when its status in `status/data/status.json` is `in progress`:
+- Does: under the `.ids.lock` lock, stages every change under the release folder (changed, new and removed files; git-ignored renders stay out) and commits it in one commit, by that path only: a change outside the folder stays uncommitted. Default subject `docs(plan): <release> sync (<word>)`. Prints `synced: <n> file(s), <sha>`, or `nothing to sync` and exit 0. No other plan script commits by itself (D38), except `lead/step.py record --decider you` and `handoff`, which run this command.
+- A commit is a checkpoint (D74). The command makes a commit only when the call names its checkpoint (D75); it does not read the statuses of the milestones for this:
 
-  | Call | A milestone of the release is `in progress` | No milestone is `in progress` |
-  |---|---|---|
-  | no `--checkpoint` | no commit; one line; exit 0 | one commit |
-  | `--checkpoint <word>` | one commit | one commit |
+  | Call | Commit |
+  |---|---|
+  | no `--checkpoint`, with or without `-m` | no commit; one line; exit 0 |
+  | `--checkpoint <word>`, with or without `-m` | one commit |
 
-  The one line: `no sync: a milestone runs, and the next checkpoint takes the changes (<n> file(s) open); for a handoff, a roll over, a refused merge or the owner's word: --checkpoint handoff|roll-over|refused-merge|owner`. A word after `--checkpoint` that is not one of the four is a usage error: nothing is written.
+  The one line: `no sync: this call names no checkpoint, and the next checkpoint takes the changes (<n> file(s) open); for a handoff, a roll over, a refused merge or the owner's word: --checkpoint handoff|roll-over|refused-merge|owner`. With no change in the release folder the line is `nothing to sync`. A word after `--checkpoint` that is not one of the four is a usage error: nothing is written.
 - When, the checkpoints (D74, the list of [../SKILL.md](../SKILL.md), Scripts), and who makes each:
 
   | Checkpoint | Made by | What the commit takes |
@@ -473,7 +473,7 @@ The steps on a window of `run/runner.sh`, `run/nudge-watch.sh` and `run/name.py`
   | A handoff, a roll over | the session: `lead/step.py handoff` runs `status/sync.py --checkpoint handoff`; a roll over runs `status/sync.py <release> --checkpoint roll-over` | the release folder |
   | A merge that git refused, the owner's word | the session: `status/sync.py <release> --checkpoint refused-merge` when a file under the release folder has an uncommitted change, then the merge again; `status/sync.py <release> --checkpoint owner` when the owner asks for a sync | the release folder |
 
-  The launch, the merge and an epic that becomes `done` call the commit of the sync (`lib/status.py sync_commit`), never the command, so they commit while a milestone runs. The runner's handoff rewrite at a milestone boundary makes no sync. No other point.
+  The launch, the merge and an epic that becomes `done` call the commit of the sync (`lib/status.py sync_commit`), never the command, so they commit with no checkpoint word, whatever the statuses of the milestones. The runner's handoff rewrite at a milestone boundary makes no sync. No other point.
 
 ### sprints/mark.py
 

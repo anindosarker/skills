@@ -24,17 +24,18 @@ and the hand edits of the lead. The checkpoints, and who makes each:
 The launch, the merge and an epic done call the commit of this command (lib/status.py sync_commit)
 and never the command, so the rule below does not apply to them.
 
-When a milestone of the release runs (its status in status/data/status.json is "in progress"), a
-call without --checkpoint makes no commit, prints "no sync: a milestone runs, and the next
-checkpoint takes the changes (<n> file(s) open); for a handoff, a roll over, a refused merge or
-the owner's word: --checkpoint handoff|roll-over|refused-merge|owner" and ends with exit 0. With
-no milestone in progress, or with --checkpoint, it commits. A word after --checkpoint that is not
-one of the four is a usage error: nothing is written.
+A call without --checkpoint never makes a commit (D75), also when no milestone of the release
+is in progress: it prints "no sync: this call names no checkpoint, and the next checkpoint takes
+the changes (<n> file(s) open); for a handoff, a roll over, a refused merge or the owner's word:
+--checkpoint handoff|roll-over|refused-merge|owner" and ends with exit 0, or prints "nothing to
+sync" when the release folder has no change. -m alone does not make a commit. With --checkpoint
+it commits. A word after --checkpoint that is not one of the four is a usage error: nothing is
+written.
 
 It stages the changed, new and removed files under the release folder (git-ignored renders
 stay out) and commits them by that path only, under the scripts' lock (lib/common.py
 lock_file): a change outside the folder stays uncommitted. Default message:
-"docs(plan): <release> sync", with --checkpoint "docs(plan): <release> sync (<word>)". Prints
+"docs(plan): <release> sync (<word>)". Prints
 "synced: <n> file(s), <short sha>", or "nothing to sync" and exit 0 when the folder has no change.
 """
 import fcntl
@@ -69,10 +70,9 @@ def main():
     ap = C.Parser(examples=EXAMPLES, usage=USAGE)
     ap.add_argument("release")
     ap.add_argument("-m", "--message", default="",
-                    help='the commit subject (default: "docs(plan): <release> sync", with --checkpoint '
-                         '"docs(plan): <release> sync (<word>)")')
+                    help='the commit subject of a call with --checkpoint (default: "docs(plan): <release> sync (<word>)")')
     ap.add_argument("--checkpoint", choices=C.CHECKPOINTS,
-                    help="the checkpoint of this sync: it commits while a milestone runs (D74)")
+                    help="the checkpoint of this sync: a call without it makes no commit (D74, D75)")
     ap.add_argument("--owner")
     ap.add_argument("--root", help="repository root (default: found from the cwd)")
     a = ap.parse_args()
@@ -80,17 +80,19 @@ def main():
         C.die(f"bad release '{a.release}', expected like v0.9.x")
     root, folder = C.find_folder(a.release, a.owner, a.root)
     st = C.load("lib/status")
-    default = f"docs(plan): {a.release} sync" + (f" ({a.checkpoint})" if a.checkpoint else "")
     with open(C.lock_file(folder), "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        if not a.checkpoint and st.running(folder):
+        if not a.checkpoint:
             n = st.open_files(root, folder)
             fcntl.flock(lock, fcntl.LOCK_UN)
-            print(f"no sync: a milestone runs, and the next checkpoint takes the changes ({n} file(s) open); "
+            if not n:
+                print("nothing to sync")
+                return
+            print(f"no sync: this call names no checkpoint, and the next checkpoint takes the changes ({n} file(s) open); "
                   "for a handoff, a roll over, a refused merge or the owner's word: --checkpoint "
                   + "|".join(C.CHECKPOINTS))
             return
-        made = st.sync_commit(root, folder, a.message.strip() or default)
+        made = st.sync_commit(root, folder, a.message.strip() or f"docs(plan): {a.release} sync ({a.checkpoint})")
         fcntl.flock(lock, fcntl.LOCK_UN)
     if not made:
         print("nothing to sync")
