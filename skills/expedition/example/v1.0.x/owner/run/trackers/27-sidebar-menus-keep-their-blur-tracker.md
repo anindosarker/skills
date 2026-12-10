@@ -2,10 +2,10 @@
 
 Branch `v1.0/sidebar-menus-keep-their-blur`, worktree 07
 Checks:
-- Check: reproduced on the unchanged code, headless browser run of the layout menu at 19ac3e0: fail (the blur is lost after a scroll of 40 pixels)
-- Check: the same run after the fix at b63f08d: pass
-- Check: every sidebar menu, light and dark, headless browser run at b63f08d: pass
-- Check: `git diff --stat origin/review -- apps/web/src/components/ui` at b63f08d: pass (no change)
+- Check: reproduced on the unchanged code, headless browser run of the layout menu: fail (the blur is lost after a scroll of 40 pixels)
+- Check: the same run after the fix: pass
+- Check: every sidebar menu, light and dark, headless browser run: pass
+- Check: `git diff --stat origin/review -- apps/web/src/components/ui`: pass (no change)
 
 ## Attention
 
