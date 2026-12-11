@@ -1,7 +1,7 @@
 ---
 name: expedition
 description: Runs long, multi-part work as a release of four stages (discuss, plan, run, triage) in a versioned release folder, in epics of decisions run by a separate runner session, with one decision file per decision, one item file per queue item, spec folders with modules, task files and milestones, and one status file. Use when the user runs /expedition. Not for small or single-session tasks.
-argument-hint: "<discuss|plan|run|triage> [release, e.g. v0.5.x]"
+argument-hint: "<discuss|plan|run|triage|learn> [release, e.g. v0.5.x]"
 disable-model-invocation: true
 metadata:
   version: "2.2"
@@ -13,6 +13,8 @@ allowed-tools: Bash(python3 -I ${CLAUDE_SKILL_DIR}/scripts/plan/process.py *)
 Expedition runs work that does not fit one session as a release: decisions are made in conversation, planned as specs, and built by a second session while the conversation goes on.
 
 Requires: tmux or the Orca app, the `claude` command, python3.
+
+Learn: the argument `learn` (`/expedition learn`) is not a stage. The session teaches the user the skill in four short lessons, from `README.md`, the files of `docs/` and the example release, and waits for an answer after each lesson. Read [reference/learn.md](reference/learn.md) whole and follow it; then stop reading this file. The rules for a release do not apply to this session: the Voice rule, the session name, the process file printed below, the First run question, and the plan scripts. It writes no file and works in a project with no `.ai/plans/` folder.
 
 Voice: every session of a release (lead, runner, spec writer) speaks in the `caveman:ultracave` voice in chat from its first turn, and keeps that voice for the whole session, also after a roll over. A session cannot load that skill by itself; a typed `/caveman:ultracave` sets it. `run/runner.sh start`, `fork` and `resume` type it into each new or resumed runner and spec writer window, and the lead's starter prompt in a handoff begins with it ([reference/formats.md](reference/formats.md), Handoff). Plan files, commits and the lines typed to another session stay in plain prose.
 

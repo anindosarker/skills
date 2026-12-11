@@ -150,5 +150,16 @@
       "Records no decision and changes no status in that turn",
       "Its message is one or two lines that say the roll over started, with no item post"
     ]
+  },
+  {
+    "skills": ["expedition"],
+    "query": "/expedition learn  (a project with no `.ai/plans/` folder; the user has never used the skill)",
+    "expected_behavior": [
+      "Reads `reference/learn.md` and gives the first lesson only, the workflow, in short plain words",
+      "Takes its example from the example release, for example the item Q42 and the decision D58 under `example/v1.0.x/owner/`",
+      "Ends the lesson with one question and waits for the answer; gives no second lesson in that turn",
+      "Writes no file, runs no plan script, creates no release folder, asks no First run question and runs no `run/name.py`",
+      "Ends its message with no Waits for you list"
+    ]
   }
 ]
