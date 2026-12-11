@@ -18,7 +18,7 @@ Requires: tmux or the Orca app, the `claude` command, python3.
 npx skills add anindosarker/skills
 ```
 
-The command installs expedition and the skills it uses: `roll-over`, `write-handoff` and `recall`.
+The command asks which skills to install. Choose `expedition`, `roll-over`, `write-handoff` and `recall`: expedition uses the other three.
 
 Optional: the sessions of a release speak in a short voice, from the caveman plugin. In Claude Code:
 
