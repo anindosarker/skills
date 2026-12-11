@@ -64,8 +64,9 @@
 #     [{"name", "kind": "runner" | "fork", "epic": "E<n>" | "", "live": true | false}]};
 #     one session per entry of the release folder that is not stopped (spec 24: an entry of a
 #     release of the same name in another project is not one); live: its window exists and its
-#     pane runs a program that is not a shell; epic: of a fork the E<n> at the end of its name
-#     (Exp-2.1-E11, the old form "v2.1.x specs E11"), of a runner "";
+#     pane runs a program that is not a shell; epic: of a fork the E<n> at the end of its name,
+#     or before its "-<k>" (Exp-2.1-E11, Exp-2.1-E11-2, the old form "v2.1.x specs E11"), of a
+#     runner "";
 #   - when a file under queue/, decisions/ or plan/, or status/data/status.json, is newer than
 #     status/data/dashboard.data.js (a hand edit, a merge, a checkout), it runs
 #     "status/status.py <release> render" in the entry's folder and logs one line. A render that
@@ -728,7 +729,7 @@ for name, e in sorted(entries.items()):
         if x["release"] != release or not S.same_folder(x, release, os.path.realpath(folder)):
             continue
         kind = x.get("kind", "runner")
-        m = re.search(r"(E\d+)$", n) if kind == "fork" else None
+        m = re.search(r"(E\d+)(?:-\d+)?$", n) if kind == "fork" else None
         sessions.append({"name": n, "kind": kind, "epic": m.group(1) if m else "", "live": live(x)})
     data = {"written": time.strftime("%Y-%m-%d %H:%M:%S"), "period": period, "sessions": sessions}
     out = folder / "status" / "data" / "live.data.js"

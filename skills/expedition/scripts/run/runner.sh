@@ -50,8 +50,8 @@
 # every link resolved (release_folder of scripts/lib/sessions.py); --cwd does not change it. start,
 # send, stop, resume, fork, adopt and list <release> act only on the entries of that release folder
 # (same_folder of scripts/lib/sessions.py): an entry with the field "folder" belongs to that folder;
-# an entry written before that field belongs to the release folder found from its "cwd", and, when
-# none is found there, to its release name, as before. A command that finds no runner of its release
+# an entry with no field "folder" belongs to the release folder found from its "cwd", and, when
+# none is found there, to its release name. A command that finds no runner of its release
 # folder stops with one line that names the folder, and types into no window. A new runner or fork
 # entry, and the lead entry, get the field "folder". A window name is still used one time only: the
 # next runner number counts every entry of the release, of every project.
@@ -244,12 +244,17 @@ elif op == "lead":
         folders = dict(old.get("folders")) if isinstance(old.get("folders"), dict) else {}
         n = name
         if not n:
+            # No name given: the recorded name of this release folder only (same_folder of
+            # lib/sessions.py); the lead of a release of the same name in another release folder
+            # never gives its name; none: an empty name.
             mine = folders.get(folder) if folder else None
             if not isinstance(mine, dict):
-                mine = rels.get(rel) if rel else None
-                if isinstance(mine, dict) and mine.get("folder") and mine.get("folder") != folder:
-                    mine = None  # the lead of a release of the same name in another release folder
-            n = mine.get("name", "") if isinstance(mine, dict) else old.get("name", "")
+                S = lib()
+                cand = rels.get(rel) if rel else None
+                if not isinstance(cand, dict):
+                    cand = {k: v for k, v in old.items() if k not in ("releases", "folders")}
+                mine = cand if cand and S.same_folder(cand, rel, folder) else None
+            n = mine.get("name", "") if isinstance(mine, dict) else ""
         entry = {"tmux": new.get("tmux", ""), "pane": new.get("pane", ""), "session": new.get("session", ""), "name": n}
         if new.get("cwd"):
             entry["cwd"] = new["cwd"]
@@ -412,9 +417,11 @@ no_runner() {
 
 # resolve_name <release | window name>: the registry entry a command acts on. A release: the
 # newest runner of the release folder of the call (reg newest); none: no_runner stops the command.
-# A window name of the older form "<release> specs E<n>" with no entry: the fork entry of that
-# release folder and epic under its default name, so a caller that still names the old form finds
-# it. Any other name: as given.
+# A window name of the older form "<release> specs E<n>" (the address run/go.py stops a spec writer
+# by): its entry when that belongs to the release folder of the call; else the fork entry of that
+# release folder and epic under its default name (reg fork); else, when the entry belongs to another
+# release folder, one line that names the release folder of the call, and nothing is typed or
+# stopped. Any other name: as given.
 resolve_name() {
   if [[ "$1" =~ ^v[0-9]+\.[0-9]+\.x$ ]]; then
     local best
@@ -423,11 +430,17 @@ resolve_name() {
     [ -n "$best" ] || no_runner "$1"
     echo "$best"; return
   fi
-  if [ -z "$(reg field "$1" uuid)" ] && [[ "$1" =~ ^(v[0-9]+\.[0-9]+\.x)\ specs\ (E[0-9]+)$ ]]; then
-    local hit
-    find_release_folder "${BASH_REMATCH[1]}"
-    hit="$(reg fork "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "$RELEASE_FOLDER")"
-    if [ -n "$hit" ]; then echo "$hit"; return; fi
+  if [[ "$1" =~ ^(v[0-9]+\.[0-9]+\.x)\ specs\ (E[0-9]+)$ ]]; then
+    local hit owner rel="${BASH_REMATCH[1]}" epic="${BASH_REMATCH[2]}"
+    find_release_folder "$rel"
+    owner="$(reg owner "$1" "$rel" "$RELEASE_FOLDER")"
+    if [ -z "$(reg field "$1" uuid)" ] || [ "$owner" != mine ]; then
+      hit="$(reg fork "$rel" "$epic" "$RELEASE_FOLDER")"
+      if [ -n "$hit" ]; then echo "$hit"; return; fi
+      if [ -n "$owner" ] && [ "$owner" != mine ]; then
+        die "no spec writer of $rel $epic in the release folder ${RELEASE_FOLDER:-of the call}; \"$1\" is the entry of ${owner#other }, another release folder; nothing typed or stopped. Run the command from the project of the release"
+      fi
+    fi
   fi
   echo "$1"
 }

@@ -40,7 +40,7 @@ both paths give the same release folder.
   lib/common.py; when the owner found is not a folder of this release, its one owner folder);
   "" when none is found. Never stops the caller and prints nothing.
 - entry_folder(entry, release=None): the release folder of a registry entry: its field "folder";
-  an entry written before that field (no "folder") gives release_folder(its "release", else
+  an entry with no field "folder" gives release_folder(its "release", else
   release, its "cwd"); "" when that cannot be found (no "cwd", the folder is gone, no such release
   under it).
 - same_folder(entry, release, folder): the entry belongs to a call of the release whose release
@@ -239,11 +239,10 @@ def entry_folder(entry, release=None):
 
 def same_folder(entry, release, folder):
     if not folder:
-        return True  # no release folder found from the call: the release name alone, as before
+        return True  # no release folder found from the call: the release name alone
     found = entry_folder(entry, release)
-    # An entry whose release folder cannot be found (written before the field "folder", with no
-    # "cwd" or a folder that is gone) is matched by the release name as before, so that no live
-    # session of this machine is lost by the change.
+    # An entry whose release folder cannot be found (no field "folder", and no "cwd" or a folder
+    # that is gone) is matched by its release name, so that no live session of this machine is lost.
     return not found or found == folder
 
 
