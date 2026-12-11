@@ -17,7 +17,8 @@ time limit, and prints one line "step <n> <what>: pass|fail|skip (<seconds> s)" 
                  registry of the copy has the lead entry of that window, named <code>-9.9-L, or
                  the next number (-L2, -L3) when an earlier run left a lead entry (run/name.py)
   3 item         one remark typed (a second line "second" in hello.txt), then "iterate" once the
-                 lead posted the item; an item file and a decision file with "decider: you"
+                 lead posted the item; an item file and a decision file with "decider: you". A fresh
+                 install types the words of the README: "A", then "compose delegate"
   4 spec writer  the registry of the copy has the fork entry <code>-9.9-E1, its window is alive
                  in the tool of the run, the voice line is its first typed line, and each reply
                  of its own in its transcript is of the model opus (D68)
@@ -26,7 +27,8 @@ time limit, and prints one line "step <n> <what>: pass|fail|skip (<seconds> s)" 
   6 runner       the runner entry <code>-9.9-R, its window alive, "RUN E1" in its transcript
   7 build        status.json has every milestone of E1 done; master has a merge commit;
                  hello.txt on master has the line "second"
-  8 news         status/data/news.json held an entry whose first line starts "E1: done"
+  8 news         status/data/news.json held an entry whose first line starts "E1: done"; a fresh
+                 install then types "progress" into the lead, and its reply names E1
   9 note watcher the pid file of the copy names a live nudge-watch.sh of the copy; its log has no
                  error line written during the run
  10 apart        the registry and the state folder of the live skill hold no entry and no file
@@ -600,13 +602,20 @@ A test release that scripts/dev/test_run.py of the skill runs: the script types 
         if not self.wait(f"an item file in {self.rel / 'queue'}, and the lead waiting", ITEM,
                          lambda: items() and self.lead_waits()):
             return False, ""
-        if not self.type_line("iterate", "iterate"):
+        # A fresh install types the words of the README, steps 4 and 5: the letter A of the Say:
+        # block (record it), then "compose delegate" once the lead waits again. A test copy: iterate.
+        if not self.type_line("A" if self.fresh else "iterate", "A" if self.fresh else "iterate"):
             return False, ""
         decided = lambda: [f for f in (self.rel / "decisions").glob("D*.md")
                            if re.search(r"^decider:\s*you\s*$", f.read_text(encoding="utf-8"), re.M)]
         found = self.wait(f"a decision file with 'decider: you' in {self.rel / 'decisions'}", DECISION, decided)
         if not found:
             return False, ""
+        if self.fresh:
+            if not self.wait("the end of the turn of the lead after A", DECISION, self.lead_waits):
+                return False, ""
+            if not self.type_line("compose delegate", "compose delegate"):
+                return False, ""
         return True, f"{len(items())} item file, {len(found)} decision file: {', '.join(f.name for f in items() + found)}"
 
     def step_fork(self):
@@ -703,13 +712,37 @@ A test release that scripts/dev/test_run.py of the skill runs: the script types 
     def step_news(self):
         if not self.wait("an entry 'E1: done' in status/data/news.json", NEWS, lambda: self.news):
             return False, ""
-        return True, str(self.news[0])
+        if not self.fresh:
+            return True, str(self.news[0])
+        # README step 7: "progress" typed into the lead; its reply names the epic E1.
+        if not self.wait("the lead waiting before progress", LEAD_TURN, self.lead_waits):
+            return False, ""
+        start = max(self.size(self.lead_uuid), 0)
+        if not self.type_line("progress", "progress"):
+            return False, ""
+
+        def reply():
+            if not self.lead_waits():
+                return None
+            for r in self.records(self.lead_uuid, start):
+                c = (r.get("message") or {}).get("content") if r.get("type") == "assistant" else None
+                for part in c if isinstance(c, list) else []:
+                    t = part.get("text", "") if isinstance(part, dict) and part.get("type") == "text" else ""
+                    if re.search(r"\bE1\b", t):
+                        return t
+            return None
+        text = self.wait("a reply of the lead to progress that names E1", LEAD_TURN, reply)
+        if not text:
+            return False, ""
+        return True, f"{self.news[0]}; progress: {' '.join(text.split())[:300]}"
 
     def step_watcher(self):
         own = str(self.scripts / "run" / "nudge-watch.sh")
         pid = (self.copy_state / "nudge-watch.pid").read_text().strip() if (self.copy_state / "nudge-watch.pid").is_file() else ""
         cmd = processes().get(int(pid), (0, ""))[1] if pid.isdigit() else ""
-        if own not in cmd:
+        # A skill folder that is a link (a project install: .claude/skills/<name> links to
+        # .agents/skills/<name>) runs the watcher by either path.
+        if own not in cmd and os.path.realpath(own) not in cmd:
             self.waited = f"a live {own} named by {self.copy_state / 'nudge-watch.pid'} (pid {pid or 'none'}: {cmd or 'no process'})"
             return False, ""
         log = self.copy_state / "nudge-watch.log"
@@ -823,6 +856,9 @@ A test release that scripts/dev/test_run.py of the skill runs: the script types 
     def keep_line(self):
         cmds = []
         pre = "env -u EXPEDITION_RUNNER -u EXPEDITION_RUNNER_SH -u EXPEDITION_REGISTRY -u EXPEDITION_STATE_DIR"
+        if self.fresh:  # the registry and the state folder of the run are in its home folder
+            pre += (f" HOME={shlex.quote(str(self.home_dir))}"
+                    f" CLAUDE_CONFIG_DIR={shlex.quote(str(self.home_dir / '.claude'))}")
         if self.tool == "tmux":
             pre += f" EXPEDITION_TMUX_SOCKET={self.socket}"
         for n, e in self.run_entries().items():
