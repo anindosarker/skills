@@ -151,7 +151,7 @@ window.LIVE_DATA = {"written": "2026-11-30 20:11:39", "period": 10, "sessions": 
   {"name": "Exp-2.1-E11", "kind": "fork", "epic": "E11", "live": false}]};
 ```
 
-One session per registry entry of the release that is not stopped. `live` is true when its window exists and its pane runs a program that is not a shell; `epic` is the `E<n>` at the end of a fork's name, `""` for a runner. The page loads the file with the other data files every 2 seconds and draws again only when what it shows changes (the `kind`, `epic` and `live` of a session) or when the file turns old; a new `written` time alone draws nothing.
+One session per registry entry of the release that is not stopped. `live` is true when its window exists and its pane runs a program that is not a shell; `epic` is the `E<n>` at the end of a fork's name, or before its `-<k>`: the names `<release> specs E<n>`, `<code>-<release>-E<n>` and `<code>-<release>-E<n>-<k>` all count; `""` for a runner. The page loads the file with the other data files every 2 seconds and draws again only when what it shows changes (the `kind`, `epic` and `live` of a session) or when the file turns old; a new `written` time alone draws nothing.
 
 The label. The label "updated ..." in the header shows when the page data was last written: the newer of `updated` of `status.data.js` (the last status change, from `data/status.json`) and `updated` of `dashboard.data.js` (the time of each write of the page data). Its tooltip shows the same time. Without `dashboard.data.js` the label shows `updated` of `status.data.js`.
 
