@@ -489,7 +489,7 @@ A test release that scripts/dev/test_run.py of the skill runs: the script types 
         if self.tool == "orca" and not self.trusted(self.repo):
             print(f"  note: claude does not trust {self.repo} yet: answer 'Yes, I trust this folder' in the tab "
                   f"{self.lead_name}, or run the tmux part first", flush=True)
-        settings = json.dumps({"env": {"ENABLE_TOOL_SEARCH": "true"}})  # README: the short tool list
+        settings = json.dumps({"env": {"ENABLE_TOOL_SEARCH": "true"}})  # docs/architecture.md: the short tool list
         launcher = self.launcher("lead.sh", self.repo, "--session-id", self.lead_uuid, "--settings", settings,
                                  env={FORK_MODEL_VAR: MODEL})  # the spec writer that the lead starts is on MODEL (D68)
         r = self.term("term_open", self.lead_name, str(self.repo), f"/bin/bash {shlex.quote(str(launcher))}", "started")
