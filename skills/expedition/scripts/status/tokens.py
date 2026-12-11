@@ -3,12 +3,15 @@
 
 Usage: python3 -I status/tokens.py <release> [--days <n> | --since <YYYY-MM-DD>] [--sessions]
 
-The sessions of the release:
+The sessions of the release, of its release folder only (spec 24): the release folder is found
+from the folder the command is called from, as every script finds a release; an entry of a release
+of the same name in another project is left out (same_folder and lead_of of lib/sessions.py).
 - runner and spec writer: the registry entries with "release": <release>. "kind": "fork" is a
   spec writer; "kind": "runner", and an entry with no kind, is a runner. Its session id is
   "uuid".
 - lead: the session of the lead entry of the release (registry key "lead", its entry under
-  "releases", else the top-level fields, the old form), and each other transcript in the
+  "folders" -> the release folder, else under "releases", else the top-level fields, the old
+  form), and each other transcript in the
   transcript folder of that session whose name is a lead name of this release: the form
   run/name.py writes ("<code>-2.1-L", "<code>-2.1-L2" for v2.1.x) or the old form
   ("v2.1.x lead ...").
@@ -97,12 +100,9 @@ def read_registry():
     return data
 
 
-def lead_entry(reg, release):
-    """The lead entry of the release, as lead_of of run/name.py reads it."""
-    lead = reg.get("lead") if isinstance(reg.get("lead"), dict) else {}
-    rels = lead.get("releases") if isinstance(lead.get("releases"), dict) else {}
-    mine = rels.get(release)
-    return mine if isinstance(mine, dict) else lead
+def lead_entry(reg, release, folder):
+    """The lead entry of the release folder, as lead_of of run/name.py reads it."""
+    return S.lead_of(reg, release, folder, top=True)
 
 
 def lead_name_re(release):
@@ -111,9 +111,9 @@ def lead_name_re(release):
     return re.compile(rf"^(?:[A-Za-z0-9]+-{re.escape(short)}-L\d*|{re.escape(release)} lead(?:\s.*)?)$")
 
 
-def find_sessions(reg, release):
-    """[{"path", "role", "name"}] of the main sessions, and the count of registry sessions of the
-    release with no transcript."""
+def find_sessions(reg, release, folder=""):
+    """[{"path", "role", "name"}] of the main sessions of the release folder, and the count of
+    registry sessions of the release with no transcript. folder "": by the release name alone."""
     found, missing, seen = [], 0, set()
 
     def add(path, role, name):
@@ -122,7 +122,7 @@ def find_sessions(reg, release):
         seen.add(path)
         found.append({"path": path, "role": role, "name": name or S.name(path) or path.stem})
 
-    lead = lead_entry(reg, release)
+    lead = lead_entry(reg, release, folder)
     lead_sid = lead.get("session") if isinstance(lead.get("session"), str) else ""
     if lead_sid:
         path = S.transcript(lead_sid)
@@ -137,6 +137,8 @@ def find_sessions(reg, release):
     for key, e in sorted(reg.items()):
         if key == "lead" or not isinstance(e, dict) or e.get("release") != release:
             continue
+        if not S.same_folder(e, release, folder):
+            continue  # a release of the same name in another project
         kind = e.get("kind", "runner")
         if kind not in ("runner", "fork"):
             continue
@@ -250,7 +252,7 @@ def parse(argv):
 def main(argv):
     args = parse(argv)
     reg = read_registry()
-    sessions, missing = find_sessions(reg, args.release)
+    sessions, missing = find_sessions(reg, args.release, S.release_folder(args.release))
     lost = 0
     for s in list(sessions):
         agents, n = find_agents(s)

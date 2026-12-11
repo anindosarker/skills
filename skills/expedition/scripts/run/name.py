@@ -14,7 +14,9 @@ Prints the default name of a session of the release:
   split at "-", "_", "." or a space: the first letter of each, lower case ("web-template": "wt",
   "my_app.v2": "mav").
 - <release>: the release without "v" and ".x" ("v2.1.x": "2.1").
-- role "lead": "L". Role "E<n>": the spec writer of epic n, "E<n>". Role "runner": the next
+- role "lead": "L". Role "E<n>": the spec writer of epic n, "E<n>"; when an entry of that name
+  belongs to another release folder (below), "E<n>-2", then "E<n>-3": a name is the key of one
+  entry and is never used two times. Role "runner": the next
   unused runner name of the release in the registry, "R" for the first, then "R2", "R3": the
   number after the highest one of every runner entry of the release, stopped ones and entries of
   the older form "<release> runner<n>" included (after "v2.1.x runner3" comes "Exp-2.1-R4").
@@ -49,6 +51,15 @@ transcript yet when --apply sends its LEAD line). Otherwise exit 1 with one line
 a name, "a LEAD line holds the session name only: send "LEAD <title>""; it has none, "this
 session has no name: run run/name.py <release> lead --apply". No CLAUDE_CODE_SESSION_ID: exit 0.
 
+Release folder (spec 24, module 1.6.4): two projects on one machine can have a release of the same
+name. The lead entry and every runner looked up here are those of the release folder of the call,
+found from the folder the script is called from (release_folder and same_folder of
+scripts/lib/sessions.py; --cwd does not change it): the lead entry under "folders" -> <release
+folder> of key "lead", else the entry under "releases" -> "<release>" when it belongs to that
+folder. --apply writes the lead entry with the field "folder" under all three ("folders",
+"releases" and the top-level fields). The next runner number counts the runner entries of the
+release of every project, so a runner name is never used two times.
+
 The names are a default, not a rule: the owner can rename any session at any time, and the
 scripts find a session by its registry entry, not by its name.
 
@@ -72,6 +83,25 @@ REGISTRY = Path(os.environ.get("EXPEDITION_REGISTRY") or HOME / ".claude" / "exp
 STATE_DIR = Path(os.environ.get("EXPEDITION_STATE_DIR") or HOME / ".claude" / "expedition-runners")
 PROJECTS = os.environ.get("EXPEDITION_PROJECTS") or str(HOME / ".claude" / "projects")
 RUNNER_SH = Path(__file__).resolve().parent / "runner.sh"
+
+
+def sessions():
+    """scripts/lib/sessions.py, loaded once by its path: the release folder rule (spec 24)."""
+    if "S" not in _TRANSPORT:
+        import importlib.util
+        sys.dont_write_bytecode = True
+        spec = importlib.util.spec_from_file_location("expedition_lib_sessions", Path(__file__).resolve().parent.parent / "lib" / "sessions.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        _TRANSPORT["S"] = mod
+    return _TRANSPORT["S"]
+
+
+def call_folder(release):
+    """The release folder of the call: found from the folder the script is called from."""
+    if "folder" not in _TRANSPORT:
+        _TRANSPORT["folder"] = sessions().release_folder(release)
+    return _TRANSPORT["folder"]
 
 
 def die(msg, code=1):
@@ -168,24 +198,19 @@ def session_title():
 
 
 def lead_of(reg, release):
-    """The lead entry of the release (D39): its entry under "releases" of key "lead", else the
-    top-level fields of key "lead" (the old form)."""
-    lead = reg.get("lead") if isinstance(reg.get("lead"), dict) else {}
-    rels = lead.get("releases") if isinstance(lead.get("releases"), dict) else {}
-    mine = rels.get(release)
-    return mine if isinstance(mine, dict) else lead
+    """The lead entry of the release (D39) of the release folder of the call: its entry under
+    "folders" of key "lead", else under "releases" when it belongs to that folder, else the
+    top-level fields of key "lead" when they belong to it (lead_of of lib/sessions.py)."""
+    return sessions().lead_of(reg, release, call_folder(release), top=True)
 
 
 def lead_folder(reg, release):
-    """The folder the lead of the release works in (D45): "cwd" of its entry under "releases" of
-    key "lead". The top-level fields count only in a registry without "releases" (the old form):
-    with "releases" they are the entry of the release that wrote last, maybe another release.
-    "" when there is none (no lead entry, an entry written before "cwd" existed)."""
-    lead = reg.get("lead") if isinstance(reg.get("lead"), dict) else {}
-    if isinstance(lead.get("releases"), dict):
-        mine = lead["releases"].get(release)
-        lead = mine if isinstance(mine, dict) else {}
-    cwd = lead.get("cwd")
+    """The folder the lead of the release works in (D45): "cwd" of its entry of the release folder
+    of the call (lead_of of lib/sessions.py). The top-level fields count only in a registry without
+    "releases" (the old form): with "releases" they are the entry of the release that wrote last,
+    maybe another release. "" when there is none (no lead entry, an entry written before "cwd"
+    existed)."""
+    cwd = sessions().lead_of(reg, release, call_folder(release)).get("cwd")
     return cwd if isinstance(cwd, str) else ""
 
 
@@ -197,16 +222,22 @@ def pane_folder():
 
 
 def put_lead(data, release, entry):
-    """Write the lead entry of the release under "releases" and as the top-level fields of key
-    "lead"; the entries of the other releases stay as they are."""
+    """Write the lead entry of the release under "releases", as the top-level fields of key
+    "lead", and under "folders" -> its field "folder" when it has one; the entries of the other
+    releases and release folders stay as they are."""
     old = data.get("lead") if isinstance(data.get("lead"), dict) else {}
     rels = dict(old.get("releases")) if isinstance(old.get("releases"), dict) else {}
     rels[release] = dict(entry)
     lead = dict(old)
     lead.update(entry)
-    if "cwd" not in entry:
-        lead.pop("cwd", None)  # a top-level "cwd" of another release must not stay with this entry
+    for k in ("cwd", "folder"):
+        if k not in entry:
+            lead.pop(k, None)  # a top-level field of another release must not stay with this entry
     lead["releases"] = rels
+    if entry.get("folder"):
+        folders = dict(old.get("folders")) if isinstance(old.get("folders"), dict) else {}
+        folders[entry["folder"]] = dict(entry)
+        lead["folders"] = folders
     data["lead"] = lead
 
 
@@ -267,9 +298,22 @@ def live_runner(reg, release):
     for n, e in reg.items():
         if n == "lead" or not isinstance(e, dict) or e.get("state") == "stopped":
             continue
-        if e.get("kind", "runner") == "runner" and e.get("release") == release and e.get("tmux") in windows:
+        if (e.get("kind", "runner") == "runner" and e.get("release") == release and e.get("tmux") in windows
+                and sessions().same_folder(e, release, call_folder(release))):
             return n
     return ""
+
+
+def fork_name(reg, release, base):
+    """base ("<code>-<release>-E<n>"), or "-2", "-3" after it when an entry of that name belongs
+    to another release folder: a name is the key of one entry."""
+    folder, n, name = call_folder(release), 1, base
+    while True:
+        e = reg.get(name)
+        if not isinstance(e, dict) or (e.get("release") == release and sessions().same_folder(e, release, folder)):
+            return name
+        n += 1
+        name = f"{base}-{n}"
 
 
 def held_by(reg, sid):
@@ -313,8 +357,10 @@ def apply(release, prefix, current_flag, folder):
         print(f"/rename {name}")
         return
     target, pane_id = S.rename_caller(name)
-    write_json(REGISTRY, lambda d: put_lead(d, release, {"tmux": target, "pane": pane_id, "session": sid, "name": name,
-                                                   "cwd": os.path.abspath(folder)}))
+    entry = {"tmux": target, "pane": pane_id, "session": sid, "name": name, "cwd": os.path.abspath(folder)}
+    if call_folder(release):
+        entry["folder"] = call_folder(release)
+    write_json(REGISTRY, lambda d: put_lead(d, release, entry))
     write_json(STATE_DIR / "lead-names.json", lambda d: d.__setitem__(release, {"name": name, "session": sid}))
     if lead_of(read_json(REGISTRY), release).get("name") != name:
         die(f"typed /rename {name}, but registry key lead does not hold that name for {release}; run --apply again")
@@ -368,7 +414,7 @@ def main():
     elif a.role == "runner":
         name = next_runner(reg, a.release, prefix)
     else:
-        name = prefix + a.role
+        name = fork_name(reg, a.release, prefix + a.role)
     if a.apply:
         apply(a.release, prefix, a.current, folder)
     else:

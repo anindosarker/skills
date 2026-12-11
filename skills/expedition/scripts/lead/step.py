@@ -56,8 +56,9 @@ over line when it is due, with --decider you the line "checkpoint: <n> file(s), 
 The roll over line (D51, D72), from post, record, compose, go, done (not with --news) and start,
 directly before the Waits for you list (record --decider you: directly before the checkpoint line,
 which comes directly before the Waits for you list): the session of the lead is the id in
-CLAUDE_CODE_SESSION_ID, else "session" of the lead entry of the release in the registry (key
-"lead", "releases" -> "<release>"; the file EXPEDITION_REGISTRY, else
+CLAUDE_CODE_SESSION_ID, else "session" of the lead entry of the release folder in the registry (key
+"lead", "folders" -> <release folder>, else "releases" -> "<release>" when it belongs to that
+folder, spec 24; the file EXPEDITION_REGISTRY, else
 ~/.claude/expedition-runners.json). Its size is the context of its last request (lib/sessions.py).
 Over the limit, one line directly before the Waits for you list (record --decider you: before the
 checkpoint line): "Roll over due: <size in full thousands>k. Say roll over, or go on." With items
@@ -96,7 +97,8 @@ what to type by hand; exit 0. A script that fails otherwise: its output, one lin
 handoff is written). A --fact that does not start with "Q<n>: " is a usage error; nothing is written.
 
 start (D51): types "LEAD <name>" into the running runner of the release (a runner entry of the
-release in the registry that is not stopped) with run/runner.sh send --confirm; <name> is --from,
+release folder in the registry that is not stopped; a runner of a release of the same name in
+another project is not one, spec 24) with run/runner.sh send --confirm; <name> is --from,
 else the name of the session of CLAUDE_CODE_SESSION_ID (lib/sessions.py). No name: no line is sent
 and one line says so. No running runner: no line is sent. Then the check of the note watcher
 (D67): when runner.sh watch status says that none runs and runner.sh list shows a live runner or
@@ -573,22 +575,25 @@ def registry():
     return C.load("lib/sessions").registry()
 
 
-def lead_entry(reg, release):
-    """The lead entry of the release: key "lead", "releases" -> release; the top-level fields of
-    key "lead" only in a registry without "releases" (the old form), as run/name.py lead_folder."""
-    lead = reg.get("lead") if isinstance(reg.get("lead"), dict) else {}
-    if isinstance(lead.get("releases"), dict):
-        mine = lead["releases"].get(release)
-        return mine if isinstance(mine, dict) else {}
-    return lead
+def real(folder):
+    """The release folder as the registry holds it: absolute, every link resolved (spec 24)."""
+    return os.path.realpath(folder) if folder else ""
 
 
-def lead_session(release):
+def lead_entry(reg, release, folder):
+    """The lead entry of the release folder (spec 24): key "lead", "folders" -> folder, else
+    "releases" -> release when it belongs to that folder; the top-level fields of key "lead" only
+    in a registry without "releases" (the old form), as run/name.py lead_folder (lead_of of
+    lib/sessions.py)."""
+    return C.load("lib/sessions").lead_of(reg, release, real(folder))
+
+
+def lead_session(release, folder):
     """The session id of the lead: CLAUDE_CODE_SESSION_ID, else the registry; "" when neither."""
     sid = os.environ.get("CLAUDE_CODE_SESSION_ID", "").strip()
     if sid:
         return sid
-    sid = lead_entry(registry(), release).get("session")
+    sid = lead_entry(registry(), release, folder).get("session")
     return sid if isinstance(sid, str) else ""
 
 
@@ -652,7 +657,7 @@ def roll_line(release, folder):
         S = C.load("lib/sessions")
         if S.runner_of(S.caller(), registry(), ("runner", "fork")):
             return ""
-        sid = lead_session(release)
+        sid = lead_session(release, folder)
         size = S.size_of(sid)
     except Exception as e:  # the line is a hint; the step stands without it
         print(f"warning: the size of the lead session is not known ({e}); no roll over line", file=sys.stderr)
@@ -674,12 +679,15 @@ def roll_line(release, folder):
     return f"Roll over due: {size // 1000}k{talk}. Say roll over, or go on."
 
 
-def running_runner(reg, release):
-    """The name of a runner entry of the release that is not stopped, or ""."""
+def running_runner(reg, release, folder):
+    """The name of a runner entry of the release folder that is not stopped, or "": an entry of a
+    release of the same name in another project is not this release's runner (same_folder of
+    lib/sessions.py, spec 24)."""
+    S = C.load("lib/sessions")
     for n, e in reg.items():
         if n == "lead" or not isinstance(e, dict) or e.get("state") == "stopped":
             continue
-        if e.get("kind", "runner") == "runner" and e.get("release") == release:
+        if e.get("kind", "runner") == "runner" and e.get("release") == release and S.same_folder(e, release, real(folder)):
             return n
     return ""
 
@@ -1035,15 +1043,15 @@ def handoff_text(s, path, stdin, nxt, held, w):
     nxt_item = "" if nxt.strip() == "none" else (item_title(Q, nxt_body) or nxt_path.strip())
     talk = in_talk(Q, s.folder)
 
-    runner = running_runner(reg, s.release)
+    runner = running_runner(reg, s.release, s.folder)
     if runner:
         e = reg[runner]
         run_line = f"- Runner: window `{runner}` (`{e.get('tmux') or '-'}`), uuid `{e.get('uuid') or '-'}`; registry `{reg_path}`"
     else:
         run_line = f"- Runner: none; registry `{reg_path}`"
-    sid = lead_session(s.release)
+    sid = lead_session(s.release, s.folder)
     t = S.transcript(sid)
-    me = (S.name(t) if t else "") or lead_entry(reg, s.release).get("name") or "unknown"
+    me = (S.name(t) if t else "") or lead_entry(reg, s.release, s.folder).get("name") or "unknown"
     writer = (f"- Writer: session `{me}` `{sid}`, so the next session can ask it or grep its transcript (`/recall`)."
               if sid else f"- Writer: session `{me}`, id not known (no CLAUDE_CODE_SESSION_ID)")
     state = [f"- Stage: {stage_of(s)}",
@@ -1158,7 +1166,7 @@ def start(s, a):
     if not name:
         t = S.transcript(os.environ.get("CLAUDE_CODE_SESSION_ID", "").strip())
         name = S.name(t) if t else ""
-    runner = running_runner(registry(), s.release)
+    runner = running_runner(registry(), s.release, s.folder)
     s.plan(s.runner_cmd("send", "--confirm", s.release, f"LEAD {name}") if runner and name else None,
            s.cmd("status/waits.py", "--held"), s.cmd("queue/next.py"), s.cmd("status/waits.py"))
     sent = ""
@@ -1226,7 +1234,7 @@ def watch_line(s):
 def any_live_window(listing):
     """True when a line of runner.sh list is a runner or a fork (the spec writer) entry that is not
     stopped and whose window is alive. The fields: name, state, status, window, uuid, started,
-    release, kind; status is "-" for a live fork and for a stopped entry, "dead (...)" for an entry
+    release, kind (and the release folder after them since spec 24); status is "-" for a live fork and for a stopped entry, "dead (...)" for an entry
     whose window is gone."""
     for line in listing.splitlines():
         f = line.split("\t")
