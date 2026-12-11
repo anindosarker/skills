@@ -21,7 +21,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 -I \"$HOME/.claude/skills/expedition/scripts/run/guard.py\"",
+            "command": "python3 -I \"{{skill}}/scripts/run/guard.py\"",
             "timeout": 5
           }
         ]

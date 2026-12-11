@@ -23,7 +23,7 @@
    - The loop and its wake signal: [tick.md](tick.md).
    - The owner never has to type a command.
 4. A runner that died: `run/runner.sh start` finds its entry in `~/.claude/expedition-runners.json` and resumes it with `claude --resume <uuid>`. `run/runner.sh list` shows each runner busy or idle (Stop and UserPromptSubmit hooks of `templates/runner-settings.json`).
-5. The autopilot loop prompt is exactly `ultracode. Read ~/.claude/skills/expedition/reference/tick.md, then continue the run. Skip if a turn is already working.` Nothing else goes in it.
+5. The autopilot loop prompt is exactly `ultracode. Read <skill>/reference/tick.md, then continue the run. Skip if a turn is already working.`, with `<skill>` the folder that the Rules line of the runner brief names. Nothing else goes in it.
    - A tick cannot load a skill marked `disable-model-invocation`, and after compaction the session may no longer hold the run rules, so the prompt names the file.
    - [tick.md](tick.md) holds the steps of one fire and says when to re-read this file.
 
