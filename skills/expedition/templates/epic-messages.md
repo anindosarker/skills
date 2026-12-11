@@ -59,7 +59,7 @@ When a task waits for the owner's look.
 
 ## Changed item
 
-When the talk on a posted item ended and the proposal changed: the heading, the diff of the lead's edit of the item file, the `Say:` block. The lead writes the diff from the edit it just made: each removed line with `-`, each added line with `+`, one line that stays before and after each change. The whole item comes only on the owner's word `restate` (../reference/discuss.md, Item format, Repost).
+When the owner asks for the changed item ("share the updated item") and the proposal changed since the last post: the heading, the diff of the lead's edit of the item file, the `Say:` block. The lead writes the diff from the edit it just made: each removed line with `-`, each added line with `+`, one line that stays before and after each change. The whole item comes only on the owner's word `restate` (../reference/discuss.md, Item format, Repost).
 
 ````Markdown
 # Q<n>. <title>

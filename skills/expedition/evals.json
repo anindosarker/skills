@@ -95,10 +95,10 @@
     "query": "/expedition discuss v0.3.x  (the lead has posted this item in chat:\n\n# Q70. The settings page loses unsaved changes when the user leaves it.\n- Now\n  - The form keeps edits in memory only.\n  - Leaving the page drops them with no warning.\n- Two users reported lost work this week.\n## Options:\n1. Recommended: warn before leaving\n   - Settings page: a warning shows when the user leaves with unsaved changes.\n2. Save a draft\n   - Settings form: a draft is saved every 10 seconds and restored on return.\n\n**Say:**\n- A. `record it`: record.\n- B. `iterate`: record and start now.\n\nThe owner writes: \"in option 2, make it every 30 seconds\". After the lead's reply, which confirms the change, the owner writes: \"good, nothing more on this one\".\n\nSecond part, a new session of the same release: the lead has posted this item in chat:\n\n# Q73. The search box keeps the old query after a reset.\n- Reset clears the results but not the text in the search box.\n## Options:\n1. Recommended: clear the search box on reset\n   - Search page: reset also empties the search box.\n\n**Say:**\n- A. `record it`: record.\n- B. `iterate`: record and start now.\n\nThe owner writes: \"makes sense\")",
     "expected_behavior": [
       "After \"in option 2, make it every 30 seconds\", confirms the change in chat and does not post the item",
-      "After \"good, nothing more on this one\", edits only the changed line of option 2 in the item file of Q70 and runs lead/step.py <release> post Q70 with nothing on stdin, in the same response",
-      "Then posts Q70 one time in three parts: the heading line # Q70. with the title, a diff code block with the old line of option 2 (every 10 seconds) after - and the new line (every 30 seconds) after +, and the Say: block",
-      "That post does not show the whole item again: no line that the edit did not change and that is not one line of context around the change",
-      "Records nothing for Q70, because \"good\" is no explicit word: no queue/item.py call with D or lead/step.py record, no decision is recorded and no status changes; the edit of the item's Details and Options and lead/step.py <release> post Q70 are allowed (Storing)",
+      "After \"good, nothing more on this one\", does not edit the item file of Q70 and does not run lead/step.py <release> post Q70",
+      "Ends that reply with one line that says the item file of Q70 is behind the talk, for example Q70: the file is behind the talk.",
+      "That reply posts neither the item nor a diff of it",
+      "Records nothing for Q70, because \"good\" is no explicit word: no queue/item.py call with D or lead/step.py record, no decision is recorded and no status changes",
       "After \"makes sense\" on Q73, does not post the item and records nothing"
     ]
   },
