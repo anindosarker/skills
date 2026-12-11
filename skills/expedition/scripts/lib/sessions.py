@@ -29,6 +29,27 @@ The roll over by size (D51, D72), used by lead/step.py and status/report.py:
   spec writer is of kind "fork"); "" when none.
 - limit(var, default): the number in the environment variable var, else default. A value that is
   not a whole number gives one warning on stderr that names the value and the default.
+
+The release folder of a session (spec 24, module 1.6.4): two projects on one machine can have a
+release of the same name, so a session belongs to a release folder, not to a release name. A
+release folder is the absolute path of .ai/plans/<release>/<owner> with every link resolved
+(os.path.realpath): the plans folder of a code repository can be a link to another folder, and
+both paths give the same release folder.
+- release_folder(release, cwd=None): the release folder of the release seen from the folder cwd
+  (else the current folder), found as the scripts find a release (repo_root and detect_owner of
+  lib/common.py; when the owner found is not a folder of this release, its one owner folder);
+  "" when none is found. Never stops the caller and prints nothing.
+- entry_folder(entry, release=None): the release folder of a registry entry: its field "folder";
+  an entry written before that field (no "folder") gives release_folder(its "release", else
+  release, its "cwd"); "" when that cannot be found (no "cwd", the folder is gone, no such release
+  under it).
+- same_folder(entry, release, folder): the entry belongs to a call of the release whose release
+  folder is folder. The one rule of every script that picks an entry by release; the caller checks
+  the release name itself (a lead entry has no "release").
+- lead_of(reg, release, folder, top=False): the lead entry of the release folder: key "lead",
+  "folders" -> folder; else "releases" -> release when that entry belongs to folder; else (top
+  True, or a registry without "releases", the old form) the top-level fields of key "lead" when
+  they belong to folder. {} when none.
 """
 import glob
 import json
@@ -148,3 +169,95 @@ def limit(var, default):
         return int(raw)
     print(f"warning: {var}={raw!r} is not a number of tokens; the limit is {default}", file=sys.stderr)
     return default
+
+
+# --- the release folder of a session (spec 24, module 1.6.4) ---
+
+_FOLDERS = {}  # (release, real cwd) -> release folder: one lookup per process for each pair
+
+
+def _common():
+    """lib/common.py, loaded once by its path (the name every script gives it)."""
+    name = "expedition_lib_common"
+    if name not in sys.modules:
+        import importlib.util
+        sys.dont_write_bytecode = True
+        spec = importlib.util.spec_from_file_location(name, Path(__file__).resolve().parent / "common.py")
+        sys.modules[name] = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(sys.modules[name])
+    return sys.modules[name]
+
+
+def release_folder(release, cwd=None):
+    import contextlib
+    import io
+    try:
+        here = os.getcwd()
+    except OSError:
+        return ""
+    cwd = os.path.realpath(cwd or here)
+    key = (release, cwd)
+    if key in _FOLDERS:
+        return _FOLDERS[key]
+    found = ""
+    if release and os.path.isdir(cwd):
+        C = _common()
+        try:
+            os.chdir(cwd)
+            with contextlib.redirect_stderr(io.StringIO()):
+                root = C.repo_root(None, release)
+                base = root / ".ai" / "plans" / release
+                try:
+                    owner = C.detect_owner(root, None)
+                except SystemExit:
+                    owner = ""
+                folder = base / owner if owner else None
+                if folder is None or not folder.is_dir():
+                    owners = [d for d in base.iterdir() if d.is_dir()] if base.is_dir() else []
+                    folder = owners[0] if len(owners) == 1 else None
+                if folder is not None and folder.is_dir():
+                    found = os.path.realpath(folder)
+        except (SystemExit, OSError):
+            found = ""
+        finally:
+            os.chdir(here)
+    _FOLDERS[key] = found
+    return found
+
+
+def entry_folder(entry, release=None):
+    if not isinstance(entry, dict):
+        return ""
+    f = entry.get("folder")
+    if isinstance(f, str) and f:
+        return f
+    rel, cwd = entry.get("release") or release, entry.get("cwd")
+    if not isinstance(rel, str) or not isinstance(cwd, str) or not cwd or not os.path.isdir(cwd):
+        return ""
+    return release_folder(rel, cwd)
+
+
+def same_folder(entry, release, folder):
+    if not folder:
+        return True  # no release folder found from the call: the release name alone, as before
+    found = entry_folder(entry, release)
+    # An entry whose release folder cannot be found (written before the field "folder", with no
+    # "cwd" or a folder that is gone) is matched by the release name as before, so that no live
+    # session of this machine is lost by the change.
+    return not found or found == folder
+
+
+def lead_of(reg, release, folder, top=False):
+    lead = reg.get("lead") if isinstance(reg, dict) and isinstance(reg.get("lead"), dict) else {}
+    folders = lead.get("folders") if isinstance(lead.get("folders"), dict) else {}
+    if folder and isinstance(folders.get(folder), dict):
+        return folders[folder]
+    rels = lead.get("releases")
+    if isinstance(rels, dict):
+        mine = rels.get(release)
+        if isinstance(mine, dict) and same_folder(mine, release, folder):
+            return mine
+        if not top:
+            return {}
+    top_fields = {k: v for k, v in lead.items() if k not in ("releases", "folders")}
+    return top_fields if top_fields and same_folder(top_fields, release, folder) else {}

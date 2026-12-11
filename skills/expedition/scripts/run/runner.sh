@@ -5,7 +5,8 @@
 # (reference/run.md).
 #
 # Usage: runner.sh start <release> [--model M] [--new [--name NAME]] [--from <lead>] [--cwd PATH]   reuse the live runner, resume a dead one, or open the next number; --new opens another runner beside the live one, named NAME when given
-#        runner.sh list [<release>]              registry entries with busy or idle, release and kind; of one release when named
+#        runner.sh list [<release>]              registry entries with busy or idle, release, kind and release folder;
+#                                                with a release, the entries of the release folder of the call
 #        runner.sh stop <release>                close the window, mark the entry stopped
 #        runner.sh send [--confirm] [--from <lead>] <release> "<line>"   type "ultracode <line>" into the runner window
 #                                                and submit it (typed prompts opt the turn in to
@@ -41,8 +42,19 @@
 # renamed by hand still works.
 #
 # Folder: start and fork open a new window in --cwd, else in the folder the script is called
-# from. A resumed runner or fork reopens in the folder stored in its registry entry. list, stop,
-# send, resume and watch never use the caller's folder.
+# from. A resumed runner or fork reopens in the folder stored in its registry entry.
+#
+# Release folder (spec 24, module 1.6.4): two projects on one machine can have a release of the
+# same name, so a session belongs to a release folder, not to a release name. The release folder of
+# a call is found from the folder the script is called from, as every script finds a release, with
+# every link resolved (release_folder of scripts/lib/sessions.py); --cwd does not change it. start,
+# send, stop, resume, fork, adopt and list <release> act only on the entries of that release folder
+# (same_folder of scripts/lib/sessions.py): an entry with the field "folder" belongs to that folder;
+# an entry written before that field belongs to the release folder found from its "cwd", and, when
+# none is found there, to its release name, as before. A command that finds no runner of its release
+# folder stops with one line that names the folder, and types into no window. A new runner or fork
+# entry, and the lead entry, get the field "folder". A window name is still used one time only: the
+# next runner number counts every entry of the release, of every project.
 #
 # Lead (D39): start, send and fork run inside a window record the calling window under registry key
 # "lead", unless called from a runner window (EXPEDITION_RUNNER set): a runner never takes the lead
@@ -52,7 +64,10 @@
 # lead's session was started in), the folder that gives the code of the release's names}. It is written twice in the key: under "releases" -> "<release>" for the
 # release of the call, and as the top-level fields (the lead that wrote last, the old form). No
 # name given: the name of the release's entry, else the top-level name. A reader of the lead of a
-# release takes its entry under "releases", else the top-level fields.
+# release takes its entry under "releases", else the top-level fields. The entry also holds
+# "folder", the release folder of the call, and is written a third time under "folders" -> that
+# folder, so the lead of each release folder keeps its own entry; "releases" -> "<release>" stays the
+# lead that wrote last for that name, as an older copy of the scripts reads it.
 #
 # LEAD line (D39): send refuses a "LEAD <name>" line whose name is not the name of the calling
 # session (its title, or the name run/name.py <release> lead --apply gave it), before anything is
@@ -91,7 +106,8 @@
 # with an unknown-command reply and takes the prompt. A live window never gets the voice line.
 #
 # Registry: ~/.claude/expedition-runners.json, one entry per runner name
-# (name, uuid, window in field "tmux", pane, cwd, release, started, state); every write takes a lock and
+# (name, uuid, window in field "tmux", pane, cwd, release, folder, started, state; "folder" since
+# spec 24, Release folder above); every write takes a lock and
 # replaces the file by rename. A put that would give a session uuid to a second entry that is not
 # stopped is refused (exit 4): one session is one entry. Env overrides (tests): EXPEDITION_REGISTRY,
 # EXPEDITION_STATE_DIR, EXPEDITION_PROJECTS (session transcripts, default ~/.claude/projects),
@@ -109,6 +125,9 @@ STATE_DIR="${EXPEDITION_STATE_DIR:-$HOME/.claude/expedition-runners}"
 SETTINGS_TEMPLATE="$SKILL_DIR/templates/runner-settings.json"
 BRIEF_TEMPLATE="$SKILL_DIR/templates/runner-brief.md"
 WATCHER="$SKILL_DIR/scripts/run/nudge-watch.sh"
+SESSIONS_PY="$SKILL_DIR/scripts/lib/sessions.py"
+# The release folder of the call (Release folder above): set by find_release_folder.
+RELEASE_FOLDER=""
 WATCH_PID="$STATE_DIR/nudge-watch.pid"
 PROJECTS="${EXPEDITION_PROJECTS:-$HOME/.claude/projects}"
 CLAUDE_BIN="${EXPEDITION_CLAUDE:-claude}"
@@ -160,10 +179,19 @@ usage() {
 # put and set read, change and write under an exclusive lock on "<registry>.lock" and replace
 # the file through a temp file in the same folder, so two writers never lose an entry.
 reg() {
-  python3 -I - "$REGISTRY" "$@" <<'PY'
+  EXPEDITION_SESSIONS_PY="$SESSIONS_PY" python3 -I - "$REGISTRY" "$@" <<'PY'
 import fcntl, json, os, sys, tempfile
 from pathlib import Path
 path, op = Path(sys.argv[1]), sys.argv[2]
+
+def lib():
+    """scripts/lib/sessions.py: the release folder rule of every reader (same_folder)."""
+    import importlib.util
+    sys.dont_write_bytecode = True
+    spec = importlib.util.spec_from_file_location("expedition_lib_sessions", os.environ["EXPEDITION_SESSIONS_PY"])
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
 
 def read():
     return json.loads(path.read_text()) if path.is_file() else {}
@@ -179,7 +207,7 @@ def write(change):
             f.write(json.dumps(data, indent=2) + "\n")
         os.replace(tmp, path)
 
-data = read() if op in ("get", "field", "all", "uuid", "newest", "fork") else {}
+data = read() if op in ("get", "field", "all", "uuid", "newest", "fork", "owner", "list") else {}
 if op == "get":
     e = data.get(sys.argv[3])
     print(json.dumps(e) if e else "")
@@ -205,61 +233,105 @@ elif op == "put":
 elif op == "set":
     write(lambda d: d.__setitem__(sys.argv[3], json.loads(sys.argv[4])))
 elif op == "lead":
-    # lead <release or ""> <name or ""> <json of tmux, pane, session, cwd>: write the lead entry of
-    # the release under "releases" and as the top-level fields; the other releases keep their entries.
+    # lead <release or ""> <name or ""> <json of tmux, pane, session, cwd, folder>: write the lead
+    # entry of the release under "releases", as the top-level fields, and under "folders" -> the
+    # release folder of the call when it is known; the other releases and folders keep their entries.
     rel, name, new = sys.argv[3], sys.argv[4], json.loads(sys.argv[5])
+    folder = new.get("folder") or ""
     def change(d):
         old = d.get("lead") if isinstance(d.get("lead"), dict) else {}
         rels = dict(old.get("releases")) if isinstance(old.get("releases"), dict) else {}
+        folders = dict(old.get("folders")) if isinstance(old.get("folders"), dict) else {}
         n = name
         if not n:
-            mine = rels.get(rel) if rel else None
+            mine = folders.get(folder) if folder else None
+            if not isinstance(mine, dict):
+                mine = rels.get(rel) if rel else None
+                if isinstance(mine, dict) and mine.get("folder") and mine.get("folder") != folder:
+                    mine = None  # the lead of a release of the same name in another release folder
             n = mine.get("name", "") if isinstance(mine, dict) else old.get("name", "")
         entry = {"tmux": new.get("tmux", ""), "pane": new.get("pane", ""), "session": new.get("session", ""), "name": n}
         if new.get("cwd"):
             entry["cwd"] = new["cwd"]
+        if folder:
+            entry["folder"] = folder
         lead = dict(old)
         lead.update(entry)
-        if "cwd" not in entry:
-            lead.pop("cwd", None)  # a top-level "cwd" of another release must not stay with this entry
+        for k in ("cwd", "folder"):
+            if k not in entry:
+                lead.pop(k, None)  # a top-level field of another release must not stay with this entry
         if rel:
             rels[rel] = entry
         if rels:
             lead["releases"] = rels
+        if folder:
+            folders[folder] = entry
+        if folders:
+            lead["folders"] = folders
         d["lead"] = lead
     write(change)
 elif op == "uuid":
     print(next((n for n, e in data.items() if n != "lead" and isinstance(e, dict)
                 and e.get("uuid") == sys.argv[3] and e.get("state") != "stopped"), ""))
 elif op == "newest":
-    # The newest runner entry of a release that is not stopped: latest "started", then the
-    # highest number ("<release> runner<n>" or "<code>-<release>-R<n>"), so a registry of
-    # default names answers as before.
+    # newest <release> <release folder or "">: the newest runner entry of the release folder that
+    # is not stopped (same_folder of lib/sessions.py): a live entry under the oldest key
+    # "runner-<release>" first, then the latest "started", then the highest number
+    # ("<release> runner<n>" or "<code>-<release>-R<n>"), so a registry of default names answers
+    # as before.
     import re
-    rel = sys.argv[3]
+    rel, folder = sys.argv[3], sys.argv[4]
+    S = lib()
     pat = re.compile(re.escape(rel) + r" runner(\d+)$")
     def key(n):
         m = pat.match(n) or re.search(r"-R(\d*)$", n)
-        return (data[n].get("started") or "", int(m.group(1) or 1) if m else 0, n)
+        return (n == "runner-" + rel, data[n].get("started") or "", int(m.group(1) or 1) if m else 0, n)
     live = [n for n, e in data.items() if n != "lead" and isinstance(e, dict) and e.get("uuid")
             and e.get("state") != "stopped" and e.get("kind", "runner") == "runner"
-            and (e.get("release") == rel or pat.match(n))]
+            and (e.get("release") == rel or pat.match(n) or n == "runner-" + rel)
+            and S.same_folder(e, rel, folder)]
     print(max(live, key=key) if live else "")
 elif op == "fork":
-    # The fork entry of a release and epic under a default name ("<code>-<release>-E<n>"), for a
+    # fork <release> <E<n>> <release folder or "">: the fork entry of a release folder and epic under
+    # a default name ("<code>-<release>-E<n>", "-E<n>-<k>" after a name of another project), for a
     # window name of the older form "<release> specs E<n>": one not stopped first, then the newest.
-    rel, epic = sys.argv[3], sys.argv[4]
+    import re
+    rel, epic, folder = sys.argv[3], sys.argv[4], sys.argv[5]
+    S = lib()
     hits = [n for n, e in data.items() if n != "lead" and isinstance(e, dict) and e.get("kind") == "fork"
-            and e.get("release") == rel and n.endswith("-" + epic)]
+            and e.get("release") == rel and re.search("-" + re.escape(epic) + r"(-\d+)?$", n)
+            and S.same_folder(e, rel, folder)]
     hits.sort(key=lambda n: (data[n].get("state") != "stopped", data[n].get("started") or ""))
     print(hits[-1] if hits else "")
-elif op == "all":
+elif op == "owner":
+    # owner <name> <release> <release folder or "">: "" when there is no entry <name>, "mine" when
+    # it belongs to the release folder, else "other <its release folder>".
+    e = data.get(sys.argv[3])
+    if not isinstance(e, dict) or sys.argv[3] == "lead":
+        print("")
+    else:
+        S = lib()
+        rel = e.get("release") or sys.argv[4]
+        mine = rel == sys.argv[4] and S.same_folder(e, sys.argv[4], sys.argv[5])
+        print("mine" if mine else "other " + (S.entry_folder(e) or rel))
+elif op in ("all", "list"):
+    # all: one line per entry, its field "folder" last ("-" when it has none). list [<release>
+    # <release folder or "">]: the same, with the release folder of each entry (the field
+    # "folder", else found from its "cwd", else "-"); with a release, the entries of that release
+    # folder only.
+    rel = sys.argv[3] if op == "list" and len(sys.argv) > 3 else ""
+    folder = sys.argv[4] if len(sys.argv) > 4 else ""
+    S = lib() if op == "list" else None
     for name, e in data.items():
-        if name == "lead":
+        if name == "lead" or not isinstance(e, dict):
             continue
+        if rel and (e.get("release") != rel or not S.same_folder(e, rel, folder)):
+            continue
+        where = (S.entry_folder(e) if S else e.get("folder", "")) or "-"
+        # fields: name, state, uuid, window, release, started, cwd, kind, release folder
         print("\t".join([name, e.get("state", ""), e.get("uuid", "") or "-", e.get("tmux", "") or "-",
                          e.get("release", "") or "-", e.get("started", "") or "-", e.get("cwd", "") or "-",
-                         e.get("kind", "runner")]))
+                         e.get("kind", "runner"), where]))
 PY
 }
 
@@ -303,12 +375,11 @@ type_into() {
 # keeps its name); nothing live: the next unused name. A number is never reused within a release.
 # next_runner_name <release> [folder] always returns the next unused name (start --new): the
 # number after the highest of every runner entry of the release, old names included.
+# Only the entries of the release folder of the call count (Release folder above).
 runner_name() {
-  local old="runner-$1" best
-  if [ -n "$(reg field "$old" uuid)" ] && [ "$(reg field "$old" state)" != stopped ]; then
-    echo "$old"; return
-  fi
-  best="$(reg newest "$1")"
+  local best
+  find_release_folder "$1"
+  best="$(reg newest "$1" "$RELEASE_FOLDER")"
   if [ -n "$best" ]; then echo "$best"; else next_runner_name "$1" "${2:-}"; fi
 }
 
@@ -316,15 +387,46 @@ next_runner_name() {
   python3 -I "$SKILL_DIR/scripts/run/name.py" "$1" runner --cwd "${2:-$PWD}"
 }
 
-# resolve_name <release | window name>: the registry entry a command acts on. A release: its
-# runner (runner_name). A window name of the older form "<release> specs E<n>" with no entry:
-# the fork entry of that release and epic under its default name, so a caller that still names
-# the old form finds it. Any other name: as given.
+# find_release_folder <release>: set RELEASE_FOLDER to the release folder of the call, found from
+# the folder the script is called from as every script finds a release (release_folder of
+# scripts/lib/sessions.py, every link resolved); "" when none is found there.
+find_release_folder() {
+  RELEASE_FOLDER="$(python3 -I -B - "$SESSIONS_PY" "$1" <<'PY' 2>/dev/null || true
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("expedition_lib_sessions", sys.argv[1])
+S = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(S)
+print(S.release_folder(sys.argv[2]))
+PY
+)"
+}
+
+# no_runner <release>: the one line of a command that finds no runner of the release folder of the
+# call. It never takes the runner of another folder; nothing is typed.
+no_runner() {
+  if [ -n "$RELEASE_FOLDER" ]; then
+    die "no runner of $1 in the release folder $RELEASE_FOLDER; nothing typed. Start one from that project: runner.sh start $1"
+  fi
+  die "no runner of $1, and no release folder of $1 found from $PWD; nothing typed. Run the command from the project of the release"
+}
+
+# resolve_name <release | window name>: the registry entry a command acts on. A release: the
+# newest runner of the release folder of the call (reg newest); none: no_runner stops the command.
+# A window name of the older form "<release> specs E<n>" with no entry: the fork entry of that
+# release folder and epic under its default name, so a caller that still names the old form finds
+# it. Any other name: as given.
 resolve_name() {
-  if [[ "$1" =~ ^v[0-9]+\.[0-9]+\.x$ ]]; then runner_name "$1"; return; fi
+  if [[ "$1" =~ ^v[0-9]+\.[0-9]+\.x$ ]]; then
+    local best
+    find_release_folder "$1"
+    best="$(reg newest "$1" "$RELEASE_FOLDER")"
+    [ -n "$best" ] || no_runner "$1"
+    echo "$best"; return
+  fi
   if [ -z "$(reg field "$1" uuid)" ] && [[ "$1" =~ ^(v[0-9]+\.[0-9]+\.x)\ specs\ (E[0-9]+)$ ]]; then
     local hit
-    hit="$(reg fork "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}")"
+    find_release_folder "${BASH_REMATCH[1]}"
+    hit="$(reg fork "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "$RELEASE_FOLDER")"
     if [ -n "$hit" ]; then echo "$hit"; return; fi
   fi
   echo "$1"
@@ -336,10 +438,11 @@ resolve_name() {
 record_lead() {
   term_inside || return 0
   [ -z "${EXPEDITION_RUNNER:-}" ] || return 0
-  local target pane folder pid info name="${1:-}" release="${2:-}"
+  local target pane folder pid info name="${1:-}" release="${2:-}" rfolder=""
   info="$(term_caller)"
   IFS=$'\037' read -r target pane folder pid <<< "$info"
-  reg lead "$release" "$name" "$(python3 -I -c 'import json,sys; print(json.dumps({"tmux": sys.argv[1], "pane": sys.argv[3], "session": sys.argv[2], "cwd": sys.argv[4]}))' "$target" "${CLAUDE_CODE_SESSION_ID:-}" "$pane" "$folder")"
+  if [ -n "$release" ]; then find_release_folder "$release"; rfolder="$RELEASE_FOLDER"; fi
+  reg lead "$release" "$name" "$(python3 -I -c 'import json,sys; print(json.dumps({"tmux": sys.argv[1], "pane": sys.argv[3], "session": sys.argv[2], "cwd": sys.argv[4], "folder": sys.argv[5]}))' "$target" "${CLAUDE_CODE_SESSION_ID:-}" "$pane" "$folder" "$rfolder")"
 }
 
 # watch_running: the pid file names a live nudge-watch.sh process; a stale pid file (no such
@@ -469,7 +572,8 @@ cmd_start() {
   check_release "$release"
   local cwd
   cwd="$(new_cwd "$cwd_flag")"
-  local name
+  find_release_folder "$release"
+  local name rfolder="$RELEASE_FOLDER"
   if [ -n "$RESUME_NAME" ]; then
     # resume "<window name>" of a runner entry (D30): that entry, not the newest of the release.
     name="$RESUME_NAME"
@@ -501,6 +605,7 @@ cmd_start() {
     fi
     resume=1
     cwd="$(reg field "$name" cwd)"
+    rfolder=""  # a resumed entry keeps the fields it has
   else
     uuid="$(python3 -I -c 'import uuid; print(uuid.uuid4())')"
   fi
@@ -537,7 +642,7 @@ cmd_start() {
   opened="$(term_open "$name" "$cwd" "$line")"
   IFS=$'\037' read -r target pane pid <<< "$opened"
   printf 'busy' > "$(file_of "$name").status"
-  reg put "$name" "$(python3 -I -c 'import json,sys,datetime; print(json.dumps({"name": sys.argv[1], "kind": "runner", "uuid": sys.argv[2], "tmux": sys.argv[3], "pane": sys.argv[6], **({"orca_pid": sys.argv[7]} if sys.argv[7] else {}), "cwd": sys.argv[4], "release": sys.argv[5], "started": datetime.datetime.now().isoformat(timespec="seconds"), "state": "running"}))' "$name" "$uuid" "$target" "$cwd" "$release" "$pane" "$pid")"
+  reg put "$name" "$(python3 -I -c 'import json,sys,datetime; print(json.dumps({"name": sys.argv[1], "kind": "runner", "uuid": sys.argv[2], "tmux": sys.argv[3], "pane": sys.argv[6], **({"orca_pid": sys.argv[7]} if sys.argv[7] else {}), "cwd": sys.argv[4], "release": sys.argv[5], **({"folder": sys.argv[8]} if sys.argv[8] else {}), "started": datetime.datetime.now().isoformat(timespec="seconds"), "state": "running"}))' "$name" "$uuid" "$target" "$cwd" "$release" "$pane" "$pid" "$rfolder")"
   [ -z "$typed" ] || type_start "$name" "$typed"
   if [ "$resume" = 1 ]; then
     echo "$name resumed in $target (session $uuid)"
@@ -547,16 +652,26 @@ cmd_start() {
   watch_start
 }
 
+# list [<release>]: every entry, its release folder last; with a release, the entries of the
+# release folder of the call only (Release folder above).
 cmd_list() {
   local rows
-  rows="$(reg all)"
-  [ -z "${1:-}" ] || rows="$(awk -F'\t' -v r="$1" '$5 == r' <<< "$rows")"
+  if [ -n "${1:-}" ]; then
+    find_release_folder "$1"
+    rows="$(reg list "$1" "$RELEASE_FOLDER")"
+    if [ -z "$rows" ]; then
+      echo "no runners of $1 in the release folder ${RELEASE_FOLDER:-(none found from $PWD)}"
+      return 0
+    fi
+  else
+    rows="$(reg list)"
+  fi
   if [ -z "$rows" ]; then
     echo "no runners"
     return 0
   fi
-  local name state uuid target release started cwd kind status
-  while IFS=$'\t' read -r name state uuid target release started cwd kind; do
+  local name state uuid target release started cwd kind where status
+  while IFS=$'\t' read -r name state uuid target release started cwd kind where; do
     status="-"
     if [ "$state" != "stopped" ]; then
       if on_handle "$target" window_alive "$target"; then
@@ -567,7 +682,7 @@ cmd_list() {
         status="dead (start resumes it)"
       fi
     fi
-    printf '%s\t%s\t%s\t%s\t%s\tstarted %s\t%s\t%s\n' "$name" "$state" "$status" "$target" "$uuid" "$started" "$release" "$kind"
+    printf '%s\t%s\t%s\t%s\t%s\tstarted %s\t%s\t%s\t%s\n' "$name" "$state" "$status" "$target" "$uuid" "$started" "$release" "$kind" "$where"
   done <<< "$rows"
   # One session on several entries that are not stopped: resume would revive the wrong session.
   awk -F'\t' '$2 != "stopped" && $3 != "-" { if ($3 in seen) printf "warning: %s and %s share session %s; fix the entry that is not that session (runner.sh adopt registers a session with its own uuid)\n", seen[$3], $1, $3; else seen[$3] = $1 }' <<< "$rows" >&2
@@ -613,13 +728,20 @@ cmd_fork() {
   [[ "$epic" =~ ^E[0-9]+$ ]] || die "bad epic '$epic', expected like E3"
   [ -n "$from" ] || die "--from <lead session name> is required"
   record_lead "$from" "$release"
-  local name="$release specs $epic" cwd target uuid resume=0 parent="${CLAUDE_CODE_SESSION_ID:-}"
+  local name="$release specs $epic" cwd target uuid resume=0 parent="${CLAUDE_CODE_SESSION_ID:-}" rfolder
   cwd="$(new_cwd "$cwd_flag")"
-  # Window name (D28): "<code>-<release>-E<n>" (scripts/run/name.py); a live or resumable entry
-  # of the older form "<release> specs E<n>" keeps its name.
-  if [ -z "$(reg field "$name" uuid)" ] || [ "$(reg field "$name" state)" = stopped ]; then
+  find_release_folder "$release"
+  rfolder="$RELEASE_FOLDER"
+  # Window name (D28): "<code>-<release>-E<n>" (scripts/run/name.py, which never gives the name of
+  # an entry of another release folder); a live or resumable entry of the older form
+  # "<release> specs E<n>" of this release folder keeps its name.
+  if [ -z "$(reg field "$name" uuid)" ] || [ "$(reg field "$name" state)" = stopped ] \
+      || [ "$(reg owner "$name" "$release" "$rfolder")" != mine ]; then
     name="$(python3 -I "$SKILL_DIR/scripts/run/name.py" "$release" "$epic" --cwd "$cwd")"
   fi
+  local owner
+  owner="$(reg owner "$name" "$release" "$rfolder")"
+  [ -z "$owner" ] || [ "$owner" = mine ] || die "$name is the entry of ${owner#other }, another release folder; nothing started. Run fork from the project of the release"
   uuid="$(reg field "$name" uuid)"
   if [ -n "$uuid" ] && [ "$(reg field "$name" state)" != stopped ]; then
     target="$(reg field "$name" tmux)"
@@ -631,6 +753,7 @@ cmd_fork() {
     resume=1
     cwd="$(reg field "$name" cwd)"
     parent="$(reg field "$name" parent)"
+    rfolder=""  # a resumed entry keeps the fields it has
   else
     [ -n "$parent" ] || die "CLAUDE_CODE_SESSION_ID is unset: run fork from the lead session"
     uuid="$(python3 -I -c 'import uuid; print(uuid.uuid4())')"
@@ -663,7 +786,7 @@ cmd_fork() {
   local pane pid opened
   opened="$(term_open "$name" "$cwd" "$line" started inline)"
   IFS=$'\037' read -r target pane pid <<< "$opened"
-  reg put "$name" "$(python3 -I -c 'import json,sys,datetime; print(json.dumps({"name": sys.argv[1], "kind": "fork", "uuid": sys.argv[6], "parent": sys.argv[2], "tmux": sys.argv[3], "pane": sys.argv[7], **({"orca_pid": sys.argv[8]} if sys.argv[8] else {}), "cwd": sys.argv[4], "release": sys.argv[5], "started": datetime.datetime.now().isoformat(timespec="seconds"), "state": "running"}))' "$name" "$parent" "$target" "$cwd" "$release" "$uuid" "$pane" "$pid")"
+  reg put "$name" "$(python3 -I -c 'import json,sys,datetime; print(json.dumps({"name": sys.argv[1], "kind": "fork", "uuid": sys.argv[6], "parent": sys.argv[2], "tmux": sys.argv[3], "pane": sys.argv[7], **({"orca_pid": sys.argv[8]} if sys.argv[8] else {}), "cwd": sys.argv[4], "release": sys.argv[5], **({"folder": sys.argv[9]} if sys.argv[9] else {}), "started": datetime.datetime.now().isoformat(timespec="seconds"), "state": "running"}))' "$name" "$parent" "$target" "$cwd" "$release" "$uuid" "$pane" "$pid" "$rfolder")"
   [ -z "$typed" ] || type_start "$name" "$typed"
   if [ "$resume" = 1 ]; then
     echo "$name resumed in $target (session $uuid, model $model)"
@@ -793,10 +916,11 @@ cmd_adopt() {
     pane=""
   fi
   name="$(next_runner_name "$release" "$cwd")"
+  find_release_folder "$release"
   [ -z "$target" ] || on_handle "$target" term_rename "$target" "$name"
   mkdir -p "$STATE_DIR"
   sed -e "s|{{release}}|$release|g" -e "s|{{name}}|$name|g" -e "s|{{brief}}|$(file_of "$name").brief.md|g" -e "s|{{skill}}|$SKILL_DIR|g" "$BRIEF_TEMPLATE" > "$(file_of "$name").brief.md"
-  reg put "$name" "$(python3 -I -c 'import json,sys,datetime; print(json.dumps({"name": sys.argv[1], "uuid": sys.argv[2], "tmux": sys.argv[3], "pane": sys.argv[4], **({"orca_pid": sys.argv[7]} if sys.argv[7] else {}), "cwd": sys.argv[5], "release": sys.argv[6], "started": datetime.datetime.now().isoformat(timespec="seconds"), "state": "running"}))' "$name" "$uuid" "$target" "$pane" "$cwd" "$release" "$pid")"
+  reg put "$name" "$(python3 -I -c 'import json,sys,datetime; print(json.dumps({"name": sys.argv[1], "uuid": sys.argv[2], "tmux": sys.argv[3], "pane": sys.argv[4], **({"orca_pid": sys.argv[7]} if sys.argv[7] else {}), "cwd": sys.argv[5], "release": sys.argv[6], **({"folder": sys.argv[8]} if sys.argv[8] else {}), "started": datetime.datetime.now().isoformat(timespec="seconds"), "state": "running"}))' "$name" "$uuid" "$target" "$pane" "$cwd" "$release" "$pid" "$RELEASE_FOLDER")"
   [ -z "$replaces" ] || reg put "$replaces" '{"state": "stopped"}'
   echo "$name registered: session $uuid in ${target:-$(term_text no_window)}${replaces:+, $replaces marked stopped}"
 }
