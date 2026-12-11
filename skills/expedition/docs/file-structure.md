@@ -5,7 +5,8 @@
 ```
 expedition/
   SKILL.md  README.md  CHANGELOG.md  evals.json
-  reference/    14: discuss, item-writing, plan, planning-guidelines, run, tick, triage, files, formats, scripts, first-run, migrate, playbooks, transport
+  docs/         5: architecture, file-structure, statuses, dashboard, upgrading
+  reference/    15: discuss, item-writing, plan, planning-guidelines, run, tick, triage, files, formats, scripts, first-run, migrate, playbooks, transport, learn
                 playbooks/ (2): long-work, quick-iteration
                 transport/ (2): tmux, orca
   templates/    14: plan, spec, task, epic, epic-messages, queue-item, queue-list, decision, decisions-list,
