@@ -28,6 +28,10 @@ const TURNS = ["you", "lead", "agent"];
 const TURN_INFO = { you: ["You", "user", "Your turn"], lead: ["Lead", "compass", "The lead's turn"], agent: ["Agent", "bot", "An agent's turn"] };
 const KINDS = ["queue", "decision", "epic", "milestone", "task"];
 const DV = () => state.view === "dash";
+// The name of the release in the tab and at the top left: its short name (D81, "Exp-2.1"), the
+// start of its session names; the release name when the data has none (data written before).
+// The Dashboard view takes the dashboard data's.
+const relName = () => (DV() && DD?.release ? DD.shortName || DD.release : D.shortName || D.release);
 // A plan view shows "to-do" and "archived" with the plain look ("ns": an open circle; "skip": struck
 // through); the Queue and Dashboard views keep the look of SK and SICON for the two words.
 const PLAN_SK = { "to-do": "ns", archived: "skip" }, PLAN_SICON = { "to-do": "circle", archived: "ban" };
@@ -174,7 +178,7 @@ function load(data) {
   dataPos = new Map([...D.milestones, ...D.tasks, ...D.epics].map((x, i) => [x, i]));
 
   if (foldRelease !== D.release) loadFold();
-  $("#rel").textContent = D.release;
+  $("#rel").textContent = relName();
   const all = { d: D.tasks.filter((x) => x.status === "done" || x.status === "archived").length, n: D.tasks.length };
   const td = $("#tdone");
   td.innerHTML = `${icon("check-circle")}${all.d}/${all.n}`;
@@ -397,7 +401,7 @@ function syncControls() {
   $("#view-ic").setAttribute("href", "#ic-" + vIc);
   if (!$("#view-pop").hidden) renderViewPop();
   $("#title").textContent = DV() ? "Dashboard" : "Task Board";
-  if (D) document.title = `${D.release} ${DV() ? "Dashboard" : "Task Board"}`;
+  if (D) document.title = `${relName()} ${DV() ? "Dashboard" : "Task Board"}`;
   document.querySelectorAll("[data-status]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.status === "all" ? !state.status.length : state.status.includes(b.dataset.status)));
   const q = $("#q"); if (document.activeElement !== q) q.value = state.q;
   const so = sortOf(), sel = $("#sort");
@@ -412,7 +416,7 @@ function syncControls() {
   $("#tdone").hidden = isQ || DV();
   $("#qmode").hidden = !isQ && !DV() && state.view !== "sprints";
   document.querySelectorAll("#qmode [data-qmode]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.qmode === (DV() ? state.dmode : state.view === "sprints" ? state.smode : state.qmode)));
-  if (D) $("#rel").textContent = DV() && DD?.release ? DD.release : D.release;
+  if (D) $("#rel").textContent = relName();
   const qo = $("#qopen"), nOpen = QD ? QD.items.filter((x) => x.status === "to-do").length : 0;
   qo.hidden = !(isQ && QD) && !(DV() && DD);
   if (DV()) {

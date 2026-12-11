@@ -14,6 +14,8 @@ Prints the default name of a session of the release:
   split at "-", "_", "." or a space: the first letter of each, lower case ("web-template": "wt",
   "my_app.v2": "mav").
 - <release>: the release without "v" and ".x" ("v2.1.x": "2.1").
+- "<code>-<release>" is the short name of the release (D81, short_name): the dashboard page shows
+  it in its tab and at its top left.
 - role "lead": "L". Role "E<n>": the spec writer of epic n, "E<n>"; when an entry of that name
   belongs to another release folder (below), "E<n>-2", then "E<n>-3": a name is the key of one
   entry and is never used two times. Role "runner": the next
@@ -204,14 +206,29 @@ def lead_of(reg, release):
     return sessions().lead_of(reg, release, call_folder(release), top=True)
 
 
-def lead_folder(reg, release):
+def lead_folder(reg, release, folder=""):
     """The folder the lead of the release works in (D45): "cwd" of its entry of the release folder
-    of the call (lead_of of lib/sessions.py). The top-level fields count only in a registry without
-    "releases" (the old form): with "releases" they are the entry of the release that wrote last,
-    maybe another release. "" when there is none (no lead entry, an entry written before "cwd"
-    existed)."""
-    cwd = sessions().lead_of(reg, release, call_folder(release)).get("cwd")
+    (folder, else the release folder of the call; lead_of of lib/sessions.py). The top-level fields
+    count only in a registry without "releases" (the old form): with "releases" they are the entry
+    of the release that wrote last, maybe another release. "" when there is none (no lead entry, an
+    entry written before "cwd" existed)."""
+    cwd = sessions().lead_of(reg, release, folder or call_folder(release)).get("cwd")
     return cwd if isinstance(cwd, str) else ""
+
+
+def prefix_of(release, folder):
+    """The start of every session name of the release: "<code>-<release without "v" and ".x">"
+    ("Exp-2.1"), the code from folder (code_of). "" for a release name of another form."""
+    m = RELEASE_RE.match(release)
+    return f"{code_of(folder)}-{m.group(1)}" if m else ""
+
+
+def short_name(release, cwd="", folder=""):
+    """The short name of the release (D81): the start of the names of its runner and spec writer
+    sessions, from the folder of its lead (lead_folder), else cwd, else the folder the script is
+    called from. folder: the release folder (spec 24), else the release folder of the call. The
+    dashboard page shows it (scripts/lib/status.py short_name)."""
+    return prefix_of(release, lead_folder(read_json(REGISTRY), release, folder) or cwd or os.getcwd())
 
 
 def pane_folder():
@@ -406,9 +423,9 @@ def main():
     # The code of the release (D45): the folder its lead works in, the same for every role.
     if a.role == "lead":
         folder = pane_folder() or a.cwd or os.getcwd()
+        prefix = prefix_of(a.release, folder) + "-"
     else:
-        folder = lead_folder(reg, a.release) or a.cwd or os.getcwd()
-    prefix = f"{code_of(folder)}-{m.group(1)}-"
+        prefix = short_name(a.release, a.cwd) + "-"
     if a.role == "lead":
         name = prefix + "L"
     elif a.role == "runner":
