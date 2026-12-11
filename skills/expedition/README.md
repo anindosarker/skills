@@ -1,97 +1,122 @@
 # Expedition
 
+Expedition is a skill for long work that does not fit one session. You discuss and assign. Agents build while you go on.
+
+```mermaid
+flowchart LR
+  D["<b>Discuss</b><br/>you and the lead decide"]
+  B["<b>Build</b><br/>agents build and merge"]
+  D -->|assign| B
+  B -->|questions| D
+```
+
+## Installation
+
 Requires: tmux or the Orca app, the `claude` command, python3.
 
-Expedition is a skill for long work that does not fit one session. It keeps the plan of a release in a folder of plain files, lets the owner decide things in conversation, and has a second session build what was decided while the conversation goes on. This page explains how it fits together. The rules the agent follows are in `SKILL.md`.
-
-## The three roles
-
-- The lead is the session the owner talks to. It discusses, records decisions and plans the work.
-- The runner is a second session. It starts the builders, merges what they finish and reports back to the lead.
-- The builders are agents the runner starts, one group per milestone. Each works on its own branch.
-
-## How a piece of work goes from discussion to merged
-
-1. The owner raises a remark or a problem. The lead files it as an item in the queue: one file per item, and `queue.md` lists them.
-2. The lead posts the item with its details and options. The owner decides; the lead writes the item to its file and records the decision.
-3. Decisions that are ready are grouped into an epic. A spec writer turns the epic into specs.
-4. A spec says what is wanted in modules, lists the work as task files, and groups the tasks into milestones.
-5. On the owner's `delegate`, the runner builds each milestone: a builder does the tasks and ticks each task's checks.
-6. A milestone merges when its checks pass. A check that only the owner can make waits for the owner's look.
-7. The decision is done when its milestones are merged. Problems found on the way come back as new queue items.
-
-## The skill folder
-
 ```
-expedition/
-  SKILL.md  README.md  CHANGELOG.md  evals.json
-  reference/    14: discuss, item-writing, plan, planning-guidelines, run, tick, triage, files, formats, scripts, first-run, migrate, playbooks, transport
-                playbooks/ (2): long-work, quick-iteration
-                transport/ (2): tmux, orca
-  templates/    14: plan, spec, task, epic, epic-messages, queue-item, queue-list, decision, decisions-list,
-                process, tracker, runner-brief, runner-settings.json, workflow.js
-  board/        6: README.md, dashboard.html, src/ (core.js, parts.js, views.js, style.css)
-  example/      31: README.md, epic-messages.md, v1.0.x/owner/ (29)
-  scripts/
-    lib/        9: common, status, ownership, grid, queue, decisions, specs, dashboard, sessions
-    plan/       6: new_release, new_spec, milestone, task, process, find_rules
-    queue/      3: item, next, list
-    decisions/  4: close, supersede, hold, decider
-    epics/      4: new, overlap, table, tag
-    sprints/    6: check, refresh, grid, mark, swimlanes, sync_epic_sprints
-    status/     6: status, sync, report, progress, waits, tokens
-    run/        7: runner.sh, go, name, nudge-watch.sh, guard, check, runs
-                transport/ (2): pick.sh, pick.py; tmux/ (2): steps.sh, steps.py; orca/ (3): steps.sh, steps.py, orca_term.py
-    lead/       1: step
-    dev/        2: test_skill, test_run
-    migrate/    lib/ (the frozen old-format code of the migrations); v1.0-v2.0/, v2.0-v2.1/, v2.1-v2.2/ (README.md, format.py each)
+npx skills add anindosarker/skills
 ```
 
-- `SKILL.md` holds the rules for the agent and the skill's version; `CHANGELOG.md` says what each version changed; `evals.json` holds the test scenes of the skill.
-- `reference/` has one file per stage (discuss, plan, run, triage), the examples for writing an item (`item-writing.md`), then files, formats, scripts, the first run, the migrations, the playbooks: the list `playbooks.md` and one file per playbook in `playbooks/`, and the window of a session: the shared `transport.md` and one file per tool in `transport/`.
-- `templates/` has the shape of each file the agent writes; `example/` is one small release with every kind of file filled in.
-- `board/` is the dashboard page; `scripts/` holds the commands that do the mechanical steps, `scripts/run/transport/` the steps on a window, one folder per tool, and `scripts/migrate/` one folder per version step, each with a guide.
+The command asks which skills to install. Choose `expedition`, `roll-over`, `write-handoff` and `recall`: expedition uses the other three.
 
-## A release folder
+Optional: the sessions of a release speak in a short voice, from the caveman plugin. In Claude Code:
 
 ```
-.ai/plans/v0.<n>.x/<owner>/
-  <release>-plan.md       goals, and one row per spec
-  decisions.md            the list of the decisions, written by the scripts
-  decisions/D<n>-<slug>.md one decision: its status, who made it, where it came from, and what was decided
-  queue.md                the list of every item raised, written by the scripts
-  queue/Q<n>-<slug>.md    one item: its status, who closed it, what it waits for, notes, details and options
-  process.md              the facts of this project
-  plan/epics/E<n>.md      one epic: its status, its start sprint, and a table of its decisions and specs
-  plan/specs/NN-<slug>/   one spec, with its task files in tasks/
-  run/trackers/           the run notes of each milestone
-  run/handoffs/           notes for the next session
-  status/data/status.json the status of everything, and the sprint of each milestone
-  status/index.html       the dashboard page, generated
+/plugin marketplace add JuliusBrussee/caveman
+/plugin install caveman@caveman
 ```
 
-## The status words
+## Usage
 
-There are six status words: to-do, in progress, blocked, done, backlog, archived.
+This guide shows you how to run a first release: from a remark of yours to merged work.
 
-- Every epic, spec, milestone and task has one of five of them: to-do, in progress, blocked, done, archived. A blocked or archived one has a short reason. These statuses are kept in one file and set by one command, so no file has to be edited to change one.
-- A queue item has one of five of them: to-do, blocked, done, backlog, archived. Backlog is for a queue item only, and a queue item is never in progress. A closed item also says who made the call: you (the owner), the lead or an agent. An item that waits for other items is blocked until they are done; the scripts set that.
-- An epic is in progress from the owner's `compose`: its specs are being written, then it runs. It is blocked while its specs are ready and it waits for the owner's `delegate`; after `compose delegate` it never waits.
-- A decision uses all six. It is to-do when decided and in no epic, in progress in an epic, and done when its work has merged or there is nothing to run. It is blocked when it is in no epic and needs a file that a running epic changes; it is to-do again when that epic has merged. It is backlog when it moves to another release, and archived when a later decision replaces it. A decision file also says who made the call. The scripts set every status.
-- `scripts/sprints/grid.py <release>` prints the grid: the milestones by sprint, with one mark for each status.
+1. **Start the lead.** In a session of your project, type:
 
-## Starting in a new project
+   ```
+   /expedition discuss
+   ```
 
-Run `/expedition discuss` in the project. On the first run the lead shows a suggested folder layout and asks one question about where the plans should be. After that it creates the first release folder and the conversation starts. `example/` shows what a release looks like once it is in work.
+   This session is now the lead. If it asks where the plans go, pick the layout it shows.
 
-Start the lead with the short tool list: `claude --settings '{"env":{"ENABLE_TOOL_SEARCH":"true"}}'`. With the value `auto` in the user settings, a session sends every tool definition, about 167, while its MCP tools are under 10 percent of the context window; the sessions that `scripts/run/runner.sh` starts get `true` from `templates/runner-settings.json` (D51).
+2. **Say what you want.** Type a remark or a problem in your own words:
 
-## After a skill update
+   ```
+   The export button is hard to find.
+   ```
 
-Read `CHANGELOG.md` first: it says what is new and what a release in work has to do. The scripts read a release of format 2.2 only: every command refuses a release in an older format with one line that names the guide of the next migration step. Each migration folder under `scripts/migrate/` has a guide with the commands, a way to check the result, a way to undo it, and a prompt to paste into the lead session.
+   The lead posts it as a queue item, with options and a `Say:` block at the end.
 
-## The dashboard page
+3. **Discuss the queue item.** If you want to know more, ask. If you want an option changed, say so. The lead decides nothing while you discuss.
 
-A release has the dashboard page at `status/index.html`: open that file in a browser. It has six views: Dashboard, Queue, Epics, Milestones, Tasks and Sprints. Dashboard shows what waits for whom; Queue shows every queue item with its notes, details and options. Its scripts are in `status/src/`. Its data is in `status/data/`, written from the item files, the decision files and `status/data/status.json` on every change: `status.data.js` for the four plan views, and `dashboard.data.js` for Dashboard and Queue. `dashboard.json` holds the same rows for an agent to read. The page loads its data again every 2 seconds, so a status change shows at once; no plan script commits by itself (a status change too makes no commit). A commit is a checkpoint (D74): the record of a decision of the owner, the code commit of an agent (its ticked boxes and tracker lines go into it), the launch and the merge of a milestone, an epic that becomes `done`, and `scripts/status/sync.py <release> --checkpoint handoff|roll-over|refused-merge|owner`. Between two checkpoints the release folder has open changes, and no plan file gets a commit of its own. `reference/formats.md`, section Status, lists what the files hold.
+4. **Decide.** Type a letter of the `Say:` block:
 
-The page shows live work (D44). An epic that is `in progress` shows its step (`specs`, `run starts` or `build`), its milestone counts (`1 of 2 started, 0 done`) and who works on it (`spec writer works`, `runner works`, `1 builder works`), or `no one works on it` in the color of `blocked` when no live session has it. A milestone that is `in progress` shows its step (`build`, `checks`, `review` or `merge`), and a queue item whose lookup runs shows `lookup runs`. No card shows a time; the side panel of an epic and of a milestone shows its last change. Who works comes from `status/data/live.data.js`, which the note watcher (`scripts/run/nudge-watch.sh`) writes while a window of the release is live; a missing or old file means no one works. `board/README.md`, section Live work, has the rules.
+   ```
+   A
+   ```
+
+   - To record the decision, type `A`.
+   - To record it and start the work at once, type `B`. Then go to step 6.
+   - If the queue item can wait, type `later`. If it is not worth the work, type `drop it`.
+
+   The lead posts the next queue item.
+
+5. **Assign the work.** When the lead says that a decision is ready, type:
+
+   ```
+   compose delegate
+   ```
+
+   If you want to see the plan before the build starts, type `compose`, read the plan, then type `delegate`.
+
+6. **Go on.** Repeat steps 2 to 5 while the build runs. If the build needs an answer from you, it arrives as a new queue item.
+
+7. **Check the state.** Type:
+
+   ```
+   progress
+   ```
+
+   If you want to see every queue item and the build, open `status/index.html` of the release in a browser.
+
+For every word you can type, see Commands.
+
+### Commands
+
+| You type | What happens |
+|---|---|
+| `A` or `B` | The letter of the `Say:` block under a queue item. With several options, give the number too: `2, A`. |
+| `record it` | The lead writes the decision. |
+| `iterate` | The lead writes the decision and starts the work at once. |
+| `later` | The queue item is parked. |
+| `drop it` | The queue item is closed with no decision. |
+| `restate` | The lead posts the whole queue item again, with every change from the talk. |
+| `compose` | The decisions that are ready become an epic. The specs are written. |
+| `delegate` | The epic starts to build. |
+| `compose delegate` | Both in one word: plan and start, with no wait. |
+| `hold D12` | Decision 12 waits until you say so. |
+| `progress` | The status of every epic, in a few lines. |
+| `roll over` | The session is full: a fresh session continues from a handoff note. |
+
+Any other reply is discussion. A question, a comment or "makes sense" changes nothing: the lead answers and writes no decision.
+
+### Tutorial
+
+Type `/expedition learn`. The lead teaches you in short lessons, from this page and from the example release. It changes no file.
+
+Or paste this prompt into any session that has the skill:
+
+```
+Teach me the expedition skill. Read its README.md, its SKILL.md and example/README.md.
+Then teach me in short lessons, one at a time: the workflow, the commands,
+an epic and its run, the dashboard page. Use the example release for each example.
+After each lesson, ask me one question and wait for my answer. Change no file.
+```
+
+More in `docs/`:
+
+- [Architecture](docs/architecture.md): the roles, what runs where, from discussion to merged.
+- [File structure](docs/file-structure.md): the skill folder and a release folder.
+- [Statuses](docs/statuses.md): the six status words.
+- [Dashboard](docs/dashboard.md): the dashboard page of a release.
+- [Upgrading](docs/upgrading.md): what to do after a skill update.

@@ -106,7 +106,7 @@ set -euo pipefail
 SKILL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 REGISTRY="${EXPEDITION_REGISTRY:-$HOME/.claude/expedition-runners.json}"
 STATE_DIR="${EXPEDITION_STATE_DIR:-$HOME/.claude/expedition-runners}"
-SETTINGS="$SKILL_DIR/templates/runner-settings.json"
+SETTINGS_TEMPLATE="$SKILL_DIR/templates/runner-settings.json"
 BRIEF_TEMPLATE="$SKILL_DIR/templates/runner-brief.md"
 WATCHER="$SKILL_DIR/scripts/run/nudge-watch.sh"
 WATCH_PID="$STATE_DIR/nudge-watch.pid"
@@ -417,6 +417,27 @@ PY
 # Status and brief files: the name with spaces replaced by "-".
 file_of() { echo "$STATE_DIR/${1// /-}"; }
 
+# The settings of a runner or spec writer window: templates/runner-settings.json with {{skill}}
+# set to this skill folder, written to the state folder, so its PreToolUse hook finds guard.py
+# wherever the skill is installed (~/.claude/skills/, or .claude/skills/ of a project). Prints
+# the path; a missing hook script would block every Bash call (exit 2 of python3).
+settings_file() {
+  local out="$STATE_DIR/runner-settings.json"
+  mkdir -p "$STATE_DIR"
+  python3 -I - "$SETTINGS_TEMPLATE" "$SKILL_DIR" "$out" <<'PY' || die "cannot write $out from $SETTINGS_TEMPLATE"
+import json, os, sys
+template, skill, out = sys.argv[1:4]
+text = open(template, encoding="utf-8").read().replace("{{skill}}", json.dumps(skill)[1:-1])
+json.loads(text)  # the filled file must stay valid JSON
+tmp = out + ".tmp"
+with open(tmp, "w", encoding="utf-8") as fh:
+    fh.write(text)
+os.replace(tmp, out)
+PY
+  [ -f "$SKILL_DIR/scripts/run/guard.py" ] || die "no $SKILL_DIR/scripts/run/guard.py: install the skill again"
+  echo "$out"
+}
+
 check_release() {
   [[ "$1" =~ ^v[0-9]+\.[0-9]+\.x$ ]] || die "bad release '$1', expected like v0.9.x"
 }
@@ -486,11 +507,13 @@ cmd_start() {
 
   local brief
   brief="$(file_of "$name").brief.md"
-  sed -e "s|{{release}}|$release|g" -e "s|{{name}}|$name|g" -e "s|{{brief}}|$brief|g" "$BRIEF_TEMPLATE" > "$brief"
+  sed -e "s|{{release}}|$release|g" -e "s|{{name}}|$name|g" -e "s|{{brief}}|$brief|g" -e "s|{{skill}}|$SKILL_DIR|g" "$BRIEF_TEMPLATE" > "$brief"
 
   local prompt="ultracode. You are $name, the expedition runner for $release. Follow the appended brief. Reply with one line: ready."
+  local settings
+  settings="$(settings_file)" || exit 1
   local -a cmd=("$CLAUDE_BIN" -n "$name" --dangerously-skip-permissions --model "$model"
-                --settings "$SETTINGS" --append-system-prompt-file "$brief")
+                --settings "$settings" --append-system-prompt-file "$brief")
   if [ "$resume" = 1 ]; then
     cmd+=(--resume "$uuid")
     prompt="ultracode. You are $name, resumed. Re-read the appended brief, then continue every epic that has a milestone in progress."
@@ -618,12 +641,14 @@ cmd_fork() {
     prompt="You are the spec writer for epic $epic of $release, decisions $ids. You hold the lead's full context. First read the epic file plan/epics/$epic.md in the release folder and every file its Notes name. Then read reference/plan.md of the expedition skill whole and follow Writing the specs of an epic: fill the Files column of the epic's Ownership table (the files each decision changes, as the project writes the paths); cut the epic into specs weighing the three aims; write the specs with plan/new_spec.py; run epics/table.py $release $epic <spec numbers> to complete the table; check the plan with that output and your own judgment and regroup the specs if a clearly better cut exists; then reply by SendMessage to $from with one line: SPECS $epic <spec numbers>. Do nothing else."
   fi
   local -a cmd
+  local settings
+  settings="$(settings_file)" || exit 1
   if [ "$resume" = 1 ]; then
     cmd=("$CLAUDE_BIN" --resume "$uuid" -n "$name" --dangerously-skip-permissions --model "$model"
-         --settings "$SETTINGS")
+         --settings "$settings")
   else
     cmd=("$CLAUDE_BIN" --resume "$parent" --fork-session --session-id "$uuid" -n "$name"
-         --dangerously-skip-permissions --model "$model" --settings "$SETTINGS")
+         --dangerously-skip-permissions --model "$model" --settings "$settings")
   fi
   local typed
   typed="$(start_prompt "$prompt")" || cmd+=("$prompt")
@@ -688,10 +713,11 @@ cmd_resume() {
     [[ "$1" =~ ^v[0-9]+\.[0-9]+\.x$ ]] || RESUME_NAME="$name"
     cmd_start "$release"
   else
-    local cwd why="" pane
+    local cwd why="" pane settings
     cwd="$(reg field "$name" cwd)"
+    settings="$(settings_file)" || exit 1
     local -a cmd=("$CLAUDE_BIN" --resume "$uuid" -n "$name" --dangerously-skip-permissions
-                  --model "${EXPEDITION_FORK_MODEL:-fable}" --settings "$SETTINGS")
+                  --model "${EXPEDITION_FORK_MODEL:-fable}" --settings "$settings")
     local typed=""
     if [ "$state" = stopped ]; then why="the entry is stopped"
     elif ! transcript_exists "$uuid"; then why="no transcript $uuid.jsonl under $PROJECTS"
@@ -769,7 +795,7 @@ cmd_adopt() {
   name="$(next_runner_name "$release" "$cwd")"
   [ -z "$target" ] || on_handle "$target" term_rename "$target" "$name"
   mkdir -p "$STATE_DIR"
-  sed -e "s|{{release}}|$release|g" -e "s|{{name}}|$name|g" -e "s|{{brief}}|$(file_of "$name").brief.md|g" "$BRIEF_TEMPLATE" > "$(file_of "$name").brief.md"
+  sed -e "s|{{release}}|$release|g" -e "s|{{name}}|$name|g" -e "s|{{brief}}|$(file_of "$name").brief.md|g" -e "s|{{skill}}|$SKILL_DIR|g" "$BRIEF_TEMPLATE" > "$(file_of "$name").brief.md"
   reg put "$name" "$(python3 -I -c 'import json,sys,datetime; print(json.dumps({"name": sys.argv[1], "uuid": sys.argv[2], "tmux": sys.argv[3], "pane": sys.argv[4], **({"orca_pid": sys.argv[7]} if sys.argv[7] else {}), "cwd": sys.argv[5], "release": sys.argv[6], "started": datetime.datetime.now().isoformat(timespec="seconds"), "state": "running"}))' "$name" "$uuid" "$target" "$pane" "$cwd" "$release" "$pid")"
   [ -z "$replaces" ] || reg put "$replaces" '{"state": "stopped"}'
   echo "$name registered: session $uuid in ${target:-$(term_text no_window)}${replaces:+, $replaces marked stopped}"

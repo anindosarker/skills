@@ -2,6 +2,7 @@
 """One small release on a test copy of this skill, with real claude sessions (D65).
 
 Usage: python3 -I test_run.py <name> tmux|orca [--keep]
+       python3 -I test_run.py --skill <project>/.claude/skills/<name> --home <folder> tmux [--keep]
 Example: python3 -I ~/.claude/skills/expedition-v2-3/scripts/dev/test_run.py expedition-v2-3 tmux
 
 <name> is a test copy that scripts/dev/test_skill.py installed under ~/.claude/skills/<name>/.
@@ -16,7 +17,8 @@ time limit, and prints one line "step <n> <what>: pass|fail|skip (<seconds> s)" 
                  registry of the copy has the lead entry of that window, named <code>-9.9-L, or
                  the next number (-L2, -L3) when an earlier run left a lead entry (run/name.py)
   3 item         one remark typed (a second line "second" in hello.txt), then "iterate" once the
-                 lead posted the item; an item file and a decision file with "decider: you"
+                 lead posted the item; an item file and a decision file with "decider: you". A fresh
+                 install types the words of the README: "A", then "compose delegate"
   4 spec writer  the registry of the copy has the fork entry <code>-9.9-E1, its window is alive
                  in the tool of the run, the voice line is its first typed line, and each reply
                  of its own in its transcript is of the model opus (D68)
@@ -25,7 +27,8 @@ time limit, and prints one line "step <n> <what>: pass|fail|skip (<seconds> s)" 
   6 runner       the runner entry <code>-9.9-R, its window alive, "RUN E1" in its transcript
   7 build        status.json has every milestone of E1 done; master has a merge commit;
                  hello.txt on master has the line "second"
-  8 news         status/data/news.json held an entry whose first line starts "E1: done"
+  8 news         status/data/news.json held an entry whose first line starts "E1: done"; a fresh
+                 install then types "progress" into the lead, and its reply names E1
   9 note watcher the pid file of the copy names a live nudge-watch.sh of the copy; its log has no
                  error line written during the run
  10 apart        the registry and the state folder of the live skill hold no entry and no file
@@ -73,6 +76,20 @@ Refuses, exit 2, with one line that says what to do, and opens no window: a <nam
 .test-copy in ~/.claude/skills/<name>; tmux with no tmux command; orca from a shell that is not
 in a terminal of the Orca app, or with no orca command; a registry of the copy that holds an entry
 of v9.9.x that is not stopped (a run kept with --keep).
+
+A fresh install (--skill and --home, D79): the skill is the folder that "npx skills add" made in a
+project, <project>/.claude/skills/<name>, and <project> is the git repository of the run (step 1
+adds hello.txt when it is missing, the release and the process file, and commits). Every session
+and every script of the run gets HOME=<folder> and CLAUDE_CONFIG_DIR=<folder>/.claude, so the
+registry, the state folder, the transcripts and the config of the run are under <folder>/.claude,
+and no session sees a skill of ~/.claude/skills/. The skill has the name of the live skill, so the
+run cannot share the home folder of the user. A scratch config has no login of its own: the caller
+puts one in the environment of the script (CLAUDE_CODE_OAUTH_TOKEN), and every session gets it.
+The run keeps <project> and <folder>: the caller made them. Step 10 also finds a transcript that
+names ~/.claude/skills/<name>/ or <folder>/.claude/skills/<name>/ (that folder does not exist for a
+project install). tmux only: an Orca tab gets no variable of its caller.
+Refuses, exit 2, as above, and: --skill or --home alone; a skill folder with no SKILL.md; a home
+folder that does not exist; a project that is not a git repository, or that has the release already.
 
 Env (tests): EXPEDITION_CLAUDE (the claude command of the lead, a stub; the other sessions are
 started by runner.sh of the copy, which gets no EXPEDITION_ variable); EXPEDITION_TEST_LIVE_REGISTRY
@@ -144,11 +161,16 @@ DIALOG_TRIES = 3     # one answer is enough; three cover a key that the redraw o
 SEND_READY = "40"    # Orca: the seconds term_type tries again while a dialog of a new tab is open
 
 
-def usage():
-    print("usage: test_run.py <name> tmux|orca [--keep]", file=sys.stderr)
-    print("Example: python3 -I ~/.claude/skills/expedition-v2-3/scripts/dev/test_run.py expedition-v2-3 tmux",
-          file=sys.stderr)
-    sys.exit(2)
+USAGE = """usage: test_run.py <name> tmux|orca [--keep]
+       test_run.py --skill <project>/.claude/skills/<name> --home <folder> tmux [--keep]
+Example: python3 -I ~/.claude/skills/expedition-v2-3/scripts/dev/test_run.py expedition-v2-3 tmux
+--skill: the skill folder of a fresh install in a git project; --home: the home folder of every
+session and script of the run (its .claude is their config folder). Both or neither."""
+
+
+def usage(code=2):
+    print(USAGE, file=sys.stderr if code else sys.stdout)
+    sys.exit(code)
 
 
 def refuse(msg):
@@ -193,19 +215,27 @@ def descendants(procs, roots):
 
 
 class Run:
-    def __init__(self, name, tool, keep):
+    def __init__(self, name, tool, keep, skill=None, home_dir=None):
         self.name, self.tool, self.keep = name, tool, keep
-        home = Path.home() / ".claude"
-        self.copy = home / "skills" / name
+        # A fresh install: the skill folder of a project, and a home folder of the run (D79).
+        self.fresh = skill is not None
+        self.home_dir = Path(home_dir).resolve() if self.fresh else Path.home()
+        home = self.home_dir / ".claude"  # the config folder of the sessions of the run
+        user = Path.home() / ".claude"
+        self.copy = Path(skill).absolute() if self.fresh else home / "skills" / name
         self.scripts = self.copy / "scripts"
         self.copy_registry = home / f"{name}-runners.json"
         self.copy_state = home / f"{name}-runners"
-        live = home / "skills" / BASE
-        self.live_registry = Path(os.environ.get("EXPEDITION_TEST_LIVE_REGISTRY") or home / f"{BASE}-runners.json")
-        self.live_state = Path(os.environ.get("EXPEDITION_TEST_LIVE_STATE") or home / f"{BASE}-runners")
+        live = user / "skills" / BASE
+        self.live_registry = Path(os.environ.get("EXPEDITION_TEST_LIVE_REGISTRY") or user / f"{BASE}-runners.json")
+        self.live_state = Path(os.environ.get("EXPEDITION_TEST_LIVE_STATE") or user / f"{BASE}-runners")
         # A path of the live skill as a process or a transcript may write it: the link, its target,
-        # and the old Orca copy.
+        # and the old Orca copy. A fresh install has no skill under ~/.claude/skills/: a path there
+        # (written with ~, or under the home folder of the run) is a fault of the skill too.
         self.live_paths = sorted({str(live) + "/", os.path.realpath(live) + "/", str(live) + "-orca/"})
+        if self.fresh:
+            self.live_paths = sorted(set(self.live_paths) | {f"~/.claude/skills/{name}/", f"$HOME/.claude/skills/{name}/",
+                                                             str(home / "skills" / name) + "/"})
         self.projects = home / "projects"
         self.claude = os.environ.get("EXPEDITION_CLAUDE") or shutil.which("claude") or "claude"
         self.socket = f"{BASE}-test-run-{os.getpid()}"
@@ -229,6 +259,9 @@ class Run:
                if not k.startswith(SCRUB) and k not in ("TMUX", "TMUX_PANE")}
         if not orca:
             env = {k: v for k, v in env.items() if not k.startswith("ORCA_")}
+        if self.fresh:
+            env["HOME"] = str(self.home_dir)
+            env["CLAUDE_CONFIG_DIR"] = str(self.home_dir / ".claude")
         return env
 
     def script_env(self):
@@ -411,18 +444,27 @@ class Run:
     # --- the steps ---
 
     def step_project(self):
-        self.root = ROOT
         self.since = time.strftime("%Y-%m-%dT%H:%M:%S")  # the form of "started" in the registry
-        if self.root.exists():
-            shutil.rmtree(self.root)  # the scratch folder of an earlier run; its windows are closed
-        self.root.mkdir(parents=True)
-        self.repo = self.root / FOLDER
-        self.repo.mkdir()
         git = lambda *a: subprocess.run(["git", "-C", str(self.repo), *a], capture_output=True, text=True, check=True)
-        git("init", "-q", "-b", "master")
+        if self.fresh:
+            # The project of the install: <project>/.claude/skills/<name>. It stays after the run.
+            self.repo = self.copy.parents[2]
+            self.root = self.repo.parent
+            born = subprocess.run(["git", "-C", str(self.repo), "rev-parse", "-q", "--verify", "HEAD"],
+                                  capture_output=True).returncode == 0
+            git(*(("checkout", "-q", "-B", "master") if born else ("symbolic-ref", "HEAD", "refs/heads/master")))
+        else:
+            self.root = ROOT
+            if self.root.exists():
+                shutil.rmtree(self.root)  # the scratch folder of an earlier run; its windows are closed
+            self.root.mkdir(parents=True)
+            self.repo = self.root / FOLDER
+            self.repo.mkdir()
+            git("init", "-q", "-b", "master")
         git("config", "user.name", "test run")
         git("config", "user.email", "test-run@localhost")
-        (self.repo / "hello.txt").write_text("hello\n", encoding="utf-8")
+        if not (self.repo / "hello.txt").is_file():
+            (self.repo / "hello.txt").write_text("hello\n", encoding="utf-8")
         r = self.copy_script("plan/new_release.py", RELEASE, "--owner", OWNER, "--root", str(self.repo))
         if r.returncode:
             self.waited = f"plan/new_release.py: {(r.stdout + r.stderr).strip()}"
@@ -489,7 +531,7 @@ A test release that scripts/dev/test_run.py of the skill runs: the script types 
         if self.tool == "orca" and not self.trusted(self.repo):
             print(f"  note: claude does not trust {self.repo} yet: answer 'Yes, I trust this folder' in the tab "
                   f"{self.lead_name}, or run the tmux part first", flush=True)
-        settings = json.dumps({"env": {"ENABLE_TOOL_SEARCH": "true"}})  # README: the short tool list
+        settings = json.dumps({"env": {"ENABLE_TOOL_SEARCH": "true"}})  # docs/architecture.md: the short tool list
         launcher = self.launcher("lead.sh", self.repo, "--session-id", self.lead_uuid, "--settings", settings,
                                  env={FORK_MODEL_VAR: MODEL})  # the spec writer that the lead starts is on MODEL (D68)
         r = self.term("term_open", self.lead_name, str(self.repo), f"/bin/bash {shlex.quote(str(launcher))}", "started")
@@ -560,13 +602,20 @@ A test release that scripts/dev/test_run.py of the skill runs: the script types 
         if not self.wait(f"an item file in {self.rel / 'queue'}, and the lead waiting", ITEM,
                          lambda: items() and self.lead_waits()):
             return False, ""
-        if not self.type_line("iterate", "iterate"):
+        # A fresh install types the words of the README, steps 4 and 5: the letter A of the Say:
+        # block (record it), then "compose delegate" once the lead waits again. A test copy: iterate.
+        if not self.type_line("A" if self.fresh else "iterate", "A" if self.fresh else "iterate"):
             return False, ""
         decided = lambda: [f for f in (self.rel / "decisions").glob("D*.md")
                            if re.search(r"^decider:\s*you\s*$", f.read_text(encoding="utf-8"), re.M)]
         found = self.wait(f"a decision file with 'decider: you' in {self.rel / 'decisions'}", DECISION, decided)
         if not found:
             return False, ""
+        if self.fresh:
+            if not self.wait("the end of the turn of the lead after A", DECISION, self.lead_waits):
+                return False, ""
+            if not self.type_line("compose delegate", "compose delegate"):
+                return False, ""
         return True, f"{len(items())} item file, {len(found)} decision file: {', '.join(f.name for f in items() + found)}"
 
     def step_fork(self):
@@ -663,13 +712,37 @@ A test release that scripts/dev/test_run.py of the skill runs: the script types 
     def step_news(self):
         if not self.wait("an entry 'E1: done' in status/data/news.json", NEWS, lambda: self.news):
             return False, ""
-        return True, str(self.news[0])
+        if not self.fresh:
+            return True, str(self.news[0])
+        # README step 7: "progress" typed into the lead; its reply names the epic E1.
+        if not self.wait("the lead waiting before progress", LEAD_TURN, self.lead_waits):
+            return False, ""
+        start = max(self.size(self.lead_uuid), 0)
+        if not self.type_line("progress", "progress"):
+            return False, ""
+
+        def reply():
+            if not self.lead_waits():
+                return None
+            for r in self.records(self.lead_uuid, start):
+                c = (r.get("message") or {}).get("content") if r.get("type") == "assistant" else None
+                for part in c if isinstance(c, list) else []:
+                    t = part.get("text", "") if isinstance(part, dict) and part.get("type") == "text" else ""
+                    if re.search(r"\bE1\b", t):
+                        return t
+            return None
+        text = self.wait("a reply of the lead to progress that names E1", LEAD_TURN, reply)
+        if not text:
+            return False, ""
+        return True, f"{self.news[0]}; progress: {' '.join(text.split())[:300]}"
 
     def step_watcher(self):
         own = str(self.scripts / "run" / "nudge-watch.sh")
         pid = (self.copy_state / "nudge-watch.pid").read_text().strip() if (self.copy_state / "nudge-watch.pid").is_file() else ""
         cmd = processes().get(int(pid), (0, ""))[1] if pid.isdigit() else ""
-        if own not in cmd:
+        # A skill folder that is a link (a project install: .claude/skills/<name> links to
+        # .agents/skills/<name>) runs the watcher by either path.
+        if own not in cmd and os.path.realpath(own) not in cmd:
             self.waited = f"a live {own} named by {self.copy_state / 'nudge-watch.pid'} (pid {pid or 'none'}: {cmd or 'no process'})"
             return False, ""
         log = self.copy_state / "nudge-watch.log"
@@ -783,6 +856,9 @@ A test release that scripts/dev/test_run.py of the skill runs: the script types 
     def keep_line(self):
         cmds = []
         pre = "env -u EXPEDITION_RUNNER -u EXPEDITION_RUNNER_SH -u EXPEDITION_REGISTRY -u EXPEDITION_STATE_DIR"
+        if self.fresh:  # the registry and the state folder of the run are in its home folder
+            pre += (f" HOME={shlex.quote(str(self.home_dir))}"
+                    f" CLAUDE_CONFIG_DIR={shlex.quote(str(self.home_dir / '.claude'))}")
         if self.tool == "tmux":
             pre += f" EXPEDITION_TMUX_SOCKET={self.socket}"
         for n, e in self.run_entries().items():
@@ -792,7 +868,8 @@ A test release that scripts/dev/test_run.py of the skill runs: the script types 
             cmds.append(f"tmux -L {self.socket} kill-server")
         elif self.lead_handle:
             cmds.append(f"python3 -I {shlex.quote(str(self.scripts / 'run/transport/orca/orca_term.py'))} close {self.lead_handle}")
-        cmds.append(f"rm -rf {shlex.quote(str(self.root))}")
+        if not self.fresh:  # a fresh install: the caller made the project and the home folder
+            cmds.append(f"rm -rf {shlex.quote(str(self.root))}")
         return "kept; to end it: " + " ; ".join(cmds)
 
     def main(self):
@@ -822,7 +899,7 @@ A test release that scripts/dev/test_run.py of the skill runs: the script types 
                 print("step 11 end: skip (--keep)")
             else:
                 failed = self.first(failed, self.run_step(11, "end", self.step_end))
-        if failed is None and self.root and not self.keep:
+        if failed is None and self.root and not self.keep and not self.fresh:
             shutil.rmtree(self.root, ignore_errors=True)
         print(f"test run {self.tool}: " + ("passed" if failed is None else f"failed at step {failed}"))
         if self.keep:
@@ -852,7 +929,16 @@ A test release that scripts/dev/test_run.py of the skill runs: the script types 
 
 
 def main(argv):
-    args = [a for a in argv if a != "--keep"]
+    if "--help" in argv or "-h" in argv:
+        usage(0)
+    opts, args, it = {}, [], iter(argv)
+    for a in it:
+        if a in ("--skill", "--home"):
+            opts[a] = next(it, "")
+        elif a != "--keep":
+            args.append(a)
+    if "--skill" in opts or "--home" in opts:
+        return main_fresh(opts, args, "--keep" in argv)
     if len(args) != 2 or args[1] not in TOOLS or any(a.startswith("-") for a in args):
         usage()
     name, tool = args
@@ -874,6 +960,33 @@ def main(argv):
                f"(a run kept with --keep). End it with the line that run printed, or "
                f"bash ~/.claude/skills/{name}/scripts/run/runner.sh stop <entry>")
     return Run(name, tool, "--keep" in argv).main()
+
+
+def main_fresh(opts, args, keep):
+    """A run on the skill folder of a fresh install in a project, with a home folder of its own."""
+    if not opts.get("--skill") or not opts.get("--home") or args != ["tmux"]:
+        usage()
+    skill, home = Path(opts["--skill"]).absolute(), Path(opts["--home"]).absolute()
+    name = skill.name
+    if not (skill / "SKILL.md").is_file():
+        refuse(f"{skill} is not a skill folder (no SKILL.md). Give the folder that npx skills add made: "
+               f"<project>/.claude/skills/{BASE}")
+    if not home.is_dir():
+        refuse(f"the home folder {home} does not exist. Make an empty folder for the run, then run this again")
+    project = skill.parents[2]
+    if subprocess.run(["git", "-C", str(project), "rev-parse", "--git-dir"], capture_output=True).returncode:
+        refuse(f"{project} is not a git repository. Run git init there, then the install, then this again")
+    if (project / ".ai" / "plans" / RELEASE).exists():
+        refuse(f"{project} has the release {RELEASE} already (an earlier run). Use a new project")
+    if not shutil.which("tmux"):
+        refuse("the tmux command is not in PATH. Install tmux")
+    reg = read_json(home / ".claude" / f"{name}-runners.json", {})
+    kept = [n for n, e in (reg.items() if isinstance(reg, dict) else [])
+            if n != "lead" and isinstance(e, dict) and e.get("release") == RELEASE and e.get("state") != "stopped"]
+    if kept:
+        refuse(f"the registry of the run in {home} holds entries of {RELEASE} that are not stopped: {', '.join(kept)}. "
+               f"Use a new home folder")
+    return Run(name, "tmux", keep, skill=skill, home_dir=home).main()
 
 
 if __name__ == "__main__":

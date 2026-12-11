@@ -51,7 +51,7 @@
 # has exactly one. At most one typed line per runner per threshold period (state
 # resume-watch.json), repeated each period while such a row remains; never into the lead, never
 # into a fork, never while the runner's transcript is fresh. Each typed line is logged. A check.py
-# failure is logged and passed over; the watcher goes on.
+# failure is passed over; the watcher goes on. It is logged as "Failures" below says.
 #
 # Live page (D44): every NUDGE_LIVE_EVERY seconds (default 10: the page loads its data every 2 s,
 # a person reads a state 10 s old as now, and each period costs one window call per entry) it looks
@@ -66,9 +66,16 @@
 #   - when a file under queue/, decisions/ or plan/, or status/data/status.json, is newer than
 #     status/data/dashboard.data.js (a hand edit, a merge, a checkout), it runs
 #     "status/status.py <release> render" in the entry's folder and logs one line. A render that
-#     fails is logged and tried again in the next period; nothing is typed into a pane for it.
+#     fails is tried again in the next period and logged as "Failures" below says; nothing is
+#     typed into a pane for it.
 # When it exits because no window is live, it writes each live file one last time, every session
 # live false. This job types no line into any pane.
+#
+# Failures (spec 34, module 1.6.5): git and an edit tool write a plan file in place, so a job can
+# read status/data/status.json in the middle of a write and fail. A failure of check.py, of a
+# render or of finding the release folder gets no log line at its first period. It gets one line
+# at the second period in a row with the same error on the same unchanged file, and no further
+# line while that stays (state nudge-watch.failures, emptied at start).
 #
 # Old formats (D56): the dead loop and the live page pass over a registry entry whose release is
 # not in the format the scripts read (format 2.2; a lower format, a folder older than format 1.0,
@@ -105,6 +112,7 @@ CHECK="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/check.py"
 LIVE_EVERY="${NUDGE_LIVE_EVERY:-10}"
 SCRIPTS="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OLD_SEEN="$STATE_DIR/nudge-watch.old-formats"
+FAILS="$STATE_DIR/nudge-watch.failures"
 export EXPEDITION_REGISTRY="$REGISTRY"
 
 # Every step on a window is a function of scripts/run/transport/ (D62).
@@ -353,8 +361,8 @@ PY
 # resume_targets: one line "<name>\t<pane>\t<window>\t<rows>" per runner to wake (see the header);
 # nothing on any failure, which goes to the log.
 resume_targets() {
-  python3 -I - "$REGISTRY" "$CHECK" "$RESUME_STATE" "$STALE_MINUTES" "${EXPEDITION_PROJECTS:-$HOME/.claude/projects}" "${1:-}" <<'PY' 2>>"$LOG" || true
-import glob, json, os, subprocess, sys, time
+  python3 -I - "$REGISTRY" "$CHECK" "$RESUME_STATE" "$STALE_MINUTES" "${EXPEDITION_PROJECTS:-$HOME/.claude/projects}" "${1:-}" "$FAILS" <<'PY' 2>>"$LOG" || true
+import glob, json, os, re, subprocess, sys, time
 from pathlib import Path
 registry, check, state, stale, projects = sys.argv[1], sys.argv[2], Path(sys.argv[3]), float(sys.argv[4]) * 60, sys.argv[5]
 old = set(sys.argv[6].split("\n")) - {""}  # entries of a release in an old format (D56)
@@ -362,6 +370,46 @@ now = time.time()
 
 def log(msg):
     print(time.strftime("%Y-%m-%dT%H:%M:%S") + " resume check: " + msg, file=sys.stderr)
+
+# A failure at one period only gives no log line (spec 34, module 1.6.5): git and an edit tool
+# write a file in place, so this job can read a plan file in the middle of a write. Such a write
+# lasts far less than one period, so the line is written only at the second period in a row with
+# the same error on the same unchanged file (path, time and size of the first file the error
+# names). The state file holds the failures of the last period; it is emptied at start.
+fails_file = Path(sys.argv[7])
+try:
+    before = json.loads(fails_file.read_text())
+    before = before if isinstance(before, dict) else {}
+except Exception:
+    before = {}
+fails = {k: v for k, v in before.items() if not k.startswith("check\t")}
+
+def failing(key, why):
+    """True when the error line of this failure is due (see above); once per key and period."""
+    key = "check\t" + key
+    if key in fails:
+        return False
+    stamp = None
+    for t in re.findall(r"/[^\s:'\"()]+", why):
+        if os.path.isfile(t):
+            st = os.stat(t)
+            stamp = [t, st.st_mtime_ns, st.st_size]
+            break
+    prev = before.get(key)
+    same = isinstance(prev, dict) and prev.get("why") == why and prev.get("stamp") == stamp
+    # The count of periods in a row with this failure: 1 is a file read in the middle of a write
+    # (no line), 2 is a broken file (one line), more is the same broken file (no new line).
+    count = int(prev.get("count", 1)) + 1 if same else 1
+    fails[key] = {"why": why, "stamp": stamp, "count": count}
+    return count == 2
+
+def save_fails():
+    try:
+        tmp = fails_file.with_name(fails_file.name + ".tmp")
+        tmp.write_text(json.dumps(fails) + "\n")
+        os.replace(tmp, fails_file)
+    except OSError as exc:
+        log(f"{fails_file} not written ({exc})")
 
 try:
     reg = json.loads(Path(registry).read_text())
@@ -384,10 +432,13 @@ for release, cwd in sorted({(e["release"], e.get("cwd") or "") for e in runners.
         out = subprocess.run(["python3", "-I", check, release, "--tsv", "--stale", str(stale / 60)],
                              cwd=cwd, capture_output=True, text=True, timeout=120)
     except Exception as exc:
-        log(f"{release}: check.py did not run ({exc})")
+        if failing(f"{release}\t{cwd}", f"did not run ({exc})"):
+            log(f"{release}: check.py did not run ({exc})")
         continue
     if out.returncode != 0:
-        log(f"{release}: check.py exit {out.returncode}: {(out.stderr.strip().splitlines() or [''])[-1]}")
+        why = f"exit {out.returncode}: {(out.stderr.strip().splitlines() or [''])[-1]}"
+        if failing(f"{release}\t{cwd}", why):
+            log(f"{release}: check.py {why}")
         continue
     mine = [n for n, e in runners.items() if e["release"] == release]
     for line in out.stdout.splitlines():
@@ -397,6 +448,7 @@ for release, cwd in sorted({(e["release"], e.get("cwd") or "") for e in runners.
         owner = f[3] if f[3] in mine else (mine[0] if len(mine) == 1 else None)
         if owner and f"{f[0]} {f[1]}" not in due.get(owner, []):
             due.setdefault(owner, []).append(f"{f[0]} {f[1]}")
+save_fails()
 for name, rows in sorted(due.items()):
     e = runners[name]
     seen = [os.path.getmtime(p) for p in glob.glob(os.path.join(projects, "*", e["uuid"] + ".jsonl"))]
@@ -518,10 +570,10 @@ PY
 }
 
 # live_job [final] [old entries]: the live page job (header). final: every session written as not
-# live. An entry named in <old entries> is passed over (D56). Each render and each failure is one
-# log line; any other failure goes to the log too.
+# live. An entry named in <old entries> is passed over (D56). Each render is one log line, a failure
+# one line as "Failures" of the header says; any other failure goes to the log too.
 live_job() {
-  python3 -I -B - "$REGISTRY" "$SCRIPTS" "$LIVE_EVERY" "${1:-}" "${2:-}" "$SCRIPTS/run/transport/pick.py" <<'PY' >>"$LOG" 2>&1 || log "live page job failed"
+  python3 -I -B - "$REGISTRY" "$SCRIPTS" "$LIVE_EVERY" "${1:-}" "${2:-}" "$SCRIPTS/run/transport/pick.py" "$FAILS" <<'PY' >>"$LOG" 2>&1 || log "live page job failed"
 import contextlib, importlib.util, io, json, os, re, subprocess, sys, time
 from pathlib import Path
 registry, scripts, period, final = Path(sys.argv[1]), Path(sys.argv[2]), int(sys.argv[3]), sys.argv[4] == "final"
@@ -532,6 +584,46 @@ pspec.loader.exec_module(P)  # the terminal steps of each tool (scripts/run/tran
 
 def log(msg):
     print(time.strftime("%Y-%m-%dT%H:%M:%S") + " " + msg)
+
+# A failure at one period only gives no log line (spec 34, module 1.6.5): git and an edit tool
+# write a file in place, so this job can read a plan file in the middle of a write. Such a write
+# lasts far less than one period, so the line is written only at the second period in a row with
+# the same error on the same unchanged file (path, time and size of the first file the error
+# names). The state file holds the failures of the last period; it is emptied at start.
+fails_file = Path(sys.argv[7])
+try:
+    before = json.loads(fails_file.read_text())
+    before = before if isinstance(before, dict) else {}
+except Exception:
+    before = {}
+fails = {k: v for k, v in before.items() if not k.startswith("render\t")}
+
+def failing(key, why):
+    """True when the error line of this failure is due (see above); once per key and period."""
+    key = "render\t" + key
+    if key in fails:
+        return False
+    stamp = None
+    for t in re.findall(r"/[^\s:'\"()]+", why):
+        if os.path.isfile(t):
+            st = os.stat(t)
+            stamp = [t, st.st_mtime_ns, st.st_size]
+            break
+    prev = before.get(key)
+    same = isinstance(prev, dict) and prev.get("why") == why and prev.get("stamp") == stamp
+    # The count of periods in a row with this failure: 1 is a file read in the middle of a write
+    # (no line), 2 is a broken file (one line), more is the same broken file (no new line).
+    count = int(prev.get("count", 1)) + 1 if same else 1
+    fails[key] = {"why": why, "stamp": stamp, "count": count}
+    return count == 2
+
+def save_fails():
+    try:
+        tmp = fails_file.with_name(fails_file.name + ".tmp")
+        tmp.write_text(json.dumps(fails) + "\n")
+        os.replace(tmp, fails_file)
+    except OSError as exc:
+        log(f"failures: {fails_file} not written ({exc})")
 
 try:
     reg = json.loads(registry.read_text())
@@ -576,9 +668,8 @@ def folder_of(e):
         with contextlib.redirect_stderr(err):
             return C.find_folder(e["release"])
     except SystemExit:
-        if (e["release"], cwd) not in failed:  # one line per release and folder
-            failed.add((e["release"], cwd))
-            why = (err.getvalue().strip().splitlines() or ["no release folder"])[-1]
+        why = (err.getvalue().strip().splitlines() or ["no release folder"])[-1]
+        if failing(f"{e['release']}\t{cwd}", why):
             log(f"render {e['release']} failed, tried again next period: {why}")
         return None
     finally:
@@ -595,7 +686,7 @@ def stale(folder):
         files += [p for p in (folder / d).rglob("*") if p.is_file()]
     return any(p.is_file() and p.stat().st_mtime > mark for p in files)
 
-done, failed = set(), set()
+done = set()
 for name, e in sorted(entries.items()):
     found = folder_of(e)
     if found is None or found[1] in done:
@@ -631,13 +722,16 @@ for name, e in sorted(entries.items()):
         r = subprocess.run(["python3", "-I", str(scripts / "status" / "status.py"), release, "render"],
                            cwd=e["cwd"], capture_output=True, text=True, timeout=120)
     except Exception as exc:
-        log(f"render {release} failed, tried again next period: {exc}")
+        if failing(f"{release}\t{e['cwd']}", str(exc)):
+            log(f"render {release} failed, tried again next period: {exc}")
         continue
     if r.returncode == 0:
         log(f"render: {r.stdout.strip()}")
     else:
         last = (r.stderr.strip() or r.stdout.strip()).splitlines()[-1:] or [f"exit {r.returncode}"]
-        log(f"render {release} failed, tried again next period: {last[0]}")
+        if failing(f"{release}\t{e['cwd']}", last[0]):
+            log(f"render {release} failed, tried again next period: {last[0]}")
+save_fails()
 PY
 }
 
@@ -649,6 +743,7 @@ brief() {
 
 log "start pid $$ store $STORE"
 : > "$OLD_SEEN" 2>/dev/null || log "old format: $OLD_SEEN not emptied"
+rm -f "$FAILS" 2>/dev/null || log "failures: $FAILS not emptied"
 
 unreadable=0
 last_resume=0
