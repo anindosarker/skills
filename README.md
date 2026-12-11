@@ -7,6 +7,7 @@ Agent skills for Claude Code. Each folder in `skills/` is one skill with a `SKIL
 | [autopilot](skills/autopilot) | Hands off agreed work for unattended execution with a self-paced `/loop`. |
 | [expedition](skills/expedition) | Runs long, multi-part work as a release: discuss, plan, run, triage. See its [README](skills/expedition/README.md). |
 | [naming](skills/naming) | Suggests, compares and refines names for skills, repos, features and other concepts. |
+| [product-video](skills/product-video) | Makes a short product intro or demo video: script, storyboard, real captures, cuts on the beat, render, mix, checks. |
 | [recall](skills/recall) | Recovers facts that a new session, a handoff or a compaction left out. |
 | [roll-over](skills/roll-over) | Rolls a full session over in place: writes a handoff, clears, restarts from it. |
 | [scout](skills/scout) | Finds popular, new and trending tools, repos and libraries from many sources. |
