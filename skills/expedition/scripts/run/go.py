@@ -17,10 +17,12 @@ Steps, each passed over when already done, so a rerun after a failure picks up w
    a "sprint" in status/data/status.json and the step is recorded in status/data/go.log: the tag
    step already stores the sprints.
 3. epic file: the final table (the epics/table.py fill, the Sprint column from the grid).
-4. close writer: runner.sh stop "<release> specs E<n>". Passed over when runner.sh list shows
-   that window stopped; a window runner.sh does not list at all leaves nothing to close.
-5. run: runner.sh start <release> --from <lead> when runner.sh list shows no live runner of the
-   release, then runner.sh send --confirm <release> "RUN E<n> <release folder> epic <release
+4. close writer: runner.sh stop "<release> specs E<n>". Passed over when runner.sh list <release>
+   shows that window stopped; a window runner.sh list <release> does not list at all leaves nothing
+   to close (a spec writer of the same release name in another release folder is not listed).
+5. run: runner.sh start <release> --from <lead> when runner.sh list <release> shows no live runner
+   of the release folder of the call (a runner of the same release name in another release folder
+   does not count; spec 24, module 1.6.5), then runner.sh send --confirm <release> "RUN E<n> <release folder> epic <release
    folder>/plan/epics/E<n>.md from <lead>" (<release folder> relative to the repository). The
    send waits until the runner's window takes input and exits 0 only when the line is in the
    runner's transcript (it types the line a second time when needed, D19); only then is the
@@ -114,8 +116,11 @@ class Go:
             f.write(f"E{self.n} {what} {datetime.datetime.now():%Y-%m-%d %H:%M}\n")
 
     def runner_list(self):
+        # runner.sh list <release>: only the entries of the release folder of the call, so a
+        # runner or spec writer of another project with the same release name is never seen.
+        # The one line "no runners of ..." has fewer than three cells and gives no row.
         rows = []
-        for line in self.runner_sh("list").stdout.splitlines():
+        for line in self.runner_sh("list", self.release).stdout.splitlines():
             cells = line.split("\t")
             if len(cells) >= 3:
                 rows.append({"name": cells[0], "state": cells[1], "status": cells[2],

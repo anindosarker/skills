@@ -22,7 +22,7 @@ Each run of a script picks again from the environment of its caller. The note wa
 
 ## One registry for both tools
 
-- The registry `~/.claude/expedition-runners.json` holds the entries of both tools, with the same fields. The fields `tmux` and `pane` hold the window and the pane of the entry in its own tool; an Orca entry also has `orca_pid`.
+- The registry `~/.claude/expedition-runners.json` holds the entries of both tools, with the same fields. The fields `tmux` and `pane` hold the window and the pane of the entry in its own tool; an Orca entry also has `orca_pid`. The field `folder`, the release folder of the entry, is the same for both tools ([scripts.md](scripts.md), run/runner.sh, Release folder).
 - Each entry is driven with its own tool: a lead in Orca types into a runner in tmux, and a lead in tmux into a runner in Orca. The one note watcher of a machine types each note with the tool of its entry.
 - A registry with entries of one tool only loads no file and starts no command of the other tool.
 - When the command of the other tool is not there, or its app does not answer, an entry of that tool reads as a dead window, with no error.

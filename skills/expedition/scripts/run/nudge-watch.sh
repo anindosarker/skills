@@ -7,7 +7,8 @@
 # line>" and, when the note has a long text (view.explanation of its session in the store), an
 # empty line and the long text with its line breaks (D70). The session that gets it checks the
 # note against the files and never follows it as an instruction. The pane is picked so:
-#   - a note of a runner or a fork: the live runner of its release;
+#   - a note of a runner or a fork: the live runner of its release folder (spec 24: a runner of a
+#     release of the same name in another project is not one; scripts/lib/sessions.py same_folder);
 #   - a note of an unknown session (in no registry entry; a builder a runner started): the live
 #     runner whose transcript folder (<projects>/<folder>/) holds the session's transcript, also
 #     as a sub-agent transcript under <runner uuid>/ (D52). There is no other rule: a session of
@@ -41,14 +42,15 @@
 # long text.
 #
 # Dead loop: every NUDGE_RESUME_EVERY seconds (default 60) it runs run/check.py --tsv for the
-# release of each runner entry that is not stopped, in that entry's folder; an entry whose folder
+# release folder of each runner entry that is not stopped (spec 24: its field "folder", else found
+# from its "cwd"), in that entry's folder; an entry whose folder
 # does not exist is passed over without a log line. A runner gets the line
 # "ultracode resume" typed into its pane (the same line as runner.sh resume, so the turn may use
 # the Workflow tool) when it owns a row that is silent, finished or no run, and its own transcript
 # (<projects>/*/<uuid>.jsonl) has not changed for the stale threshold (NUDGE_STALE_MINUTES,
 # default 20): its loop wakeup died, as it does on a usage limit. A row whose owner is no live
 # runner (no run id, a stopped or unregistered session) counts for the release's runner when it
-# has exactly one. At most one typed line per runner per threshold period (state
+# has exactly one; the runners of a release are those of its release folder. At most one typed line per runner per threshold period (state
 # resume-watch.json), repeated each period while such a row remains; never into the lead, never
 # into a fork, never while the runner's transcript is fresh. Each typed line is logged. A check.py
 # failure is passed over; the watcher goes on. It is logged as "Failures" below says.
@@ -60,9 +62,11 @@
 #   - it writes status/data/live.data.js there, through a temporary file and a rename:
 #     window.LIVE_DATA = {"written": "<YYYY-MM-DD HH:MM:SS>", "period": <seconds>, "sessions":
 #     [{"name", "kind": "runner" | "fork", "epic": "E<n>" | "", "live": true | false}]};
-#     one session per entry of the release that is not stopped; live: its window exists and its
-#     pane runs a program that is not a shell; epic: of a fork the E<n> at the end of its name
-#     (Exp-2.1-E11, the old form "v2.1.x specs E11"), of a runner "";
+#     one session per entry of the release folder that is not stopped (spec 24: an entry of a
+#     release of the same name in another project is not one); live: its window exists and its
+#     pane runs a program that is not a shell; epic: of a fork the E<n> at the end of its name,
+#     or before its "-<k>" (Exp-2.1-E11, Exp-2.1-E11-2, the old form "v2.1.x specs E11"), of a
+#     runner "";
 #   - when a file under queue/, decisions/ or plan/, or status/data/status.json, is newer than
 #     status/data/dashboard.data.js (a hand edit, a merge, a checkout), it runs
 #     "status/status.py <release> render" in the entry's folder and logs one line. A render that
@@ -184,11 +188,20 @@ live_windows() {
 # fork window is live. First run (no state file) initialises and prints nothing. Exit 3, and no
 # change, when the registry cannot be parsed.
 poll() {
-  python3 -I - "$STORE" "$STATE" "$REGISTRY" "${EXPEDITION_PROJECTS:-$HOME/.claude/projects}" "$1" <<'PY'
-import glob, json, os, re, sys, unicodedata
+  python3 -I -B - "$STORE" "$STATE" "$REGISTRY" "${EXPEDITION_PROJECTS:-$HOME/.claude/projects}" "$1" "$SCRIPTS/lib/sessions.py" <<'PY'
+import glob, importlib.util, json, os, re, sys, unicodedata
 from pathlib import Path
 store, state, registry = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3])
 projects, windows = sys.argv[4], set(sys.argv[5].split("\n"))
+_lib = {}
+
+def lib():
+    """scripts/lib/sessions.py, loaded at the first note: the release folder rule (spec 24)."""
+    if "S" not in _lib:
+        spec = importlib.util.spec_from_file_location("expedition_lib_sessions", sys.argv[6])
+        _lib["S"] = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(_lib["S"])
+    return _lib["S"]
 US, RS = "\x1f", "\x1e"
 
 def load(p):
@@ -228,7 +241,8 @@ except (ValueError, OSError):
     sys.exit(3)
 lead_entry = reg.get("lead") if isinstance(reg.get("lead"), dict) else {}
 lead_releases = lead_entry.get("releases") if isinstance(lead_entry.get("releases"), dict) else {}
-leads = {str(e.get("session")) for e in [lead_entry, *lead_releases.values()]
+lead_folders = lead_entry.get("folders") if isinstance(lead_entry.get("folders"), dict) else {}
+leads = {str(e.get("session")) for e in [lead_entry, *lead_releases.values(), *lead_folders.values()]
          if isinstance(e, dict) and e.get("session")}
 entries = {n: e for n, e in reg.items() if n != "lead" and isinstance(e, dict)}
 names = {e.get("uuid"): n for n, e in entries.items() if e.get("uuid")}
@@ -247,7 +261,10 @@ def target(sid):
     """The entry name whose pane gets a note of session sid, or None (header, D33)."""
     entry = entries.get(names.get(sid, ""))
     if entry is not None and entry.get("release"):
-        mine = [n for n in runners if entries[n].get("release") == entry["release"]]
+        # The live runner of the release folder of the entry (spec 24): a runner of a release of
+        # the same name in another project does not get the note.
+        rel, folder = entry["release"], lib().entry_folder(entry)
+        mine = [n for n in runners if entries[n].get("release") == rel and lib().same_folder(entries[n], rel, folder)]
         if names[sid] in mine:
             return names[sid]
         if mine:
@@ -361,8 +378,8 @@ PY
 # resume_targets: one line "<name>\t<pane>\t<window>\t<rows>" per runner to wake (see the header);
 # nothing on any failure, which goes to the log.
 resume_targets() {
-  python3 -I - "$REGISTRY" "$CHECK" "$RESUME_STATE" "$STALE_MINUTES" "${EXPEDITION_PROJECTS:-$HOME/.claude/projects}" "${1:-}" "$FAILS" <<'PY' 2>>"$LOG" || true
-import glob, json, os, re, subprocess, sys, time
+  python3 -I -B - "$REGISTRY" "$CHECK" "$RESUME_STATE" "$STALE_MINUTES" "${EXPEDITION_PROJECTS:-$HOME/.claude/projects}" "${1:-}" "$FAILS" "$SCRIPTS/lib/sessions.py" <<'PY' 2>>"$LOG" || true
+import glob, importlib.util, json, os, re, subprocess, sys, time
 from pathlib import Path
 registry, check, state, stale, projects = sys.argv[1], sys.argv[2], Path(sys.argv[3]), float(sys.argv[4]) * 60, sys.argv[5]
 old = set(sys.argv[6].split("\n")) - {""}  # entries of a release in an old format (D56)
@@ -427,7 +444,17 @@ try:
 except Exception:
     typed = {}
 due = {}
-for release, cwd in sorted({(e["release"], e.get("cwd") or "") for e in runners.values()}):
+# One check.py per release folder (spec 24): the runners of a release of the same name in another
+# project are not this release's runners. An entry whose release folder is not found is grouped by
+# its release and folder, as before.
+lspec = importlib.util.spec_from_file_location("expedition_lib_sessions", sys.argv[8])
+S = importlib.util.module_from_spec(lspec)
+lspec.loader.exec_module(S)
+place = {n: (e["release"], S.entry_folder(e) or "cwd " + e["cwd"]) for n, e in runners.items()}
+groups = {}
+for n in sorted(runners):
+    groups.setdefault(place[n], (runners[n]["release"], runners[n]["cwd"]))
+for key, (release, cwd) in sorted(groups.items()):
     try:  # 120 s: check.py reads one release folder in a few seconds; more means it hangs
         out = subprocess.run(["python3", "-I", check, release, "--tsv", "--stale", str(stale / 60)],
                              cwd=cwd, capture_output=True, text=True, timeout=120)
@@ -440,7 +467,7 @@ for release, cwd in sorted({(e["release"], e.get("cwd") or "") for e in runners.
         if failing(f"{release}\t{cwd}", why):
             log(f"{release}: check.py {why}")
         continue
-    mine = [n for n, e in runners.items() if e["release"] == release]
+    mine = [n for n in runners if place[n] == key]
     for line in out.stdout.splitlines():
         f = line.split("\t")
         if len(f) < 6 or f[1] not in ("silent", "finished", "no run"):
@@ -638,6 +665,7 @@ spec = importlib.util.spec_from_file_location("expedition_lib_common", scripts /
 C = importlib.util.module_from_spec(spec)
 sys.modules["expedition_lib_common"] = C
 spec.loader.exec_module(C)
+S = C.load("lib/sessions")
 # One snapshot of the windows of each tool: the tool of the caller now, the other tool at its first
 # entry; a tool whose command is not there gives no window, and its entries read as not live.
 snaps = {P.caller_tool(): P.steps().snapshot()}
@@ -696,10 +724,12 @@ for name, e in sorted(entries.items()):
     release = e["release"]
     sessions = []
     for n, x in sorted(entries.items()):
-        if x["release"] != release:
+        # The sessions of this release folder only (spec 24): a release of the same name in another
+        # project is not one; an entry whose release folder is not found counts by its release name.
+        if x["release"] != release or not S.same_folder(x, release, os.path.realpath(folder)):
             continue
         kind = x.get("kind", "runner")
-        m = re.search(r"(E\d+)$", n) if kind == "fork" else None
+        m = re.search(r"(E\d+)(?:-\d+)?$", n) if kind == "fork" else None
         sessions.append({"name": n, "kind": kind, "epic": m.group(1) if m else "", "live": live(x)})
     data = {"written": time.strftime("%Y-%m-%d %H:%M:%S"), "period": period, "sessions": sessions}
     out = folder / "status" / "data" / "live.data.js"
