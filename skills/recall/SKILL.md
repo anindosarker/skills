@@ -1,6 +1,6 @@
 ---
 name: recall
-description: Recover facts a fresh session, a handoff or a compaction left out, by the cheapest source that has them: a transcript grep, the context-mode memory, or a one-line question to the session that still holds the context. Use when the user runs /recall, or when a handoff, compaction or new session lacks something the work needs.
+description: "Recover facts a fresh session, a handoff or a compaction left out, by the cheapest source that has them: a transcript grep, the context-mode memory, or a one-line question to the session that still holds the context. Use when the user runs /recall, or when a handoff, compaction or new session lacks something the work needs."
 argument-hint: "[question or keyword] [session uuid or name]"
 ---
 
