@@ -1,6 +1,6 @@
 # Learn
 
-The word `/expedition learn` teaches a new user the skill in short lessons, from the README, the files of `docs/` and the example release. The session reads; it changes nothing. It works in any project, also in a project with no `.ai/plans/` folder.
+The argument `learn` (`/expedition learn`) teaches a new user the skill in short lessons, from the README, the files of `docs/` and the example release. The session reads; it changes nothing. It works in any project, also in a project with no `.ai/plans/` folder.
 
 ## Contents
 
@@ -32,8 +32,8 @@ Four lessons, in this order: the order of the prompt in the Tutorial section of 
 2. Keep it short and in plain words: a few lines, no history of the skill, no script names unless the lesson needs them.
 3. Take each example from the example release: name the real file, and quote one or two lines of it. For example, in lesson 1: "The owner said the sidebar has no shortcut. The lead filed it as Q42, gave options, and the owner picked one. That became D58."
 4. End the lesson with one question about it. Then stop and wait for the answer of the user.
-5. A right answer: say so in one line, then give the next lesson.
-6. A wrong answer: give the right one in one or two lines, then give the next lesson.
+5. A right answer: say so in one line, then give the next lesson, or the end, after lesson 4.
+6. A wrong answer: give the right one in one or two lines, then give the next lesson, or the end, after lesson 4.
 7. A question of the user: answer it from the same files, then ask whether to go on.
 
 ## What the session does not do
@@ -46,4 +46,4 @@ Four lessons, in this order: the order of the prompt in the Tutorial section of 
 
 ## The end
 
-After the last lesson, or as soon as the user wants to start real work, the session says that real work starts with `/expedition discuss` in the project, and stops.
+After the answer to the question of the last lesson, or as soon as the user wants to start real work, the session says that real work starts with `/expedition discuss` in the project, and stops.

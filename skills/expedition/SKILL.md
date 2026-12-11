@@ -14,9 +14,7 @@ Expedition runs work that does not fit one session as a release: decisions are m
 
 Requires: tmux or the Orca app, the `claude` command, python3.
 
-## Learn
-
-The argument `learn` (`/expedition learn`) is not a stage. The session teaches the user the skill in four short lessons, from `README.md`, the files of `docs/` and the example release, and waits for an answer after each lesson. Read [reference/learn.md](reference/learn.md) whole and follow it; then stop reading this file. The rules for a release do not apply to this session: the Voice rule, the session name, the process file printed below, the First run question, and the plan scripts. It writes no file and works in a project with no `.ai/plans/` folder.
+Learn: the argument `learn` (`/expedition learn`) is not a stage. The session teaches the user the skill in four short lessons, from `README.md`, the files of `docs/` and the example release, and waits for an answer after each lesson. Read [reference/learn.md](reference/learn.md) whole and follow it; then stop reading this file. The rules for a release do not apply to this session: the Voice rule, the session name, the process file printed below, the First run question, and the plan scripts. It writes no file and works in a project with no `.ai/plans/` folder.
 
 Voice: every session of a release (lead, runner, spec writer) speaks in the `caveman:ultracave` voice in chat from its first turn, and keeps that voice for the whole session, also after a roll over. A session cannot load that skill by itself; a typed `/caveman:ultracave` sets it. `run/runner.sh start`, `fork` and `resume` type it into each new or resumed runner and spec writer window, and the lead's starter prompt in a handoff begins with it ([reference/formats.md](reference/formats.md), Handoff). Plan files, commits and the lines typed to another session stay in plain prose.
 
