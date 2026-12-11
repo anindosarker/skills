@@ -9,7 +9,8 @@ queue commands run write_data alone, after their write. sprints/refresh.py rebui
 the same step after a hand edit.
 
 Both files are renders, git-ignored with the rest of status/data/; nobody edits them by hand.
-dashboard.data.js is one line, "window.DASHBOARD_DATA = {...};", with release, updated, roots,
+dashboard.data.js is one line, "window.DASHBOARD_DATA = {...};", with release, shortName (the
+short name of the release, D81: lib/status.py short_name), updated, roots,
 sources and rows. dashboard.json is the same data, indented, without roots: the file an agent
 reads. roots.plan and roots.status are both the release folder on this machine.
 
@@ -239,7 +240,9 @@ def build(folder):
     st = lib("status")
     data = st.stored(st.load(folder))
     items = sorted(p.relative_to(folder).as_posix() for p in lib("queue").item_files(folder).values())
-    return {"release": data.get("release") or lib("queue").release_of(folder),
+    release = data.get("release") or lib("queue").release_of(folder)
+    return {"release": release,
+            "shortName": st.short_name(folder, release),
             "updated": datetime.datetime.now().strftime("%Y-%m-%d %H:%M"),
             "roots": {"plan": str(folder), "status": str(folder)},
             "sources": {"queue": items, "decisions": decision_source(folder), "status": st.FILE},

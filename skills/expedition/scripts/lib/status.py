@@ -397,12 +397,30 @@ def save(folder, data):
     write_page_data(folder, data)
 
 
+def short_name(folder, release):
+    """The short name of the release (D81), "<code>-<release without "v" and ".x">" ("Exp-2.1"):
+    the start of its session names, from short_name of scripts/run/name.py, so the page and the
+    session names never differ. The folder of the code: the cwd of the lead entry of this release
+    folder in the registry, else the project folder that holds .ai/plans/. "" when it cannot be
+    made: the page then shows the release name."""
+    p = Path(os.path.abspath(folder))
+    parts = p.parts
+    root = str(Path(*parts[:len(parts) - 1 - parts[::-1].index(".ai")])) if ".ai" in parts else ""
+    try:
+        return C.load("run/name").short_name(release or "", root, os.path.realpath(p)) or ""
+    except Exception:  # the page data is written in every step: a short name never stops it
+        return ""
+
+
 def write_page_data(folder, data=None):
-    """status.data.js, the data of the page status/index.html: the stored file plus "root"; also
-    dashboard.data.js and dashboard.json, which lib/queue.py write_data writes through
-    lib/dashboard.py, so they are written with status.data.js in every step."""
+    """status.data.js, the data of the page status/index.html: the stored file plus "root" and
+    "shortName" (short_name), the two not stored; also dashboard.data.js and dashboard.json,
+    which lib/queue.py write_data writes through lib/dashboard.py, so they are written with
+    status.data.js in every step."""
     data = stored(data or load(folder))
-    page = {k: v for k, v in data.items() if k in ("release", "format", "updated")}
+    page = {k: v for k, v in data.items() if k == "release"}
+    page["shortName"] = short_name(folder, data.get("release", ""))
+    page.update({k: v for k, v in data.items() if k in ("format", "updated")})
     page.update(root=str(folder), **{k: v for k, v in data.items() if k not in page})
     write_json(folder / SCRIPT, f"window.STATUS_DATA = {json.dumps(page, indent=2, ensure_ascii=False)};\n")
     C.load("lib/queue").write_data(folder)
