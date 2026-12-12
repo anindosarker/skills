@@ -40,6 +40,7 @@ Reference files, read when the step starts:
 
 ## 1. Script
 
+- Write the script with the `video-script` skill (`~/.claude/skills/video-script/SKILL.md`): pitch first, hooks, several takes, fact gate, scores. The rules below are the short form.
 - One table: `# | Beat | Voice | On screen`. One voice line per beat, one idea per line.
 - Budget the words before the lines are written: limit in seconds x 2.5 words. A fast read stretches that to x 2.75. Example: 124 words in 44.9 s.
 - Lines are short, casual and specific. A line says what the user wants ("Put the names in alphabetical order."), not the feature name ("Sorting.").

@@ -11,6 +11,7 @@ Agent skills for Claude Code. Each folder in `skills/` is one skill with a `SKIL
 | [recall](skills/recall) | Recovers facts that a new session, a handoff or a compaction left out. |
 | [roll-over](skills/roll-over) | Rolls a full session over in place: writes a handoff, clears, restarts from it. |
 | [scout](skills/scout) | Finds popular, new and trending tools, repos and libraries from many sources. |
+| [video-script](skills/video-script) | Writes the script for a short promo or launch video: pitch, hooks, takes with character, word budget, fact gate, scores, rewrite loop. |
 | [write-handoff](skills/write-handoff) | Writes a handoff doc so a fresh agent can continue the work. |
 
 ## Install
