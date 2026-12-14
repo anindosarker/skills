@@ -1,0 +1,8 @@
+.DS_Store
+
+# Repos (each is its own git repo)
+my-app/
+my-app.worktrees/
+
+# Throwaway
+tmp/
