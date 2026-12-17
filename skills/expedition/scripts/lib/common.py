@@ -118,6 +118,18 @@ def die(msg):
 
 
 def repo_root(flag, release, new=False):
+    """The repository root every script works in (_repo_root). When its .ai is a symlink (plans
+    kept in another folder, for example a notes vault), the root is the folder that holds the
+    real .ai, so that git runs in the repository of the plan files and never on a path beyond a
+    symbolic link."""
+    root = _repo_root(flag, release, new)
+    ai = root / ".ai"
+    if ai.is_symlink() and ai.is_dir():
+        return ai.resolve().parent
+    return root
+
+
+def _repo_root(flag, release, new=False):
     """The repository root every script works in. Order: --root; else the git top level of the
     cwd when it holds .ai/plans/<release>/; else the one direct child folder of the cwd or of
     that top level that holds it. new=True (plan/new_release.py, release not made yet) looks for
