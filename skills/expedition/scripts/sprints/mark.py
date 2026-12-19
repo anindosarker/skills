@@ -33,8 +33,15 @@ commits of a run (D59, D71):
   tracker lines open in its worktree, and so the merge commit takes them. It prints
   "took <n> open plan file(s) of <path>", and for a change that does not apply
   "not taken: <file>: the change of <path> does not apply in the main checkout" (that file stays
-  open there). After the plan commit it puts each file it took back to HEAD in the worktree, so
-  the worktree is clean for its removal or its next branch. A worktree with no copy of the release
+  open there). The patch is made with fixed options (no color, no external diff, the prefixes a/
+  and b/), so the git config of the user does not change it; a git diff that fails or gives no
+  patch prints "not taken: <file>: git diff in <path> ...". Two worktrees that add a line at the
+  same place of one file (the tracker of a milestone built in file sets): only the change of the
+  first is taken, the other prints the "not taken:" line and stays open in its worktree. After
+  the plan commit it puts each file it took back to HEAD in the worktree (a file that HEAD of the
+  worktree does not have is removed), so the worktree is clean for its removal or its next
+  branch, and prints "still open in <path>: <file>: <git error>" for a file that is not. A
+  worktree with no copy of the release
   folder (the plans outside the repository of the code, or behind a link) gives nothing to take.
   A path that is no folder or no git work tree stops the verb before any change. With no
   --worktree, merge does what it did before.
@@ -213,8 +220,10 @@ def take_open(folder, wt, plan):
     with git apply, so a change of the same file here stays; a change that is here already counts
     as taken. A file that is not in git in wt is copied when the release folder has no file at
     that path. A change that does not apply is not taken: one line, and it stays open in wt.
-    Prints "took <n> open plan file(s) of <wt>" when it took one. Returns (wt, [(relative path,
-    copied)]) for put_back."""
+    The patch is made with fixed options, so the git config of the user does not change it; a
+    git diff that fails or gives no patch is not taken, with its own line. Prints "took <n> open
+    plan file(s) of <wt>" when it took one. Returns (wt, [(relative path, not in HEAD of wt)])
+    for put_back."""
     copy = copy_of(folder, wt)
     if copy is None:
         return wt, []
@@ -237,14 +246,26 @@ def take_open(folder, wt, plan):
             shutil.copy2(theirs, mine)
             took.append((rel, True))
             continue
-        patch = git_in(wt, "diff", "--binary", "HEAD", "--", str(theirs)).stdout
+        # Fixed options: the patch does not follow the git config of the user (diff.noprefix,
+        # diff.external, color.ui=always), which git apply here would refuse.
+        diff = git_in(wt, "diff", "--binary", "--no-color", "--no-ext-diff", "--no-textconv",
+                      "--src-prefix=a/", "--dst-prefix=b/", "HEAD", "--", str(theirs))
+        if diff.returncode != 0:
+            why = (diff.stderr.strip().splitlines() or ["no message"])[-1]
+            print(f"not taken: {rel.as_posix()}: git diff in {wt} failed: {why}")
+            continue
+        patch = diff.stdout
+        if not patch.strip():
+            print(f"not taken: {rel.as_posix()}: git diff in {wt} gave no patch")
+            continue
         main_top = top_of(folder)
-        applied = patch and git_in(main_top, "apply", "--whitespace=nowarn", "-", data=patch).returncode == 0
+        applied = git_in(main_top, "apply", "--whitespace=nowarn", "-", data=patch).returncode == 0
         # A change the main checkout holds already (a call that stopped after the take) is taken too.
-        if not applied and not (patch and git_in(main_top, "apply", "--reverse", "--check", "-", data=patch).returncode == 0):
+        if not applied and git_in(main_top, "apply", "--reverse", "--check", "-", data=patch).returncode != 0:
             print(f"not taken: {rel.as_posix()}: the change of {wt} does not apply in the main checkout")
             continue
-        took.append((rel, False))
+        # A file staged as new in wt (status "A") is not in HEAD there: put_back removes it like a copied file.
+        took.append((rel, state.startswith("A")))
     if took:
         print(f"took {len(took)} open plan file(s) of {wt}")
     return wt, took
@@ -252,21 +273,31 @@ def take_open(folder, wt, plan):
 
 def put_back(folder, wt, files):
     """After the plan commit: each file take_open took goes back to HEAD in the worktree wt (a
-    copied file that is not in git there is removed), so that git worktree remove and the next
-    branch of a pool worktree find it clean. The check before: a file still open in the release
-    folder (the commit did not take it) stays open in wt too, with one line."""
+    file that HEAD there does not have, copied or staged as new, is taken out of the index and
+    removed), so that git worktree remove and the next branch of a pool worktree find it clean.
+    The check before: a file still open in the release folder (the commit did not take it) stays
+    open in wt too, with one line. The check after: a file that git status in wt still lists
+    gets one line "still open in <wt>: <file>: <git error>"."""
     copy = copy_of(folder, wt)
     if copy is None or not files:
         return
     folder = Path(folder).resolve()
-    for rel, copied in files:
+    errors = {}
+    for rel, new in files:
         if git_in(folder, "status", "--porcelain", "--", str(folder / rel)).stdout.strip():
             print(f"kept open in {wt}: {rel.as_posix()}: the plan commit does not hold it")
             continue
-        if copied:
-            (copy / rel).unlink(missing_ok=True)
+        theirs = copy / rel
+        if new:
+            r = git_in(wt, "rm", "-q", "--cached", "--ignore-unmatch", "--", str(theirs))
+            theirs.unlink(missing_ok=True)
         else:
-            git_in(wt, "checkout", "HEAD", "--", str(copy / rel))
+            r = git_in(wt, "checkout", "HEAD", "--", str(theirs))
+        if r.returncode != 0:
+            errors[rel] = (r.stderr.strip().splitlines() or ["no message"])[-1]
+        open_now = git_in(wt, "status", "--porcelain", "--untracked-files=all", "--", str(theirs)).stdout.strip()
+        if open_now:
+            print(f"still open in {wt}: {rel.as_posix()}: {errors.get(rel) or open_now}")
 
 
 def merged_id(root, folder, sha):
