@@ -51,13 +51,14 @@ PAGE_SRC_IGNORE = ".ai/plans/*/*/status/src/"
 # makes a commit (D75).
 CHECKPOINTS = ("handoff", "roll-over", "refused-merge", "owner")
 # The subjects of the plan commits the scripts make (hand_commits counts the others): the commit of
-# a sprints/mark.py verb (the launch commit, the fallback commit of the merge, an epic made done),
-# of status/status.py when an epic becomes done, of lead/step.py handoff, of lead/step.py record
-# with --decider you ("D<n> recorded", D74) and of status/sync.py --checkpoint ("sync (<word>)",
-# D74). The subject "sync" is that of a status/sync.py call with no checkpoint word made before D75:
-# such a commit stays in the history of a release. {release} is the escaped release name.
+# run/go.py ("E<n> go", D82), of a sprints/mark.py verb (the launch commit, the fallback commit of
+# the merge, an epic made done), of status/status.py when an epic becomes done, of lead/step.py
+# handoff and of status/sync.py --checkpoint ("sync (<word>)", D74). Two subjects stay for the
+# commits of the past, which stay in the history of a release: "D<n> recorded", of lead/step.py
+# record with --decider you before D82, and "sync", of a status/sync.py call with no checkpoint
+# word before D75. {release} is the escaped release name.
 SCRIPT_SUBJECT = (r"^docs\(plan\): {release} (sync before \S+ launch|\S+ (launch|wait|resume|merge|stop)"
-                  r"|(milestone|task) \S+ .+|handoff of the lead|D\d+ recorded|sync"
+                  r"|E\d+ go|(milestone|task) \S+ .+|handoff of the lead|D\d+ recorded|sync"
                   r"|sync \((" + "|".join(CHECKPOINTS) + r")\))$")
 
 
@@ -618,8 +619,8 @@ def hand_commits_line(folder, release, skip=""):
     n = hand_commits(folder, release, skip)
     if not n:
         return ""
-    return (f"hand-made plan commits since the last merge: {n}; none is needed: the merge commit "
-            "takes the plan changes, and the launch commits what the builder reads (D71)")
+    return (f"hand-made plan commits since the last merge: {n}; none is needed: the go and the merge "
+            "commit take the plan changes, and the launch commits what the builder reads (D71, D82)")
 
 
 def template(name):
