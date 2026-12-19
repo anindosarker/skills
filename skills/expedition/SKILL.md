@@ -4,7 +4,7 @@ description: Runs long, multi-part work as a release of four stages (discuss, pl
 argument-hint: "<discuss|plan|run|triage|learn> [release, e.g. v0.5.x]"
 disable-model-invocation: true
 metadata:
-  version: "2.2"
+  version: "2.3"
 allowed-tools: Bash(python3 -I ${CLAUDE_SKILL_DIR}/scripts/plan/process.py *)
 ---
 
@@ -196,7 +196,7 @@ Folded into stage 1: the run's items are queue items and come up through `queue/
 
 ## Releases in an older format
 
-A release whose status file says a format lower than 2.2, that has no status file, or whose `decisions.md` is still a board, is moved to format 2.2 with the migrations: [reference/migrate.md](reference/migrate.md).
+A release whose status file says a format lower than 2.3, that has no status file, or whose `decisions.md` is still a board, is moved to format 2.3 with the migrations: [reference/migrate.md](reference/migrate.md).
 
 ## First run
 

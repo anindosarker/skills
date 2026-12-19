@@ -7,7 +7,7 @@ earlier release (else the skill template), and the sub-folders:
   run/trackers/  run/handoffs/   written during the run
   status/index.html  status/src/  status/data/   generated; nothing under status/ is edited by hand
 
-The new release is in format 2.2, the version of the skill (SKILL.md), which is the one format
+The new release is in format 2.3, the version of the skill (SKILL.md), which is the one format
 the scripts read. status/index.html is board/dashboard.html (D15) with status/src/, the files of
 board/src/ (sprints/swimlanes.py install_dashboard), and the script prints both paths.
 status/index.html, status/src/ and status/data/ are renders, never committed: the

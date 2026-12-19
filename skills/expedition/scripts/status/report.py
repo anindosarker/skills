@@ -56,7 +56,7 @@ Scope cell over 120 characters; a spec with no milestone block, a task with no f
 Verification box, no Acceptance line; milestones sprints/check.py would refuse (collision,
 cycle); a milestone of an epic with no "sprint" in the status file (fix: sprints/refresh.py). A
 "status:" line of a spec, task or epic file is not read (D82). Ownership also prints each tagged
-epic's critical path, computed on the fly. A release of a format lower than 2.2, and a folder older
+epic's critical path, computed on the fly. A release of a format lower than 2.3, and a folder older
 than format 1.0, is refused with one line (lib/common.py release_folder).
 After the "Release" line, when the release folder has uncommitted changes (a status change and a
 recorded decision make no commit, D22, D82): "Uncommitted: <n> file(s) in the release folder: the

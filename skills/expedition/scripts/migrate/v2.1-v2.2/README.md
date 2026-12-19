@@ -48,7 +48,7 @@ Moves one release to the status words of format 2.2: the queue items, the decisi
 - `decider: you`, `lead` or `agent` on a closed queue item: who made the call. A command that closes an item (`--move` to Dropped or Autofix, `D --source`) takes `--decider`. The status file also gives a `decider` for each epic, spec, milestone and task; it is worked out on every write, and no plan file holds it.
 - `depends_on: Q14, Q15` on a queue item: the items it waits for. Set it with `queue/item.py <release> --depends Q<n> "Q14, Q15"`. The scripts set `blocked`, and `to-do` again when every item it names is `done`.
 - `plan/epics/E<n>.md` has no `decisions:` and no `specs:` line. Its `## Ownership` table is the one copy of both.
-- There is no `status/sprints.md`. The status file holds the sprint of each milestone. To see the grid, run `python3 -I <skill>/scripts/sprints/grid.py <release>`: it prints the grid and writes nothing.
+- There is no `status/sprints.md`. The status file holds the sprint of each milestone. To see the grid once the chain of migrations is done, run `python3 -I <skill>/scripts/sprints/grid.py <release>`: it prints the grid and writes nothing.
 - `status/index.html` is the dashboard page in place of the task board: the task board with one more view, Dashboard. Its six views are Dashboard, Epics, Tasks, Sprints, Milestones and Queue (keys 1 to 6). The page loads its scripts and styles from `status/src/`, copies of `board/src/` of the skill. Its reference is [../../../board/README.md](../../../board/README.md).
 - `status/data/` gets `dashboard.data.js`, read by the Dashboard and the Queue view, and `dashboard.json`, the same rows for an agent. `queue.data.js` is no longer written: the Queue view reads its rows from `dashboard.data.js`. All of them are renders: every command writes them again.
 - The repository's `.gitignore` gets one line, `.ai/plans/*/*/status/src/`, in the commit of the migration.
@@ -65,7 +65,7 @@ Moves one release to the status words of format 2.2: the queue items, the decisi
 
 The migration writes `decider` only on an item that a run agent fixed (`autofix`). A migrated `decided` or `dropped` item has no `decider` line, because the files of format 2.1 do not say whether you or the lead made the call. This is the one case of a closed item without a `decider` line, and `status/report.py` does not count it as a gap.
 
-A migrated decision file has no `decider` line either, for the same reason. This is no gap. Every page and report shows such a decision with no decider, and `status/report.py` prints one line that counts them. Set the line of each one, when you know who made the call:
+A migrated decision file has no `decider` line either, for the same reason. This is no gap. Every page and report shows such a decision with no decider, and `status/report.py` prints one line that counts them. Set the line of each one, when you know who made the call, once the chain of migrations is done (the next step is [../v2.2-v2.3/README.md](../v2.2-v2.3/README.md)):
 
 ```
 python3 -I <skill>/scripts/decisions/decider.py <release> D<n> you|lead|agent
@@ -102,7 +102,7 @@ The same two commands. The run writes only the decision files, the list and the 
 
 - The command prints the counts before and after: queue items per status, decision cards before and decision files after, epics, specs, milestones and tasks. They are equal, or it commits nothing and restores the files from git. It also prints each status the status file changed beyond the two renamed words.
 - The decision step prints its own counts, compared before the commit: decision cards read and decision files written; body lines read, and body lines written plus the `Source` bullets moved to the `source` line; decisions per lane on the board and by the status of their files; rounds read and rounds written. A count that differs stops the run, restores the files and commits nothing. After them it prints each decision status the status rule changed, and the count per status word.
-- `python3 -I <skill>/scripts/status/report.py <release>` exits 0. Its `Decisions:` line counts as many decisions in `decisions/` as the board had cards, and its `Queue:` line counts the items in the words of format 2.2.
+- `status/report.py` refuses the release until the chain of migrations is done. Its check, a `Decisions:` line that counts as many decisions in `decisions/` as the board had cards and a `Queue:` line that counts the items in the words of format 2.2, is in the guide of the last step that [../../../reference/migrate.md](../../../reference/migrate.md) lists.
 - Open `status/index.html` of the release in a browser, from disk. The six views draw, and the Queue view shows as many items as the `Queue:` line counts.
 
 ## How to undo it
@@ -113,7 +113,7 @@ It is one commit in the repository that holds the plan folder: `git revert <that
 
 ```
 The expedition skill stores the status words of format 2.2, keeps each decision in a file of decisions/ with decisions.md as their list, and keeps no status/sprints.md from that format on. Read its CHANGELOG.md and scripts/migrate/v2.1-v2.2/README.md, then re-read SKILL.md whole.
-For release <release>: run no other command of the skill on it before this step; every other command refuses it until it is in format 2.2. Run migrate/v2.1-v2.2/format.py <release> --check, read its lines, then run it without --check. Then run status/report.py <release>, and set the decider of each decision it lists with decisions/decider.py <release> D<n> you|lead|agent.
+For release <release>: run no other command of the skill on it before this step; every other command refuses it until the chain of migrations is done. Run migrate/v2.1-v2.2/format.py <release> --check, read its lines, then run it without --check. Then follow scripts/migrate/v2.2-v2.3/README.md: each guide names the next step, and the guide of the last step has the checks for the end of the chain, for a release that came from format 2.1 too, and the setting of the decider of each migrated decision.
 Do not stop, replace or restart any session or Workflow for this.
 Report in under five lines.
 ```
