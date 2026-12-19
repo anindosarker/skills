@@ -178,6 +178,13 @@ def git_in(where, *args, data=None):
                           input=data, capture_output=True, text=True)
 
 
+def git_error(stderr):
+    """The line of a git error to print: the first that starts with "error:" or "fatal:" (git
+    prints its hints after it), else the last line, else "no message"."""
+    lines = stderr.strip().splitlines()
+    return next((l for l in lines if l.startswith(("error:", "fatal:"))), lines[-1] if lines else "no message")
+
+
 def top_of(where):
     """The resolved top folder of the git work tree that holds where, or None."""
     r = git_in(where, "rev-parse", "--show-toplevel")
@@ -220,7 +227,8 @@ def take_open(folder, wt, plan):
     with git apply, so a change of the same file here stays; a change that is here already counts
     as taken. A file that is not in git in wt is copied when the release folder has no file at
     that path. A change that does not apply is not taken: one line, and it stays open in wt.
-    The patch is made with fixed options, so the git config of the user does not change it; a
+    The patch is made with fixed options, so the git config of the user (diff.noprefix,
+    diff.external, color.ui, diff.context, diff.relative) does not change it; a
     git diff that fails or gives no patch is not taken, with its own line. Prints "took <n> open
     plan file(s) of <wt>" when it took one. Returns (wt, [(relative path, not in HEAD of wt)])
     for put_back."""
@@ -247,12 +255,13 @@ def take_open(folder, wt, plan):
             took.append((rel, True))
             continue
         # Fixed options: the patch does not follow the git config of the user (diff.noprefix,
-        # diff.external, color.ui=always), which git apply here would refuse.
+        # diff.external, color.ui=always, diff.context=0, diff.relative=true), which git apply
+        # here would refuse or apply at the wrong place. 3 context lines: the git default.
         diff = git_in(wt, "diff", "--binary", "--no-color", "--no-ext-diff", "--no-textconv",
-                      "--src-prefix=a/", "--dst-prefix=b/", "HEAD", "--", str(theirs))
+                      "--src-prefix=a/", "--dst-prefix=b/", "--unified=3", "--no-relative",
+                      "HEAD", "--", str(theirs))
         if diff.returncode != 0:
-            why = (diff.stderr.strip().splitlines() or ["no message"])[-1]
-            print(f"not taken: {rel.as_posix()}: git diff in {wt} failed: {why}")
+            print(f"not taken: {rel.as_posix()}: git diff in {wt} failed: {git_error(diff.stderr)}")
             continue
         patch = diff.stdout
         if not patch.strip():
@@ -289,12 +298,17 @@ def put_back(folder, wt, files):
             continue
         theirs = copy / rel
         if new:
-            r = git_in(wt, "rm", "-q", "--cached", "--ignore-unmatch", "--", str(theirs))
-            theirs.unlink(missing_ok=True)
+            # -f: the index may differ from the file and from HEAD (status "AM"); the check
+            # before has shown that the plan commit holds the change, so nothing is lost.
+            r = git_in(wt, "rm", "-q", "--cached", "-f", "--ignore-unmatch", "--", str(theirs))
+            try:
+                theirs.unlink(missing_ok=True)
+            except OSError as e:
+                errors[rel] = str(e)
         else:
             r = git_in(wt, "checkout", "HEAD", "--", str(theirs))
         if r.returncode != 0:
-            errors[rel] = (r.stderr.strip().splitlines() or ["no message"])[-1]
+            errors[rel] = git_error(r.stderr)
         open_now = git_in(wt, "status", "--porcelain", "--untracked-files=all", "--", str(theirs)).stdout.strip()
         if open_now:
             print(f"still open in {wt}: {rel.as_posix()}: {errors.get(rel) or open_now}")
