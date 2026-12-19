@@ -41,7 +41,7 @@ value is "", ready is true or false. Where the values come from:
   epic row its step ("specs", "run starts", "build" or ""; lib/status.py epic_state); nothing is
   mapped and no decider is worked out again. A milestone row has its step too ("build",
   "checks", "review", "merge" or ""; lib/status.py set_step). An epic row has milestones,
-  {"total", "started", "done"}: its milestones, those launched ("launched" in the status file) and
+  {"total", "started", "done"}: its milestones, those launched ("launched" in the run file, status/data/runs.json) and
   those done (D44). An epic with no spec and no row in the Ownership
   table of its file gives no row (stub_epic): the go writes such a file for the next epic.
 Worked out on every build and stored in no file: label, turn, ready, command, progress, root,
