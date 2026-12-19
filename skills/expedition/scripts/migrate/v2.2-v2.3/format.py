@@ -15,16 +15,19 @@ refuses a release of format 2.2.
 Refuses with one line, writing nothing: a format that is not 2.2 (a lower one names the guide of
 its next step, a higher one says there is nothing to change); a release of format 2.2 that still
 keeps the decisions.md board (lib/common.py board_format names the guide of v2.1-v2.2); a run file
-that is not valid JSON.
+that is not valid JSON; a plan file that is not UTF-8 (the line names it).
 
 The run, in this order, under the lock status/data/.ids.lock:
 1. The .gitignore of the repository of the plans gets the lines of RENDER_IGNORES when git does
    not ignore status/data/runs.json (lib/common.py ensure_gitignore).
 2. The first commit, "docs(plan): <release> sync before format 2.3": every change that is open in
-   the release folder, and the .gitignore of step 1. With nothing open, no commit. The status file
-   is open after every merge of format 2.2, so an open change does not stop the step.
-3. In every spec and task file under plan/specs/ and every epic file under plan/epics/, the
-   "status:" line of the front matter leaves. A front matter that is then empty leaves with its two
+   the release folder, and the .gitignore of step 1. Before it, queue.md and the blocked check of
+   the items are written (lib/queue.py settle, write_list), so that this commit takes them and the
+   render at the end changes no file git follows. With nothing open, no commit. The status file is
+   open after every merge of format 2.2, so an open change does not stop the step.
+3. In every spec file plan/specs/<NN-slug>/<NN-slug>.md, every task file of its tasks/ folder and
+   every epic file plan/epics/E<n>.md, the "status:" line of the front matter leaves (any other
+   .md file under plan/ is not touched). A front matter that is then empty leaves with its two
    "---" lines. Every other byte stays.
 4. The run file: "launched", "step" and "commit" of every milestone go into its entry, which keeps
    "run", "session" and "at". A milestone with no entry gets one only when one of the three has a
@@ -34,7 +37,8 @@ The run, in this order, under the lock status/data/.ids.lock:
    tasks become to-do with no reason; the roll-ups of spec, epic and sprint are counted again from
    the stored statuses (lib/status.py count); "format" becomes "2.3". This file is written last.
 6. The second commit, "docs(plan): <release> moved to format 2.3", of the release folder, in the
-   repository of the plans (lib/common.py plan_repo).
+   repository of the plans (lib/common.py plan_repo). A status file that git does not follow
+   stops the step before it, with the ignore line that hides it.
 Then the page data is written again from the live view (a render, never committed).
 
 A failure after the first commit puts every file the step wrote back to the text it had after
@@ -69,6 +73,7 @@ def _common():
 
 C = _common()
 ST = C.load("lib/status")
+Q = C.load("lib/queue")
 FROM, TO = "2.2", "2.3"
 SYNC_SUBJECT = "sync before format 2.3"
 MOVED_SUBJECT = "moved to format 2.3"
@@ -105,12 +110,36 @@ def find(release, owner, root_flag):
 
 
 def plan_files(folder):
-    """Every spec and task file under plan/specs/ and every epic file under plan/epics/."""
+    """Every spec file plan/specs/<NN-slug>/<NN-slug>.md, every task file of its tasks/ folder and
+    every epic file plan/epics/E<n>.md (lib/ownership.py spec_files and epic_path). Any other .md
+    file under plan/, such as a note in a reference/ folder, keeps its front matter."""
+    O = ST.own()
     out = []
-    for d in (C.SPECS_DIR, C.EPICS_DIR):
-        if (folder / d).is_dir():
-            out += sorted((folder / d).rglob("*.md"))
-    return out
+    for _, f in O.spec_files(folder):
+        out.append(f)
+        out += sorted((f.parent / "tasks").glob("*.md"))
+    return out + [O.epic_path(folder, n) for n in O.epic_numbers(folder)]
+
+
+def stripped(p):
+    """(bytes of p, the same without its status line); Failure on a file that is not UTF-8."""
+    raw = p.read_bytes()
+    try:
+        return raw, without_status(raw)
+    except UnicodeDecodeError as e:
+        raise Failure(f"{p} is not UTF-8 ({e.reason} at byte {e.start}): save it as UTF-8, then run again")
+
+
+def changed(folder):
+    """[(path, new bytes)] of the plan files that lose a status line."""
+    return [(p, new) for p, (raw, new) in ((p, stripped(p)) for p in plan_files(folder)) if new != raw]
+
+
+def lists(folder):
+    """{path: old bytes} of the queue files that the blocked check and the list of the queue
+    (lib/queue.py settle, write_list) would write: queue.md and the item files."""
+    return {p: (p.read_bytes() if p.exists() else None)
+            for p in [folder / C.QUEUE_MD] + list(Q.item_files(folder).values())}
 
 
 def without_status(raw):
@@ -227,13 +256,18 @@ def main():
         C.die(f"{folder} is in no git repository: the step commits the release folder; nothing written")
     ignored = subprocess.run(["git", "-C", str(folder.resolve()), "check-ignore", "-q", str(runs_path.resolve())],
                              capture_output=True, text=True).returncode == 0
+    try:
+        files = [p for p, _ in changed(folder)]  # a file that is not UTF-8 stops the step here
+    except Failure as e:
+        C.die(f"{e}; nothing written")
 
     if a.check:
         data = ST.load_stored(folder)
-        files = [p for p in plan_files(folder) if without_status(p.read_bytes()) != p.read_bytes()]
         _, moved, build = run_plan(data, ST.read_runs(folder))
         if not ignored:
             print(f"would add to .gitignore: {', '.join(C.render_ignores(folder, top))}")
+        if not Q.list_in_step(folder):
+            print(f"would write {C.QUEUE_MD} from the item files, before the first commit")
         print(f"would commit first, when open: every change of the release folder ({SYNC_SUBJECT})")
         for p in files:
             print(f"would remove the status line: {rel(p)}")
@@ -254,15 +288,28 @@ def main():
             gi_path = Path(top) / ".gitignore"
             gi_before = gi_path.read_bytes() if gi_path.is_file() else None
             C.ensure_gitignore(folder)
+        before = lists(folder)
         try:
+            # The tracked list queue.md and the blocked check of the items, written now so that the
+            # first commit takes them, and the render after the second commit changes no file git
+            # follows.
+            Q.settle(folder)
+            if not Q.list_in_step(folder):
+                Q.write_list(folder)
             first = commit(root, [folder] + ([gi_path] if gi_path else []), f"docs(plan): {a.release} {SYNC_SUBJECT}")
-        except Failure as e:
+        except (Exception, SystemExit) as e:
             if gi_path:
                 if gi_before is None:
                     gi_path.unlink(missing_ok=True)
                 else:
                     gi_path.write_bytes(gi_before)
-            C.die(f"{e}; the step stopped before its first commit, and no plan file was changed "
+            for p, raw in before.items():
+                if raw is None:
+                    p.unlink(missing_ok=True)
+                elif not p.exists() or p.read_bytes() != raw:
+                    p.write_bytes(raw)
+            what = str(e) if isinstance(e, Failure) else f"{type(e).__name__}: {e}"
+            C.die(f"{what}; the step stopped before its first commit, and no plan file was changed "
                   f"(an open change git add took stays staged)")
         print(f"committed: docs(plan): {a.release} {SYNC_SUBJECT}" if first else "nothing open: no first commit")
 
@@ -271,7 +318,7 @@ def main():
         def write(p, raw):
             if p not in saved:
                 saved[p] = p.read_bytes() if p.exists() else None
-            if p.name in (Path(ST.FILE).name, Path(ST.RUNS).name):
+            if p.name == Path(ST.FILE).name:
                 ST.write_json(p, raw.decode("utf-8"))  # a temporary file, then a rename
             else:
                 p.write_bytes(raw)
@@ -279,25 +326,21 @@ def main():
         try:
             data = ST.load_stored(folder)
             runs = ST.read_runs(folder)
-            files = []
-            for p in plan_files(folder):
-                raw = p.read_bytes()
-                new = without_status(raw)
-                if new != raw:
-                    files.append((p, new))
+            files = changed(folder)
             new_runs, moved, build = run_plan(data, runs)
             new_data = status_plan(folder, data, build)
             for p, new in files:
                 write(p, new)
                 print(f"status line removed: {rel(p)}")
             if moved:
-                write(runs_path, (json.dumps(new_runs, indent=2, sort_keys=True) + "\n").encode("utf-8"))
+                saved[runs_path] = runs_path.read_bytes() if runs_path.exists() else None
+                ST.write_runs(folder, new_runs)  # the lock is held; a temporary file, then a rename
             for mid, what in moved:
                 print(f"moved to {ST.RUNS}: {mid}: {what}")
             write(ST.path(folder), ST.dump(new_data).encode("utf-8"))  # last: the format says 2.3
             print(f"{ST.FILE}: no launched, step or commit, {plural(len(build), 'milestone')} in build set to-do, format {TO}")
             # The check after the writes.
-            left = [rel(p) for p in plan_files(folder) if without_status(p.read_bytes()) != p.read_bytes()]
+            left = [rel(p) for p, _ in changed(folder)]
             got = ST.load_stored(folder)
             keys = [m["id"] for m in got["milestones"] if any(k in m for k in MOVED_KEYS)]
             stop = ([f"a status line is left in {left[0]}"] if left else []) + \
@@ -305,7 +348,16 @@ def main():
                    ([f"the format is {got.get('format')}"] if got.get("format") != TO else [])
             if stop:
                 raise Failure("; ".join(stop))
-            commit(root, [folder], f"docs(plan): {a.release} {MOVED_SUBJECT}", stage=False)
+            status_file = str(ST.path(folder).resolve())
+            if subprocess.run(["git", "-C", top, "ls-files", "--error-unmatch", "--", status_file],
+                              capture_output=True, text=True).returncode:
+                why = subprocess.run(["git", "-C", top, "check-ignore", "-v", "--no-index", status_file],
+                                     capture_output=True, text=True).stdout.strip()
+                raise Failure(f"git does not follow {ST.path(folder)}"
+                              + (f" (the ignore line {why.split(chr(9))[0]})" if why else "")
+                              + ": correct the ignore line and commit the file")
+            if not commit(root, [folder], f"docs(plan): {a.release} {MOVED_SUBJECT}", stage=False):
+                raise Failure(f"the commit '{MOVED_SUBJECT}' found no change that git follows in {folder}")
         except BaseException as e:
             for p, raw in saved.items():
                 if raw is None:

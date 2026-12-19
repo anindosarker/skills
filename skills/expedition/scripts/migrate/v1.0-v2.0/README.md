@@ -4,7 +4,7 @@ Moves one release that is in work from flat spec files and tracker statuses to s
 
 ## Who needs it
 
-A release folder that has no `status/data/status.json`. Every command refuses such a release with one line that names this guide. After this step, run [../v2.0-v2.1/README.md](../v2.0-v2.1/README.md), then [../v2.1-v2.2/README.md](../v2.1-v2.2/README.md) and then [../v2.2-v2.3/README.md](../v2.2-v2.3/README.md).
+A release folder that has no `status/data/status.json`. Every command refuses such a release with one line that names this guide. After this step, run the next one, [../v2.0-v2.1/README.md](../v2.0-v2.1/README.md): each guide names the next step, and the guide of the last step has the checks for the end of the chain. [../../../reference/migrate.md](../../../reference/migrate.md) lists the steps.
 
 ## The folder before this step
 
@@ -17,7 +17,7 @@ A release folder that has no `status/data/status.json`. Every command refuses su
 
 - The plan folder has no uncommitted change.
 - No milestone is running. The command refuses otherwise; a builder in the middle of a milestone holds the earlier text.
-- Run no other command of the skill on the release before the chain is done. `sprints/check.py`, `status/report.py`, `status/progress.py` and `status/status.py` refuse a release below format 2.3; they run after the last step, [../v2.2-v2.3/README.md](../v2.2-v2.3/README.md). Each step checks itself with its own `--dry-run` or `--check`.
+- Run no other command of the skill on the release before the chain is done. `sprints/check.py`, `status/report.py`, `status/progress.py` and `status/status.py` refuse the release; they run after the last step that [../../../reference/migrate.md](../../../reference/migrate.md) lists. Each step checks itself with its own `--dry-run` or `--check`.
 
 ## The commands
 
@@ -43,7 +43,7 @@ If the command is interrupted, run it again: it finds its marker file, `status/d
 ## How to check it worked
 
 - The command prints the counts before and after (specs, milestones, tasks, done milestones). They are equal, or it commits nothing.
-- After the last step of the chain, when the release is in format 2.3: `sprints/check.py`, `status/report.py` and `status/progress.py`, each with the release as its argument, exit 0, and every milestone of the old grid is in their output. `python3 -I <skill>/scripts/status/status.py <release> list --status blocked` shows what waits.
+- The checks for the end of the chain, among them that every milestone of the old grid is in the output of the scripts, are in the guide of the last step that [../../../reference/migrate.md](../../../reference/migrate.md) lists.
 
 ## How to undo it
 
@@ -52,9 +52,9 @@ It is one commit in the repository that holds the plan folder: `git revert <that
 ## Prompt for a lead session
 
 ```
-The expedition skill reads format 2.3 only. Read its CHANGELOG.md and scripts/migrate/v1.0-v2.0/README.md, then re-read SKILL.md whole.
-For release <release>: if status/sprints.md has a running milestone (a [ ] cell), do not migrate now: tell me which ones run and wait for my word. Run no other command of the skill on the release until it is in format 2.3; every other command refuses it.
-Otherwise run migrate/v1.0-v2.0/format.py <release> --dry-run, read its lines, then run it without --dry-run, and check that its counts before and after are equal. Then follow scripts/migrate/v2.0-v2.1/README.md, scripts/migrate/v2.1-v2.2/README.md and scripts/migrate/v2.2-v2.3/README.md in that order. After the last step, run sprints/check.py, status/report.py and status/progress.py <release>; each exits 0 and lists every milestone of the old grid.
+The expedition skill reads only the format of the last step of its migrations. Read its CHANGELOG.md and scripts/migrate/v1.0-v2.0/README.md, then re-read SKILL.md whole.
+For release <release>: if status/sprints.md has a running milestone (a [ ] cell), do not migrate now: tell me which ones run and wait for my word. Run no other command of the skill on the release until the chain of migrations is done; every other command refuses it.
+Otherwise run migrate/v1.0-v2.0/format.py <release> --dry-run, read its lines, then run it without --dry-run, and check that its counts before and after are equal. Then follow scripts/migrate/v2.0-v2.1/README.md: each guide names the next step, and the guide of the last step has the checks for the end of the chain, for a release that came from format 1.0 too.
 Do not stop, replace or restart any session or Workflow for this.
 Report in under five lines.
 ```

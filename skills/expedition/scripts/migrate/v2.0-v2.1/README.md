@@ -18,7 +18,7 @@ A release whose `status/data/status.json` says `"format": "2.0"`. A release in f
 - Each card is now a file: front matter (`status`, `decision`), the title `# Q<n>. <title>`, and its bullets under `## Notes`. The lead adds `## Details` and `## Options:` when it writes an item out.
 - `queue.md` is a list that the scripts write. Do not edit it by hand, and do not drag cards in it any more.
 - The task board (`status/index.html`) shows the queue in its Queue view.
-- The commands stay the same: `queue/item.py`, `queue/list.py`, `queue/next.py`. Once the chain has reached format 2.3 they write and read the item files; before that they refuse the release.
+- The commands stay the same: `queue/item.py`, `queue/list.py`, `queue/next.py`. Once the chain of migrations is done they write and read the item files; before that they refuse the release.
 
 ## What stays
 
@@ -48,7 +48,7 @@ The command refuses, and writes nothing, when the release is not in format 2.0, 
 ## How to check it worked
 
 - The command prints the counts: cards read and item files written, bullets read and bullets written. They are equal, or it commits nothing and names each card whose bullets differ. The usual cause is a line that starts with `## ` under the card: it ends `## Notes`. Change that line, commit, and run again.
-- `status/report.py` refuses the release until it is in format 2.3. After the last step, [../v2.2-v2.3/README.md](../v2.2-v2.3/README.md): `python3 -I <skill>/scripts/status/report.py <release>` exits 0, and its `Queue:` line counts as many items as there were cards.
+- `status/report.py` refuses the release until the chain of migrations is done. Its check, a `Queue:` line that counts as many items as there were cards, is in the guide of the last step that [../../../reference/migrate.md](../../../reference/migrate.md) lists.
 
 ## How to undo it
 
@@ -58,7 +58,7 @@ It is one commit in the repository that holds the plan folder: `git revert <that
 
 ```
 The expedition skill keeps the queue in item files from format 2.1. Read its CHANGELOG.md and scripts/migrate/v2.0-v2.1/README.md, then re-read SKILL.md whole.
-For release <release>: run no other command of the skill on it until it is in format 2.3; every other command refuses it. Run migrate/v2.0-v2.1/format.py <release> --check, read its lines, then run it without --check, and check that its counts are equal. Then follow scripts/migrate/v2.1-v2.2/README.md and scripts/migrate/v2.2-v2.3/README.md in that order. After the last step, run status/report.py <release>: it exits 0 and its Queue: line counts as many items as the board had cards.
+For release <release>: run no other command of the skill on it until the chain of migrations is done; every other command refuses it. Run migrate/v2.0-v2.1/format.py <release> --check, read its lines, then run it without --check, and check that its counts are equal. Then follow scripts/migrate/v2.1-v2.2/README.md: each guide names the next step, and the guide of the last step has the checks for the end of the chain, for a release that came from format 2.0 too.
 Do not stop, replace or restart any session or Workflow for this.
 Report in under five lines.
 ```
