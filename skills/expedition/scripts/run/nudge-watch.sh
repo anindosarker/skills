@@ -82,8 +82,8 @@
 # line while that stays (state nudge-watch.failures, emptied at start).
 #
 # Old formats (D56): the dead loop and the live page pass over a registry entry whose release is
-# not in the format the scripts read (format 2.2; a lower format, a folder older than format 1.0,
-# or a format 2.2 folder that still keeps the decisions.md board): no check.py, no render and no
+# not in the format the scripts read (FORMAT of lib/common.py; a lower format, a folder older than
+# format 1.0, or a folder that still keeps the decisions.md board): no check.py, no render and no
 # live file for it. The watcher writes one log line "old format: <release> in <folder> is in
 # format <format> ..." the first time it sees such a release folder after its start (state
 # nudge-watch.old-formats, emptied at start), and no line after that. The registry stays as it is,
@@ -704,12 +704,13 @@ def folder_of(e):
         os.chdir(here)
 
 def stale(folder):
-    """True when a plan file is newer than the page data (or the page data is missing)."""
+    """True when a plan file, the status file or the run file (D82) is newer than the page data
+    (or the page data is missing)."""
     page = folder / "status" / "data" / "dashboard.data.js"
     if not page.is_file():
         return True
     mark = page.stat().st_mtime
-    files = [folder / "status" / "data" / "status.json"]
+    files = [folder / "status" / "data" / "status.json", folder / "status" / "data" / "runs.json"]
     for d in ("queue", "decisions", "plan"):
         files += [p for p in (folder / d).rglob("*") if p.is_file()]
     return any(p.is_file() and p.stat().st_mtime > mark for p in files)

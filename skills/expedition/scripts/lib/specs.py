@@ -130,16 +130,17 @@ def add_pointer(text, number, title, module, rel):
     return _append(text, "Tasks", lambda *_: [f"- {number} {title} · module {module} · {rel}"])
 
 
-def task_file_text(title, kind, status="to-do"):
-    """templates/task.md for a new task, as it is: its title and type, "status: <status>" ("to-do"
-    by default). The optional parts (the quote, Instructions, Browser: and Owner: lines) are added
-    by hand when a task needs them (example/README.md, Optional parts)."""
+def task_file_text(title, kind, status=None):
+    """templates/task.md for a new task, as it is: its title and its front matter "type: <kind>",
+    no "status:" line (D82: the status file holds the status). status is accepted and not used,
+    so an old call stays valid. The optional parts (the quote, Instructions, Browser: and Owner:
+    lines) are added by hand when a task needs them (example/README.md, Optional parts)."""
     out = []
     for line in C.template("task.md").splitlines():
         if line.startswith("type:"):
             line = f"type: {kind}"
         elif line.startswith("status:"):
-            line = f"status: {status}"
+            continue
         elif line.startswith("# "):
             line = f"# {title}"
         out.append(line)

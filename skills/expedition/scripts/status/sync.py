@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
-"""The sync (D22, D38, D74): commit every change under the release folder in one commit, at a
-checkpoint only.
+"""The sync (D22, D38, D74, D82): commit every change under the release folder in one commit, at
+a checkpoint only.
 
 Usage: python3 -I status/sync.py <release> [-m "<message>"]
            [--checkpoint handoff|roll-over|refused-merge|owner] [--owner X] [--root PATH]
 
 No plan script commits by itself (D38): a status change, a queue item, a decision change, an
-epic file, a new milestone or task writes its files and makes no commit. A commit is a checkpoint
-(D74): it takes every open file of the release folder, the boxes a builder ticked, the trackers
-and the hand edits of the lead. The checkpoints, and who makes each:
-- a decision of the owner is recorded: the lead, lead/step.py record --decider you;
+epic file, a new milestone or task writes its files and makes no commit. The plan commits (D74,
+D82), each of every open file of the release folder, and who makes each:
+- the go of an epic: run/go.py, after its last file write and before the RUN line,
+  "docs(plan): <release> E<n> go";
+- the launch of a milestone: sprints/mark.py launch, only when the spec, a task file, the tracker
+  or process.md differs from HEAD;
 - a code commit on a milestone branch: an agent, with its code and the open plan files of its
   worktree;
-- the end of an agent that changed no code: that agent, one commit of its open plan files;
-- the launch of a milestone: sprints/mark.py launch, when a file the builder reads is not in git;
 - the merge of a milestone: sprints/mark.py merge, in the merge commit (D71);
 - an epic becomes done: the status change that makes it done;
 - a handoff, a roll over: the session, status/sync.py --checkpoint handoff|roll-over
@@ -21,8 +21,10 @@ and the hand edits of the lead. The checkpoints, and who makes each:
 - a merge that git refused because a file under the release folder has an uncommitted change:
   the session, status/sync.py --checkpoint refused-merge, then the merge again;
 - the owner's word: the session, status/sync.py --checkpoint owner.
-The launch, the merge and an epic done call the commit of this command (lib/status.py sync_commit)
-and never the command, so the rule below does not apply to them.
+No commit: lead/step.py record (every decider: a recorded decision stays open until the go), a
+status change, a step, a task status, an agent that changed no code, the handoff of the runner.
+The go, the launch, the merge and an epic done call the commit of this command (lib/status.py
+sync_commit) and never the command, so the rule below does not apply to them.
 
 A call without --checkpoint never makes a commit (D75), also when no milestone of the release
 is in progress: it prints "no sync: this call names no checkpoint, and the next checkpoint takes

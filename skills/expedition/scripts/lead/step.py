@@ -37,32 +37,26 @@ record: queue/item.py --fact for each --fact; queue/item.py D "<title>" --source
 option, the decider and --new-round when given (the first decision of a triage); writes the body of
 the decision file; epics/overlap.py D<m> --files with --files; decisions/close.py with --close or
 --backlog; status/status.py render; the steps of compose with --compose; epics/overlap.py;
-queue/next.py; status/waits.py --skip <the next item>; the roll over line (below); with --decider you
-the checkpoint (D74): status/sync.py --checkpoint owner -m "docs(plan): <release> D<n> recorded", one
-commit of the release folder, the last write of the call (after --close, --backlog and --compose,
-so their files are in it), made also while a milestone runs. With --decider lead no commit: the next
-checkpoint takes the files. A commit that git refuses does not undo the record: the two stop lines
-name the failure and the rest to run, status/sync.py <release> --checkpoint owner; the verb still
-prints its other lines and ends with exit 1. With --option and nothing on stdin the body
+queue/next.py; status/waits.py --skip <the next item>; the roll over line (below). It makes no
+commit, with every decider (D82): the recorded decision stays open until the go, whose commit
+(run/go.py, "docs(plan): <release> E<n> go") takes it; the owner's word for a commit before that is
+status/sync.py <release> --checkpoint owner. With --option and nothing on stdin the body
 is the bullets of that option, word for word, and the title is the title of the option without
 "Recommended:"; a body on stdin and --title replace them. Refused before anything is written:
 --compose with --close or --backlog, and an item whose "decision:" already is a decision of the
 same title (a second run after a stop); a second decision of an item takes another --title.
 --decider takes you or lead only: queue/item.py D --source refuses agent. Prints the D id and the
 path of the decision file on one line, the blocks of epics/overlap.py, the Next line, the roll
-over line when it is due, with --decider you the line "checkpoint: <n> file(s), <short sha>"
-("checkpoint: nothing to commit" when the release folder has no change), the Waits for you list.
+over line when it is due, the Waits for you list.
 
 The roll over line (D51, D72), from post, record, compose, go, done (not with --news) and start,
-directly before the Waits for you list (record --decider you: directly before the checkpoint line,
-which comes directly before the Waits for you list): the session of the lead is the id in
+directly before the Waits for you list: the session of the lead is the id in
 CLAUDE_CODE_SESSION_ID, else "session" of the lead entry of the release folder in the registry (key
 "lead", "folders" -> <release folder>, else "releases" -> "<release>" when it belongs to that
 folder, spec 24; the file EXPEDITION_REGISTRY, else
 ~/.claude/expedition-runners.json). Its size is the context of its last request (lib/sessions.py).
-Over the limit, one line directly before the Waits for you list (record --decider you: before the
-checkpoint line): "Roll over due: <size in full thousands>k. Say roll over, or go on." With items
-in talk (to-do items whose file has "## Details": posted and not closed) the line names their count
+Over the limit, one line directly before the Waits for you list: "Roll over due: <size in full
+thousands>k. Say roll over, or go on." With items in talk (to-do items whose file has "## Details": posted and not closed) the line names their count
 (D54): "Roll over due: 210k, 2 items in talk. Say roll over, or go on." ("1 item in talk"). The limit
 is 150000 tokens, or EXPEDITION_ROLLOVER_AT: a lead starts at about 64000 tokens, and held under
 150000 it reads about a third of the 300000 a step read on average before (D51). No session, no
@@ -96,11 +90,17 @@ with the handoff; exit 0. Exit 3 of the script (not in a tmux pane): its output 
 what to type by hand; exit 0. A script that fails otherwise: its output, one line, exit 1 (the
 handoff is written). A --fact that does not start with "Q<n>: " is a usage error; nothing is written.
 
-start (D51): types "LEAD <name>" into the running runner of the release (a runner entry of the
-release folder in the registry that is not stopped; a runner of a release of the same name in
-another project is not one, spec 24) with run/runner.sh send --confirm; <name> is --from,
-else the name of the session of CLAUDE_CODE_SESSION_ID (lib/sessions.py). No name: no line is sent
-and one line says so. No running runner: no line is sent. Then the check of the note watcher
+start (D51, D83): types "LEAD <name>" with run/runner.sh send --confirm into the running runner
+of the release (a runner entry of the release folder in the registry that is not stopped; a runner
+of a release of the same name in another project is not one, spec 24), then into each live spec
+writer of the release folder (a row of kind fork of run/runner.sh list <release> that is not
+stopped and whose window is alive; the calling session's own entry is not one), by its window
+name; <name> is --from, else the name of the session of CLAUDE_CODE_SESSION_ID (lib/sessions.py).
+No name: no line is sent and one line says so. No running runner and no live spec writer: no line
+is sent. One line for each window: the line send --confirm printed, or "No LEAD line sent to
+<window name>: <reason>. Send it: <command>"; a failed send stops neither the next send nor start.
+All sends share LEAD_BUDGET seconds (below); a send that gets no time, or runs out of it, is ended
+with every process it started and gives the reason "no answer in time". Then the check of the note watcher
 (D67): when runner.sh watch status says that none runs and runner.sh list shows a live runner or
 spec writer window of any release, runner.sh watch start, and one line "Note watcher was not
 running: started." (a start that fails: "Note watcher was not running, and it did not start:
@@ -110,7 +110,7 @@ fails: "Note watcher not checked: <reason>. Run run/runner.sh <command>."; exit 
 running watcher, or no live window: no line, nothing started. A later step that stops the verb
 puts the line of the watcher at the end of its second stop line. Then status/waits.py --held,
 queue/next.py, status/waits.py.
-Prints the text of the handoff (--handoff), the line of the send, the line of the watcher, the
+Prints the text of the handoff (--handoff), the lines of the sends, the line of the watcher, the
 held block, the Next line with the text of the item (as with --text), the roll over line when it
 is due, the Waits for you list.
 A --handoff path that is not a file stops the verb before anything is sent; exit 1. It does not
@@ -123,12 +123,15 @@ number after the highest epic file. Prints "Epic set: E<n>", one line "- D<n> <t
 decision, the line of runner.sh fork (the spec writer window) without its line "nudge watcher
 running", the roll over line when it is due, the Waits for you list.
 
-go: run/go.py E<n> --from <lead>; queue/next.py; status/waits.py. Prints the line of run/go.py
+go: run/go.py E<n> --from <lead>, which ends its file writes with the one commit of the go
+("docs(plan): <release> E<n> go", D82: the new plan and every decision recorded since the last
+go) before it sends the RUN line; queue/next.py; status/waits.py. Prints the line of run/go.py
 (without "; ran: ...; skipped: none" when no step was skipped; a failed step stops the verb),
 "Started: E<n>, specs <numbers>, <count> milestones", "Next:", the roll over line when it is due,
 the Waits for you list.
 
-done: reads the status of each milestone of the epic (status/data/status.json) and the lines under
+done: reads the status of each milestone of the epic (lib/status.py load: the live view, with the
+merge commit id of the run file) and the lines under
 "## Attention" and "## Notes" of their trackers; queue/next.py; epics/overlap.py;
 status/waits.py --held; status/waits.py --new. Prints "E<n>: done" (or "E<n>: blocked" with
 --blocked, for a BLOCKED line), one line for each milestone with its status and its merge commit,
@@ -175,16 +178,20 @@ of the script>", then one line "Written already: <what>. The rest, in order: <th
 each step not run, the failed one first>." (compose adds the epic a second run must name with
 --epic). Nothing is rolled back; the exit status is 1. runner.sh is scripts/run/runner.sh, or the
 path in the environment variable EXPEDITION_RUNNER_SH (a check points it at a stub). The script
-makes two commits only, both checkpoints of D74 by status/sync.py: record --decider you and
-handoff. It sends no push and decides nothing.
+makes one commit itself, the checkpoint of handoff by status/sync.py (D74); the commit of the go
+is run/go.py's (D82). It sends no push and decides nothing.
 """
+import contextlib
 import fcntl
 import importlib.util
+import io
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -332,6 +339,33 @@ class Step:
         """Runs run/runner.sh with args and returns the CompletedProcess; it never stops the verb."""
         cmd = [self.runner] if os.access(self.runner, os.X_OK) else ["bash", self.runner]
         return subprocess.run([*cmd, *args], stdin=subprocess.DEVNULL, capture_output=True, text=True)
+
+    def runner_run_for(self, seconds, *args):
+        """runner_run with a time limit: the CompletedProcess, or None when seconds is not above 0
+        or the call ran out of it. The call runs in a process group of its own, and the whole
+        group is ended at the limit, so a process it started holds no pipe open after it."""
+        if seconds <= 0:
+            return None
+        cmd = [self.runner] if os.access(self.runner, os.X_OK) else ["bash", self.runner]
+        try:
+            p = subprocess.Popen([*cmd, *args], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                 stderr=subprocess.PIPE, text=True, start_new_session=True)
+        except OSError as e:
+            return subprocess.CompletedProcess([*cmd, *args], 1, "", f"error: {e}")
+        try:
+            out, err = p.communicate(timeout=seconds)
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(p.pid, signal.SIGKILL)
+            except OSError:
+                pass  # the group ended by itself in the meantime
+            try:
+                p.communicate(timeout=LEAD_DRAIN)
+            except subprocess.TimeoutExpired:
+                p.stdout.close()  # a process that left the group holds a pipe: its output is lost
+                p.stderr.close()
+            return None
+        return subprocess.CompletedProcess(p.args, p.returncode, out, err)
 
     def runner_sh(self, step, *args, wrote=None):
         self.i += 1
@@ -810,8 +844,7 @@ def record(s, a):
            s.cmd("status/status.py", "render"),
            *(compose_plan(s, e, ["D<m>"], a.go, a.lead, None) if a.compose else []),
            s.cmd("epics/overlap.py"), s.cmd("queue/next.py"),
-           f"status/waits.py {s.release} --skip <the next item>{' --new' if a.new else ''}",
-           s.cmd("status/sync.py", "--checkpoint", "owner") if a.decider == "you" else None)
+           f"status/waits.py {s.release} --skip <the next item>{' --new' if a.new else ''}")
     for f in a.fact:
         s.script("fact", "queue/item.py", "--fact", a.item, f, wrote=f"a note of {a.item}")
     ident = s.script("decision", "queue/item.py", *args).strip().split("\n")[-1]
@@ -842,35 +875,7 @@ def record(s, a):
     nxt = s.script("next", "queue/next.py")
     skip = next_id(nxt)
     w = s.waits(*(["--skip", skip] if skip else []), *new)
-    news, roll = news_blocks(s.folder), roll_line(s.release, s.folder)
-    ck, failed = checkpoint(s, ident) if a.decider == "you" else ("", False)
-    emit(ready, next_line(nxt, a.text), news, roll, ck, w)
-    if failed:
-        sys.exit(1)
-
-
-def checkpoint(s, ident):
-    """The checkpoint of a decision of the owner (D74): the last write of record --decider you, one
-    commit of the release folder with the subject "docs(plan): <release> D<n> recorded", made by
-    status/sync.py --checkpoint owner (lib/status.py sync_commit: under the lock, by the path of
-    the folder only; a running milestone does not stop it). Returns (line, failed): the line
-    "checkpoint: <n> file(s), <short sha>" ("checkpoint: nothing to commit" when the folder has no
-    change), or "" and True after the two stop lines of a commit that git refused (the rest to run:
-    status/sync.py <release> --checkpoint owner); the record stays written."""
-    s.i += 1
-    msg = f"docs(plan): {s.release} {ident} recorded"
-    r = subprocess.run([sys.executable, "-I", str(C.SCRIPTS / "status" / "sync.py"), s.release,
-                        "--checkpoint", "owner", "-m", msg, "--owner", s.owner, "--root", str(s.root)],
-                       stdin=subprocess.DEVNULL, capture_output=True, text=True)
-    if r.returncode:
-        s.stop_lines("checkpoint", last_line(r), s.cmd("status/sync.py", "--checkpoint", "owner"))
-        return "", True
-    if r.stderr.strip():
-        sys.stderr.write(r.stderr)
-    s.ran("the checkpoint commit")
-    out = (r.stdout.strip().splitlines() or [""])[-1]
-    return (out.replace("synced:", "checkpoint:", 1) if out.startswith("synced:")
-            else "checkpoint: nothing to commit"), False
+    emit(ready, next_line(nxt, a.text), news_blocks(s.folder), roll_line(s.release, s.folder), w)
 
 
 def next_stub(own, folder):
@@ -924,10 +929,15 @@ def compose(s, a):
     emit(news_blocks(s.folder), roll_line(s.release, s.folder), w)
 
 
+def status_of(folder):
+    """The status of the release through load of lib/status.py, the one read of the status file
+    (the live view of a build once the run file holds it, D82); {} for a release without the
+    file. A file that load refuses ends the script with its one line."""
+    return C.load("lib/status").load(folder) or {}
+
+
 def milestones_of(folder, e):
-    p = folder / C.STATUS_FILE
-    data = json.loads(C.read(p)) if p.is_file() else {}
-    return [m for m in data.get("milestones", []) if m.get("epic") == e]
+    return [m for m in status_of(folder).get("milestones", []) if m.get("epic") == e]
 
 
 def go(s, a):
@@ -1058,11 +1068,15 @@ def handoff_text(s, path, stdin, nxt, held, w):
              f"- Next: `/expedition discuss {s.release}`, then `{start_cmd}`; "
              + (f"next item {nxt_item}" if nxt_item else "no item is to-do"),
              run_line, writer]
-    sp = s.folder / C.STATUS_FILE
+    # load ends with C.die on a file it refuses; its line becomes Stop, so the verb keeps its two
+    # stop lines (own_step catches Stop only).
+    err = io.StringIO()
     try:
-        data = json.loads(C.read(sp)) if sp.is_file() else {}
-    except ValueError as e:
-        raise Stop(f"{sp} is not JSON: {e}")
+        with contextlib.redirect_stderr(err):
+            data = status_of(s.folder)
+    except SystemExit:
+        lines = [l for l in err.getvalue().splitlines() if l.strip()]
+        raise Stop((lines or [f"{s.folder / C.STATUS_FILE} cannot be read"])[-1].removeprefix("error: "))
     for ep in data.get("epics", []):
         if ep.get("status") in ("in progress", "blocked"):
             how = ep.get("reason") if ep.get("status") == "blocked" else ep.get("step")
@@ -1155,6 +1169,29 @@ def handoff(s, a):
         sys.exit(1)
 
 
+# All LEAD sends of one start share 90 seconds (D83): one send --confirm waits up to 80 seconds
+# (run/runner.sh, the waits of send --confirm), start prints its whole output at its end, and a
+# shell call is cut at 120 seconds; 90 leaves 30 for the other steps of start.
+LEAD_BUDGET = 90
+# After a send is ended at the end of its time, its pipes are read this long for its last output.
+LEAD_DRAIN = 2
+
+
+def lead_writers(rows, sid):
+    """The window names of the live spec writers in the lines of runner.sh list <release>: kind
+    fork (field 8), state not stopped (field 2), status not "dead ..." (field 3), as
+    any_live_window reads a row; an entry of the calling session (field 5, its uuid) is left out."""
+    names = []
+    for line in rows.splitlines():
+        f = line.split("\t")
+        if len(f) < 8 or f[7] != "fork" or f[1] == "stopped" or f[2].startswith("dead"):
+            continue
+        if sid and f[4] == sid:
+            continue
+        names.append(f[0])
+    return names
+
+
 def start(s, a):
     hp = None
     if a.handoff:
@@ -1166,19 +1203,37 @@ def start(s, a):
     if not name:
         t = S.transcript(os.environ.get("CLAUDE_CODE_SESSION_ID", "").strip())
         name = S.name(t) if t else ""
-    runner = running_runner(registry(), s.release, s.folder)
-    s.plan(s.runner_cmd("send", "--confirm", s.release, f"LEAD {name}") if runner and name else None,
-           s.cmd("status/waits.py", "--held"), s.cmd("queue/next.py"), s.cmd("status/waits.py"))
     sent = ""
+    windows = []  # (window name, the address send takes): the runner first, then each spec writer
+    deadline = time.monotonic() + LEAD_BUDGET
     if not name:
         sent = (f"No LEAD line sent: the name of this session is not known. Give --from <name>, "
                 f"or name it with run/name.py {s.release} lead --apply.")
-    elif runner:
+    else:
+        runner = running_runner(registry(), s.release, s.folder)
+        if runner:
+            windows.append((runner, s.release))
+        r = s.runner_run_for(deadline - time.monotonic(), "list", s.release)
+        if r is None or r.returncode:
+            why = "no answer in time" if r is None else last_line(r).rstrip(".")
+            sent = f"No LEAD line sent to the spec writers: {why}. Run run/runner.sh list {s.release}."
+        else:
+            sid = os.environ.get("CLAUDE_CODE_SESSION_ID", "").strip()
+            windows += [(n, n) for n in lead_writers(r.stdout, sid)]
+    line = f"LEAD {name}"
+    s.plan(*[s.runner_cmd("send", "--confirm", to, line) for _, to in windows],
+           s.cmd("status/waits.py", "--held"), s.cmd("queue/next.py"), s.cmd("status/waits.py"))
+    lines = [sent]
+    for window, to in windows:
         s.i += 1
-        r = s.runner_run("send", "--confirm", s.release, f"LEAD {name}")
+        r = s.runner_run_for(deadline - time.monotonic(), "send", "--confirm", to, line)
         s.ran(None)
-        sent = (r.stdout.strip() if not r.returncode else
-                f"No LEAD line sent: {last_line(r)}. Send it: {s.runner_cmd('send', '--confirm', s.release, f'LEAD {name}')}")
+        if r is not None and not r.returncode:
+            lines.append(r.stdout.strip())
+            continue
+        why = "no answer in time" if r is None else last_line(r).rstrip(".")
+        lines.append(f"No LEAD line sent to {window}: {why}. Send it: {s.runner_cmd('send', '--confirm', to, line)}")
+    sent = "\n".join(x for x in lines if x)
     watch = watch_line(s)
     if watch:  # a later step that stops the verb still gives the line, in its stop line
         s.warn = f" {watch}"

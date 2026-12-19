@@ -4,8 +4,9 @@
 Usage: python3 -I plan/task.py add <release> <spec> "<Title>" [--module 1.6.N]
        [--milestone "<name>"] [--type feat|bug] [--owner X] [--root PATH]
 
-Writes the file tasks/NN-<slug>.md from templates/task.md ("status: to-do", --type, default
-feat; NN is the next task number of the spec) and the line
+Writes the file tasks/NN-<slug>.md from templates/task.md (front matter "type:", --type,
+default feat; no "status:" line: status/data/status.json holds the status, to-do; NN is the next
+task number of the spec) and the line
 "- NN <Title> · module 1.6.N · tasks/NN-<slug>.md" at the end of 2.1 Tasks. --module names the
 task's module: default the module of the milestone's first task, else the spec's last module.
 --milestone adds the number to that milestone's "- Tasks:" line; a task joins a milestone only
@@ -87,7 +88,8 @@ def main():
         if not sp.new_form(text) or path.parent.name != path.stem:
             die(f"spec {a.spec} has no sections Modules, Tasks and Milestones in its folder: write its Task line by hand")
         doc = own.read_spec(path)
-        data = st.build(folder, a.release)
+        # The live view (D82): a milestone in build is to-do in the status file, in progress here.
+        data = st.live(folder, st.build(folder, a.release))
         block = None
         if a.milestone:
             block = next((b for b in doc["blocks"] if b["name"] == a.milestone), None)
@@ -116,7 +118,7 @@ def main():
             text = sp.link_task(text, a.milestone, number)
         out = path.parent / rel
         out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(sp.task_file_text(a.title, a.type, st.STATUSES[0]), encoding="utf-8")
+        out.write_text(sp.task_file_text(a.title, a.type), encoding="utf-8")
         path.write_text(text, encoding="utf-8")
         with contextlib.redirect_stdout(io.StringIO()):
             st.sync(folder, a.release)

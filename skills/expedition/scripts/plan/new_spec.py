@@ -9,9 +9,9 @@ Usage: python3 -I plan/new_spec.py <release> <num> <slug> "<Title>" "<scope>"
 
 Template: --template PATH, else a contract stub when the project has planning rules
 (plan/find_rules.py), else the bundled templates/spec.md, without its note and with the
-sections 1.6 Modules, 2.1 Tasks and 2.2 Milestones empty. Its "status:" line is "to-do". Write
-section 1, then add each piece
-of work with plan/milestone.py add: it writes the module heading, the task files, the task
+sections 1.6 Modules, 2.1 Tasks and 2.2 Milestones empty. The file has no front matter: the
+status file holds the status of the spec (D82). Write section 1, then add each piece of work
+with plan/milestone.py add: it writes the module heading, the task files, the task
 pointers, the milestone block and the milestone's tracker. Then run sprints/check.py.
 
 The epic tags on go are epics/tag.py.
@@ -43,10 +43,7 @@ SLUG_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 die = C.die
 
 
-STUB = """---
-status: to-do
----
-# {heading}
+STUB = """# {heading}
 
 Follow the project planning rules: {paths}. Keep the contract in the expedition skill's SKILL.md, Stage 2, The contract.
 

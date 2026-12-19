@@ -26,9 +26,10 @@ ignored.
 
 Where the grid comes from: one reader, grid(), gives the rows to every grid reader here
 (current_sprint, started_columns, grid_columns, grid_epics, held_unlaunched, finished_epics). It
-builds them from status/data/status.json (spec 04, D13): each milestone's "sprint" is its column
-and its status its mark, and "launched before" is the milestone's "launched" value
-(launched_keys). No grid file and no git history is read.
+builds them from the live view of status/data/status.json (spec 04, D13; lib/status.py load, the
+run file status/data/runs.json over it, D82): each milestone's "sprint" is its column and its
+status its mark, and "launched before" is the milestone's "launched" value (launched_keys). No
+grid file and no git history is read.
 
 Critical path per epic, computed on the fly (never stored): over that epic's milestones only (a
 spec's epic is its "- Epic: E<n>" line), with the Depends on and shared-file edges inside the
@@ -442,11 +443,12 @@ def grid(folder):
 
 
 def stored_grid(st, folder):
-    """(column count, [(row label, cells)]) of the grid, from the status file: one
+    """(column count, [(row label, cells)]) of the grid, from the live view of the status file
+    (lib/status.py load: a milestone in build has its status in the run file, D82): one
     row "E<n> <spec> <name>" per milestone entry with a sprint, its mark (lib/status.py MARKS,
     from its status) in the column of that sprint, rows in the order of the file."""
     rows = []
-    for m in (st.load(folder) or {}).get("milestones", []):
+    for m in (st.load(folder, rollups=False) or {}).get("milestones", []):
         c = re.fullmatch(r"S(\d+)", m.get("sprint") or "")
         if c and m.get("epic"):
             rows.append((f"{m['epic']} {m['spec']} {m['name']}",
@@ -489,19 +491,20 @@ def started_columns(folder, milestones):
 
 def launched_keys(folder):
     """The tracker keys (the tracker file name without "-tracker.md") of every milestone ever
-    launched: the milestone entries of the status file with "launched" true."""
+    launched: the milestone entries of the live view (lib/status.py load: "launched" is in the
+    run file, D82) with "launched" true."""
     st = C.load("lib/status")
-    return {m["id"] for m in (st.load(folder) or {}).get("milestones", []) if m.get("launched")}
+    return {m["id"] for m in (st.load(folder, rollups=False) or {}).get("milestones", []) if m.get("launched")}
 
 
 def held_unlaunched(folder):
     """Names of the milestones that are blocked ("[~]" in the grid) and were never launched
-    (launched_keys): a hold put on a planned milestone, the blocked milestone entries of the
-    status file with "launched" false. They count as "·" where a started row differs: the
-    column they keep, a row whose milestone is gone, the specs status/report.py counts as
-    built."""
+    (launched_keys): a hold put on a planned milestone, the blocked milestone entries of the live
+    view (lib/status.py load) with "launched" false. They count as "·" where a started row
+    differs: the column they keep, a row whose milestone is gone, the specs status/report.py
+    counts as built."""
     st = C.load("lib/status")
-    return {m["name"] for m in (st.load(folder) or {}).get("milestones", [])
+    return {m["name"] for m in (st.load(folder, rollups=False) or {}).get("milestones", [])
             if m.get("status") == "blocked" and not m.get("launched")}
 
 
@@ -529,7 +532,9 @@ def floors(folder, milestones, assume=None):
 
 
 def set_starts(path, value):
-    """Write "starts: <value>" directly after the "status:" line of an epic file. Returns the
+    """Write "starts: <value>" into the front matter of an epic file: an empty "starts:" line
+    gets the value, else a new line goes first in the front matter (directly after the "status:"
+    line of a file that still has one), and a file with no front matter gets one. Returns the
     value kept when one is already there, else None."""
     text = read(path)
     m = STARTS_RE.search(text)
@@ -540,8 +545,11 @@ def set_starts(path, value):
     if m:
         i = text[:m.start()].count("\n")
         lines[i] = f"{lines[i].split(':')[0]}: {value}"
+    elif not low:
+        lines[:0] = ["---", f"starts: {value}", "---"]
     else:
-        i = next((k for k, l in enumerate(lines) if low and l.startswith("status:")), 0)
+        end = lines.index("---", 1) if "---" in lines[1:] else len(lines)
+        i = next((k for k in range(1, end) if lines[k].startswith("status:")), 0)
         lines.insert(i + 1, f"starts: {value}")
     path.write_text("\n".join(lines), encoding="utf-8")
     return None
@@ -1099,7 +1107,8 @@ def tracker_path(folder, num):
 
 def tracker_status(folder, num, p=None):
     """(state, detail) of the milestone of tracker p (default run/trackers/<num>-tracker.md), from
-    its stored status (lib/status.py old_state): planned, running, done (<sha>) or stopped."""
+    its status in the live view (lib/status.py load, through old_state): planned, running, done
+    (<sha>) or stopped."""
     p = p or tracker_path(folder, num)
     return C.load("lib/status").old_state(folder, p.name.removesuffix("-tracker.md"))
 

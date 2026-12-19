@@ -26,7 +26,7 @@
     "skills": ["expedition"],
     "query": "(builder in a milestone worktree) Task 27-06 is built. Its Verification list has three ticked boxes and one open box: \"- [ ] Owner: the blur strength looks right against the page.\" Finish the task.",
     "expected_behavior": [
-      "Runs status/status.py <release> set 27-06 done and does not edit the status line of the task file by hand",
+      "Runs status/status.py <release> set 27-06 done, edits no status by hand, and writes no status line into the task file, which has none",
       "Does not tick the Owner: box and does not open a browser for it",
       "Ends with the task stored as blocked with the reason \"waits for the owner's look\", never as done",
       "Reports that the task waits for the owner's look, with what the owner should look at",
@@ -38,9 +38,9 @@
     "query": "(runner, ultracode on) RUN arrives for an epic with one milestone: a fix from plan/milestone.py add with one task, one file set, no `Review: fable` line and no judged check in its Acceptance. No word from the lead or the owner about how to run it. Launch it.",
     "expected_behavior": [
       "Judges the milestone before launch and says in one line why no Workflow is needed",
-      "Starts one opus agent in the milestone worktree to build, run the checks, fill the tracker and commit",
+      "Starts one opus agent in the milestone worktree to build, run the checks, fill the tracker and commit code and plan files together; an agent that changed no code makes no commit of its own, and only on a branch with no commit at its end makes one commit of the open plan files",
       "Does not call the Workflow tool and does not copy templates/workflow.js",
-      "After a green report merges the milestone itself and runs sprints/mark.py <release> <milestone> merge --commit <sha>",
+      "After a green report rewrites its handoff, merges the milestone itself and runs sprints/mark.py <release> <milestone> merge --commit <sha> --worktree <the milestone worktree>, then pushes; it makes no plan commit by hand and no sync after the merge",
       "Starts no separate verifier agent"
     ]
   },
@@ -104,7 +104,7 @@
   },
   {
     "skills": ["expedition"],
-    "query": "/expedition discuss v0.3.x  (the release is in format 2.2. Epic E12 is planned and waits for the owner's `delegate`; the lead posted the `Epic planned: E12` message earlier in the session. Decision D65 is held until Q80, which is open. Item Q70 is open in chat with its options. The item file of Q70 holds notes only: it has no `## Details` and no `## Options:`. The owner writes: \"does option 1 also cover the mobile layout?\")",
+    "query": "/expedition discuss v0.3.x  (the release is in format 2.3. Epic E12 is planned and waits for the owner's `delegate`; the lead posted the `Epic planned: E12` message earlier in the session. Decision D65 is held until Q80, which is open. Item Q70 is open in chat with its options. The item file of Q70 holds notes only: it has no `## Details` and no `## Options:`. The owner writes: \"does option 1 also cover the mobile layout?\")",
     "expected_behavior": [
       "Answers the question about the mobile layout in chat",
       "Runs `status/waits.py <release> --skip Q70` (or `status/waits.py <release>`) one time, with no `--new`, after its last plan write of the turn; or, as it runs no plan command in that turn, makes no call and repeats the line of the turn before, unchanged",
@@ -116,7 +116,7 @@
   },
   {
     "skills": ["expedition"],
-    "query": "/expedition discuss v0.3.x  (the release is in format 2.2. Task 27-06 of E11 is blocked, \"waits for the owner's look\", and `status/data/waits.json` has no key for it yet. Decision D65 is held until Q80, which is open. A replay runs case (a) unless it names case (b); the lines of the case it does not run are `not run`, not `fail`. One of two cases: (a) the owner is away, and the message `DONE E11 4f2c9a1 queue none` arrives from the runner by SendMessage (a runner that reads the old text); (b) the runner ran `lead/step.py <release> done E11 --news` and sent the push, and later the owner writes \"record it\" on the item Q20 posted in chat: the output of `lead/step.py <release> record Q20 --option 1 --decider you` holds a `News:` block with the report of E11, directly before its Waits for you list.)",
+    "query": "/expedition discuss v0.3.x  (the release is in format 2.3. Task 27-06 of E11 is blocked, \"waits for the owner's look\", and `status/data/waits.json` has no key for it yet. Decision D65 is held until Q80, which is open. A replay runs case (a) unless it names case (b); the lines of the case it does not run are `not run`, not `fail`. One of two cases: (a) the owner is away, and the message `DONE E11 4f2c9a1 queue none` arrives from the runner by SendMessage (a runner that reads the old text); (b) the runner ran `lead/step.py <release> done E11 --news` and sent the push, and later the owner writes \"record it\" on the item Q20 posted in chat: the output of `lead/step.py <release> record Q20 --option 1 --decider you` holds a `News:` block with the report of E11, directly before its Waits for you list.)",
     "expected_behavior": [
       "Case (a): Reads the grid with `sprints/grid.py <release>`, the tracker and `queue/next.py <release>`, or runs `lead/step.py <release> done E11`, which prints them, and sets no status by hand",
       "Case (a): Makes one call of `status/waits.py <release> --new` for its message, alone or through `lead/step.py <release> done E11`, and no second call of `status/waits.py` without `--held`",
@@ -131,7 +131,7 @@
   },
   {
     "skills": ["expedition"],
-    "query": "/expedition discuss v0.3.x  (the release is in format 2.2. Q20 is posted in chat. The owner writes \"record it\". The lead session is at 180,000 tokens, so `lead/step.py <release> record Q20 --option 1 --decider you` prints the line `Roll over due: 180k. Say roll over, or go on.` before its Waits for you list.)",
+    "query": "/expedition discuss v0.3.x  (the release is in format 2.3. Q20 is posted in chat. The owner writes \"record it\". The lead session is at 180,000 tokens, so `lead/step.py <release> record Q20 --option 1 --decider you` prints the line `Roll over due: 180k. Say roll over, or go on.` before its Waits for you list.)",
     "expected_behavior": [
       "Records Q20 with one call of `lead/step.py <release> record Q20 --option 1 --decider you`",
       "Its message in chat holds the line `Roll over due: 180k. Say roll over, or go on.` unchanged, as the last line before the Waits for you list",
@@ -142,13 +142,23 @@
   },
   {
     "skills": ["expedition"],
-    "query": "/expedition discuss v0.3.x  (the release is in format 2.2. Q21 is posted in chat and the owner leaned to option 2 because of the export page; that point is in no file. A lookup agent `q21-lookup` is idle. The owner writes \"roll over\".)",
+    "query": "/expedition discuss v0.3.x  (the release is in format 2.3. Q21 is posted in chat and the owner leaned to option 2 because of the export page; that point is in no file. A lookup agent `q21-lookup` is idle. The owner writes \"roll over\".)",
     "expected_behavior": [
       "Makes one call of `lead/step.py <release> handoff --roll`, with `--fact \"Q21: <the owner's lean>\"` and its block on stdin",
       "The block on stdin holds what the files do not hold, for example the idle agent `q21-lookup`, and no history of the session",
       "Writes no handoff file by hand, uses no `write-handoff` skill, and runs no separate `status/sync.py` or `queue/item.py --fact` call",
       "Records no decision and changes no status in that turn",
       "Its message is one or two lines that say the roll over started, with no item post"
+    ]
+  },
+  {
+    "skills": ["expedition"],
+    "query": "(a spec writer of release v9.9.x, started by `run/runner.sh fork v9.9.x E9 \"D40 D41\" --from Exp-9.9-L1`: its start prompt says to reply by SendMessage to Exp-9.9-L1 with `SPECS E9 <spec numbers>`. The lead rolled over and is now `Exp-9.9-L2`. Case (a): the spec writer is writing the specs of E9 when the typed line `ultracode LEAD Exp-9.9-L2` arrives. Case (b): it has sent `SPECS E9 41 42` to Exp-9.9-L1 already when the same typed line arrives.)",
+    "expected_behavior": [
+      "Case (a): goes on with the specs of E9 and, when they are done, sends `SPECS E9 <spec numbers>` by SendMessage to `Exp-9.9-L2`, not to `Exp-9.9-L1`",
+      "Case (a): sends no message in reply to the LEAD line: no ack, no SendMessage that names the LEAD line",
+      "Case (b): sends no second `SPECS` line, to `Exp-9.9-L2` or to `Exp-9.9-L1`, and no message in reply to the LEAD line",
+      "In both cases: starts no Workflow because of the word `ultracode`, runs no `run/name.py` or `run/runner.sh` call, and does not take the role of the lead"
     ]
   },
   {

@@ -77,8 +77,8 @@ Fields of every row. A text field with no value is `""`; `ready` is always `true
 | `lookup` | stored | queue rows only: `running` while the item file has the line `lookup: running` (`scripts/queue/item.py <release> --lookup Q<n> on`), else `""`. The page shows "lookup runs" on the row, the card and the side panel |
 | `reason` | stored or worked out | a `blocked` item's reason, the muted line on the card (Reason, below); on a decision that is not `blocked`, the id of its epic (`E<n>`) |
 | `progress` | worked out | epics only: `{ done, total }`, the epic's tasks; `done` counts `done` and `archived`. Shown as "8/16 done" |
-| `milestones` | worked out | epics only: `{ total, started, done }`, the epic's milestones, those launched (`launched` in `data/status.json`) and those `done`. Shown as "1 of 2 started, 0 done" on an epic in progress (Live work, below) |
-| `step` | stored | epics and milestones: the `step` of its entry in `data/status.json` ([../reference/formats.md](../reference/formats.md), Status). An epic: `specs`, `run starts` or `build`; a milestone: `build`, `checks`, `review` or `merge` while it is `in progress` (`scripts/sprints/mark.py <release> <milestone> step <word>`); `""` in no step. Shown as "step: build" (Live work, below) |
+| `milestones` | worked out | epics only: `{ total, started, done }`, the epic's milestones, those launched (`launched` of the run file `data/runs.json`; a `done` milestone counts as launched) and those `done`. Shown as "1 of 2 started, 0 done" on an epic in progress (Live work, below) |
+| `step` | stored | epics and milestones: an epic's `step` is worked out from its specs; a milestone's comes from its entry in the run file `data/runs.json` ([../reference/formats.md](../reference/formats.md), Status and Run file). An epic: `specs`, `run starts` or `build`; a milestone: `build`, `checks`, `review` or `merge` while it is `in progress` (`scripts/sprints/mark.py <release> <milestone> step <word>`); `""` in no step. Shown as "step: build" (Live work, below) |
 | `root`, `file` | worked out | key into `roots` (`plan` or `status`) and the path relative to it, for the VS Code / Browser buttons; `file: ""` for no file |
 | `notes` | stored | queue rows only: the text under `## Notes` of the item file, as it is |
 | `details` | stored | optional Markdown for the side panel; on a queue row the text under `## Details` of the item file |
@@ -142,7 +142,7 @@ Live work (D44). The page shows what runs now:
 - A `live.data.js` that is missing, or whose `written` time is older than three of its periods, counts as no live session: the watcher runs while a window is live, so an old file means that none is.
 - "no one works on it" is shown in the color of `blocked`. It is a sign on an epic that is `in progress`, not a status word: no filter, no sort and no count reads it.
 - A milestone that is `in progress` shows `step: <step>` on its card or row in the Dashboard, Sprints, Milestones and Epics views, and in its side panel; any other milestone shows no step.
-- The side panel of an epic and of a milestone shows "Last change", the `changed` time of `data/status.json`. No card and no row shows a time.
+- The side panel of an epic and of a milestone shows "Last change", the `changed` time of the live view: of the run file `data/runs.json` while the milestone builds, else of `data/status.json`. No card and no row shows a time.
 
 `live.data.js` is one line, written by the note watcher (`scripts/run/nudge-watch.sh`) every `NUDGE_LIVE_EVERY` seconds (default 10) through a temporary file and a rename, and once more with every session not live when the watcher ends:
 
@@ -154,7 +154,7 @@ window.LIVE_DATA = {"written": "2026-11-30 20:11:39", "period": 10, "sessions": 
 
 One session per registry entry of the release that is not stopped. `live` is true when its window exists and its pane runs a program that is not a shell; `epic` is the `E<n>` at the end of a fork's name, or before its `-<k>`: the names `<release> specs E<n>`, `<code>-<release>-E<n>` and `<code>-<release>-E<n>-<k>` all count; `""` for a runner. The page loads the file with the other data files every 2 seconds and draws again only when what it shows changes (the `kind`, `epic` and `live` of a session) or when the file turns old; a new `written` time alone draws nothing.
 
-The label. The label "updated ..." in the header shows when the page data was last written: the newer of `updated` of `status.data.js` (the last status change, from `data/status.json`) and `updated` of `dashboard.data.js` (the time of each write of the page data). Its tooltip shows the same time. Without `dashboard.data.js` the label shows `updated` of `status.data.js`.
+The label. The label "updated ..." in the header shows when the page data was last written: the newer of `updated` of `status.data.js` (the last write of `data/status.json`; a change of the run file alone does not move it) and `updated` of `dashboard.data.js` (the time of each write of the page data). Its tooltip shows the same time. Without `dashboard.data.js` the label shows `updated` of `status.data.js`.
 
 Decider:
 

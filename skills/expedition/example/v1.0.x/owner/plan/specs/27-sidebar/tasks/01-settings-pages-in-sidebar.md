@@ -1,5 +1,4 @@
 ---
-status: done
 type: feat
 ---
 # Settings pages as a sidebar section

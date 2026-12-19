@@ -16,8 +16,11 @@ few words; the full text goes under "## Attention" of the milestone's tracker (l
 
 set works on a task or a milestone; the status of a spec and an epic is counted. It writes the
 JSON file, rolls a task change up into its milestone, counts the spec, the epic and the sprint,
-writes the same word into the "status:" front matter line of the task, spec and epic files and
-writes the page data. It commits nothing (D22, D38): the files stay written until the next
+and writes the page data. A task of a milestone in build, and the milestone itself, are written
+to the run file status/data/runs.json instead, which git ignores: from the launch of a milestone
+to its merge the status file does not change (D82, lib/status.py set_status). get and list show
+the live view, the run file over the status file. No spec, task or epic file gets a "status:" line (D82). It commits
+nothing (D22, D38): the files stay written until the next
 checkpoint (SKILL.md, Scripts); a set that makes an epic done ends with a sync, with the message of
 the set. A task set to
 done with an open "Owner:" box becomes blocked, "waits for the owner's look"; with another open
@@ -45,7 +48,7 @@ its page data (D44).
 get prints "<id>: <status>", with the reason in brackets. list prints one line per item,
 "<kind> <id>: <status> (<reason>) <name>", filtered by --status and --kind.
 
-Refuses: a release of a format lower than 2.2 (lib/common.py release_folder names the migration
+Refuses: a release of a format lower than 2.3 (lib/common.py release_folder names the migration
 guide); an unknown id; a word that is not one of the five.
 """
 import contextlib

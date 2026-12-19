@@ -4,7 +4,7 @@ description: Runs long, multi-part work as a release of four stages (discuss, pl
 argument-hint: "<discuss|plan|run|triage|learn> [release, e.g. v0.5.x]"
 disable-model-invocation: true
 metadata:
-  version: "2.2"
+  version: "2.3"
 allowed-tools: Bash(python3 -I ${CLAUDE_SKILL_DIR}/scripts/plan/process.py *)
 ---
 
@@ -25,7 +25,7 @@ How the owner works in a release is in its `process.md`: a change to it is a `pr
 ## The model
 
 - A release is one folder, the release folder `.ai/plans/v0.<n>.x/<owner>/`, and one version:
-  - `plan/` (specs, epics), `decisions.md` (the list of every decision, written by the scripts), `decisions/` (one decision file per decision, `decisions/D<n>-<slug>.md`), `queue.md` (the list of every item raised, written by the scripts), `queue/` (one item file per item, `queue/Q<n>-<slug>.md`), `run/` (trackers, handoffs), `status/` (generated, never edited by hand: `data/status.json` is the store of every status and is committed; `index.html` (the dashboard page), its scripts in `src/` and the other files of `data/` are renders, git-ignored).
+  - `plan/` (specs, epics), `decisions.md` (the list of every decision, written by the scripts), `decisions/` (one decision file per decision, `decisions/D<n>-<slug>.md`), `queue.md` (the list of every item raised, written by the scripts), `queue/` (one item file per item, `queue/Q<n>-<slug>.md`), `run/` (trackers, handoffs), `status/` (generated, never edited by hand: `data/status.json` is the store of the statuses that last and is committed; `data/runs.json` holds the live state of each build and is git-ignored; `index.html` (the dashboard page), its scripts in `src/` and the other files of `data/` are renders, git-ignored).
 - `<owner>` is the folder name earlier releases use.
 - A release has specs, one folder each (`plan/specs/NN-<slug>/NN-<slug>.md`, with `tasks/` for its task files): a spec is one planned unit of work.
 - A spec has modules (section 1.6: what is wanted, each with its decision cite) and tasks (one file each: the work, with its Verification list).
@@ -47,11 +47,11 @@ One word per thing, in every file of this skill:
 - **builder**: the agent that builds a milestone.
 - **sprint**: the milestones that run together; one column of the grid.
 - **tick**: one wake of the runner's loop.
-- **status file**: `status/data/status.json`. **dashboard page**: the page `status/index.html`, with six views (Dashboard, Queue, Epics, Milestones, Tasks, Sprints); it reads `status/data/dashboard.data.js` and `status/data/status.data.js`.
+- **status file**: `status/data/status.json`, the store of the statuses that last; git follows it. **run file**: `status/data/runs.json`, git-ignored: from the launch of a milestone to its merge, its run id, status, step and task statuses, and after the merge the id of its merge commit (D82). **dashboard page**: the page `status/index.html`, with six views (Dashboard, Queue, Epics, Milestones, Tasks, Sprints); it reads `status/data/dashboard.data.js` and `status/data/status.data.js`.
 - **status words**: `to-do`, `in progress`, `blocked`, `done`, `backlog`, `archived`. A queue item has every word but `in progress`; an epic, a spec, a milestone and a task have every word but `backlog`. `blocked` is never set on a queue item by hand: the scripts set it from its `depends_on` line. A decision has all six: `blocked` when it is in no epic and shares a file with a running epic, `backlog` when it moves to another release, `archived` when a later decision replaces it. Nobody sets the status of a decision by hand.
 - **decider**: who closed a queue item or made a decision, `you` (the owner), `lead` or `agent` (a run agent); the `decider` line of its item file and of its decision file.
 - **grid**: the table of milestones by sprint, with one mark per cell (`·` to-do, `[ ]` in progress, `[~]` blocked, `[x]` done, `[!]` archived); `sprints/grid.py <release>` prints it from the status file.
-- **checkpoint**: a commit that takes every open file of a session, code files and plan files. No plan file gets a commit of its own between two checkpoints; the checkpoints are listed in Scripts (D74).
+- **checkpoint**: a commit that takes every open file of a session, code files and plan files. No plan file gets a commit of its own between two checkpoints; the plan commits are listed in Scripts (D74, D82).
 - **Verification**: the checklist of a task file. **Checks**: the section of a spec that holds for the whole spec.
 
 ## Owner input
@@ -177,26 +177,27 @@ Folded into stage 1: the run's items are queue items and come up through `queue/
 - A release: `plan/new_release.py`. A spec: `plan/new_spec.py`. Work in a spec: `plan/milestone.py add`, `plan/task.py add`.
 - Queue items and decisions: `queue/item.py` (`--decider` on each `D` call and on each call that closes an item, `--depends` for an item that waits for others), `queue/next.py`, `queue/list.py`, `decisions/close.py` (`--backlog` for a decision that moves to another release), `decisions/supersede.py`, `decisions/decider.py` (the decider of a decision file that has none), `decisions/hold.py` (the owner's `hold D<n>`, `--until <id>`, `--reason`, `--off`).
 - Epics: `epics/new.py`, `epics/overlap.py` (with no id: the lines of the Epic ready message, and under `Lead starts:` the decisions the lead starts; `D<n> --files` for a decision that no spec cites), `epics/table.py`, `run/go.py`, `sprints/check.py`, `sprints/refresh.py`, `sprints/grid.py` (prints the grid).
-- Statuses: `status/status.py` (set, get, list), `sprints/mark.py` (a milestone, by the run's verbs), `status/sync.py` (the commit of a checkpoint).
-- No plan script commits by itself, and a hand edit of a plan file gets no commit of its own: the next checkpoint takes it. The checkpoints, and no other (D74):
-  - a decision of the owner is recorded: `lead/step.py <release> record Q<n> --decider you` commits the release folder; with `--decider lead` it makes no commit;
-  - a code commit on a milestone branch: the agent puts its ticked boxes and its tracker lines into that commit, and makes no plan commit of its own;
-  - the end of an agent that changed no code: one commit of the open plan files of its worktree;
-  - the launch of a milestone: `sprints/mark.py ... launch` commits the release folder first when a file the builder reads (its spec, task files, tracker, `process.md`, `<release>-plan.md`, `decisions.md`) differs from HEAD or is not in git, so it also commits the spec of the go of an epic and a new milestone; the runner launches before it creates the branch;
-  - the merge of a milestone: `sprints/mark.py ... merge`, run before the push, puts the plan changes into the merge commit, or makes one plan commit when it cannot amend (D71);
+- Statuses: `status/status.py` (set, get, list), `sprints/mark.py` (a milestone, by the run's verbs), `status/sync.py` (the commit of a checkpoint). From the launch of a milestone to its merge, its status, its step and the statuses of its tasks go to the run file, and the status file does not change; the merge writes `done` to the status file (D82).
+- No plan script commits by itself, and a hand edit of a plan file gets no commit of its own: the next plan commit takes it. The plan commits, and no other (D74, D82):
+  - the go of an epic: `run/go.py` commits the release folder after its last file write and before the RUN line, `docs(plan): <release> E<n> go`: the new plan and every decision recorded since the last go;
+  - the launch of a milestone, only when its spec, a task file, its tracker or `process.md` changed after the go: `sprints/mark.py ... launch` commits the release folder first (`docs(plan): <release> sync before <milestone> launch`); the runner launches before it creates the branch;
+  - a code commit on a milestone branch: the agent puts the open plan files of its worktree (its ticked boxes, its tracker lines, and those an earlier agent left open) into that commit;
+  - the merge of a milestone: `sprints/mark.py ... merge --worktree <path>`, run before the push, takes the open plan changes of the milestone worktree and puts every plan change into the merge commit, or makes one plan commit when it cannot amend (D71);
   - an epic that becomes `done`: the scripts commit the release folder;
-  - a handoff and a roll over: the session runs `status/sync.py <release> --checkpoint handoff` (`lead/step.py handoff` does it) or `status/sync.py <release> --checkpoint roll-over`; the runner's handoff rewrite at a milestone boundary makes no commit;
+  - a handoff and a roll over of a session: `status/sync.py <release> --checkpoint handoff` (`lead/step.py handoff` does it) or `status/sync.py <release> --checkpoint roll-over`;
   - a merge that git refused because a file under the release folder has an uncommitted change, and the owner's word: the session runs `status/sync.py <release> --checkpoint refused-merge` (then merges again) or `status/sync.py <release> --checkpoint owner`.
-- `status/sync.py` makes a commit only when the call names its checkpoint (D75): `status/sync.py <release>` with no `--checkpoint` makes no commit, also when no milestone is `in progress`, and prints the line `no sync: this call names no checkpoint, ...` with the four words. An open change in the release folder stops no merge and no push. After a merge, `status/data/status.json` is open (the step and the merge commit id of the milestone): the next checkpoint takes it, and the runner makes no sync for it.
+- No commit: `lead/step.py record` with every decider (a recorded decision stays modified until the go), a status change, a step, a task status, an agent that changed no code (its plan changes stay open in its worktree until the next code commit or the merge; on a branch with no commit at its end, the last agent makes one commit of them), the runner's handoff (rewritten before a merge commit, which takes it).
+- With the plans outside the repository of the code, the merge commit is in another repository: each merged milestone then keeps its one plan commit.
+- `status/sync.py` makes a commit only when the call names its checkpoint (D75): `status/sync.py <release>` with no `--checkpoint` makes no commit, also when no milestone is `in progress`, and prints the line `no sync: this call names no checkpoint, ...` with the four words. An open change in the release folder stops no merge and no push.
 - No session makes a plan commit by hand: `launch` and `merge` print the count of such commits since the last merge.
-- Never `git checkout --`, `git restore` or `git stash` on the release folder: that throws away statuses and plan changes no checkpoint has taken yet.
+- Never `git checkout --`, `git restore` or `git stash` on the release folder: that throws away statuses and plan changes no plan commit has taken yet.
 - State: `status/report.py`, `status/progress.py`, `status/waits.py` (the Waits for you list; `--new` for a turn the owner did not start, `--held` for the held block), `status/tokens.py` (the tokens of each role for each day).
 - The runner and the spec writer: `run/runner.sh start|list|stop|send|fork|resume|adopt`.
 - The skill's version is `metadata.version` in this file's front matter; what each version changed: [CHANGELOG.md](CHANGELOG.md).
 
 ## Releases in an older format
 
-A release whose status file says a format lower than 2.2, that has no status file, or whose `decisions.md` is still a board, is moved to format 2.2 with the migrations: [reference/migrate.md](reference/migrate.md).
+A release whose status file says a format lower than 2.3, that has no status file, or whose `decisions.md` is still a board, is moved to format 2.3 with the migrations: [reference/migrate.md](reference/migrate.md).
 
 ## First run
 

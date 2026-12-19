@@ -1,5 +1,4 @@
 ---
-status: to-do
 type: [feat | bug]
 ---
 # [The result, in one line]

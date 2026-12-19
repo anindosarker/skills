@@ -1,0 +1,28 @@
+{
+  "27-collapse-shortcut": {
+    "at": "2026-11-27T08:50:12",
+    "changed": "2026-11-27 08:55",
+    "commit": "",
+    "launched": true,
+    "reason": "",
+    "run": "wf_5e2b91c4-7a1",
+    "session": "",
+    "status": "in progress",
+    "step": "build",
+    "tasks": {
+      "27-03": {
+        "changed": "2026-11-27 08:55",
+        "reason": "",
+        "status": "in progress"
+      }
+    }
+  },
+  "27-settings-pages-in-sidebar": {
+    "at": "2026-11-27T08:10:03",
+    "changed": "2026-11-27 08:40",
+    "commit": "7be03d5",
+    "launched": true,
+    "run": "wf_0c7d3e18-b42",
+    "session": ""
+  }
+}
