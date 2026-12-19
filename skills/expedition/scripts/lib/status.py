@@ -836,14 +836,24 @@ def set_status(folder, release, ident, status, reason="", commit="", locked=Fals
                     entry.update(status=word, reason=why, changed=m["changed"], step=m["step"])
                 else:
                     store_m.update(status=word, reason=why, changed=m["changed"])
-    # The status file first, then the run file (task 04): a merge cut off between the two leaves
-    # the entry in build over a stored done, and the same call run again finishes it.
-    old = load_stored(folder)
-    if old is None or {**old, "updated": ""} != {**data, "updated": ""}:
-        write_json(path(folder), dump(data))
-    if mid and entry != run_entry(runs, mid):
-        runs[mid] = entry
-        write_runs(folder, runs)
+    # The order of the two writes (task 04) keeps a call cut off between them repairable by the
+    # same call run again. The end of a build (the entry loses its status): the status file
+    # first, so the entry stays in build over a stored done or archived. Every other change: the
+    # run file first, so a merge with no launch keeps its commit in the entry while the stored
+    # status is not yet done.
+    def write_status():
+        old = load_stored(folder)
+        if old is None or {**old, "updated": ""} != {**data, "updated": ""}:
+            write_json(path(folder), dump(data))
+
+    def write_run():
+        if mid and entry != run_entry(runs, mid):
+            runs[mid] = entry
+            write_runs(folder, runs)
+
+    ends_build = kind == "milestone" and status in CLOSED and in_build
+    for write in ((write_status, write_run) if ends_build else (write_run, write_status)):
+        write()
     C.load("lib/grid").refresh(folder, release, quiet=True, locked=locked)
     C.load("sprints/swimlanes").write(folder, release, quiet=True)
     return kind, e, status
