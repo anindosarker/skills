@@ -44,12 +44,12 @@ python3 -I <skill>/scripts/migrate/v2.2-v2.3/format.py <release> --check
 python3 -I <skill>/scripts/migrate/v2.2-v2.3/format.py <release>
 ```
 
-The first line, on stderr, tells the session to read the skill again. `--check` prints one line per file that loses its `status:` line, one line per milestone whose values move to the run file, and the milestones in build that become `to-do` in the status file, and writes nothing.
+The first line, on stderr, tells the session to read the skill again. `--check` prints one line per file that loses its `status:` line, one line per milestone whose values move to the run file, the milestones in build that become `to-do` in the status file, and the queue files that step 2 writes, and writes nothing.
 
 The run, under the lock of the release folder:
 
 1. When git does not ignore `status/data/runs.json`, it adds the ignore lines of the status renders to the repository's `.gitignore`.
-2. It writes `queue.md` again from the item files when the list is out of step, then commits every open change of the release folder, and that `.gitignore`: `docs(plan): <release> sync before format 2.3`. With nothing open, no commit.
+2. It writes the status of each item that the blocked check changes, and `queue.md` again from the item files when the list is out of step, then commits every open change of the release folder, and that `.gitignore`: `docs(plan): <release> sync before format 2.3`. With nothing open, no commit.
 3. It removes the `status:` lines, moves the values to the run file, and writes the status file of format 2.3 last.
 4. It commits the release folder: `docs(plan): <release> moved to format 2.3`.
 

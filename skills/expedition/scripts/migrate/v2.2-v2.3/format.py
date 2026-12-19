@@ -48,7 +48,8 @@ files keeps its "status:" lines until the merge (sprints/mark.py merge --worktre
 change of a file, not the file). The step types into no window, stops no run, and writes no file
 outside the release folder and the .gitignore of step 1.
 
---check prints one line per file the run would change and writes nothing.
+--check prints one line per file the run would change and writes nothing: the item files whose
+status the blocked check changes and queue.md included.
 """
 import argparse
 import fcntl
@@ -266,6 +267,11 @@ def main():
         _, moved, build = run_plan(data, ST.read_runs(folder))
         if not ignored:
             print(f"would add to .gitignore: {', '.join(C.render_ignores(folder, top))}")
+        its = Q.items(folder)
+        for it in its:  # the blocked check of the run (lib/queue.py settle), before the first commit
+            want = Q.effective(it, its)
+            if want != Q.status_of(it):
+                print(f"would write the status of {rel(it['path'])}: {want}, before the first commit")
         if not Q.list_in_step(folder):
             print(f"would write {C.QUEUE_MD} from the item files, before the first commit")
         print(f"would commit first, when open: every change of the release folder ({SYNC_SUBJECT})")
