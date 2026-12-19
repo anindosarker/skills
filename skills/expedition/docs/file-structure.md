@@ -25,7 +25,7 @@ expedition/
                 transport/ (2): pick.sh, pick.py; tmux/ (2): steps.sh, steps.py; orca/ (3): steps.sh, steps.py, orca_term.py
     lead/       1: step
     dev/        2: test_skill, test_run
-    migrate/    lib/ (the frozen old-format code of the migrations); v1.0-v2.0/, v2.0-v2.1/, v2.1-v2.2/ (README.md, format.py each)
+    migrate/    lib/ (the frozen old-format code of the migrations); v1.0-v2.0/, v2.0-v2.1/, v2.1-v2.2/, v2.2-v2.3/ (README.md, format.py each)
 ```
 
 - `SKILL.md` holds the rules for the agent and the skill's version; `CHANGELOG.md` says what each version changed; `evals.json` holds the test scenes of the skill.
@@ -43,10 +43,11 @@ expedition/
   queue.md                the list of every item raised, written by the scripts
   queue/Q<n>-<slug>.md    one item: its status, who closed it, what it waits for, notes, details and options
   process.md              the facts of this project
-  plan/epics/E<n>.md      one epic: its status, its start sprint, and a table of its decisions and specs
+  plan/epics/E<n>.md      one epic: its start sprint, and a table of its decisions and specs
   plan/specs/NN-<slug>/   one spec, with its task files in tasks/
   run/trackers/           the run notes of each milestone
   run/handoffs/           notes for the next session
   status/data/status.json the status of everything, and the sprint of each milestone
+  status/data/runs.json   the live state of each build (its step, the statuses of its tasks, the id of its merge commit); not in git
   status/index.html       the dashboard page, generated
 ```

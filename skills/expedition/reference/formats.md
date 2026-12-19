@@ -15,6 +15,7 @@
 - Milestone status
 - Tracker
 - Status
+- Run file
 - process.md
 - Handoff
 
@@ -27,7 +28,7 @@ Every item has an ID: the `# Q<n>.` title of an item file, the `# D<n>.` title o
 The decisions (`decisions.md` and the decision files in `decisions/`), the queue (`queue.md` and the item files in `queue/`) and the epic files are written by both sessions, lead and runner.
 
 - The front matter of a decision file and the list `decisions.md` are written by the scripts only: `queue/item.py` (a new file), `epics/tag.py` through `run/go.py` (`epic`), the status rule in every status chain (`sprints/refresh.py`, `sprints/mark.py`, `status/status.py`, `plan/milestone.py`) and every call that writes a decision, `decisions/close.py` (`done` or `backlog`), `decisions/supersede.py` (`archived`, `replaced_by`) and `decisions/decider.py` (`decider`). A session writes only the body of a decision file.
-- Re-read the file right before every write, make a targeted edit, write it at once. No held edits. No write gets a commit of its own: the next checkpoint commits the release folder ([../SKILL.md](../SKILL.md), Scripts).
+- Re-read the file right before every write, make a targeted edit, write it at once. No held edits. No write gets a commit of its own: the next plan commit (a go, a merge) takes the release folder ([../SKILL.md](../SKILL.md), Scripts).
 - The next D or Q number is read from the file at write time, never from memory.
 - Ids come only from `python3 -I <skill>/scripts/queue/item.py <release> D|Q "<title>"`, never typed. It locks, writes the decision file or the item file and prints the id, with no commit; the session then writes the body of the decision file.
 - No id is mentioned in chat or a tracker before it is allocated: refer to the item by its title.
@@ -253,7 +254,7 @@ The rules of the file:
 
 How the scripts treat it:
 
-- `queue/item.py <release> D "<title>" --decider you|lead|agent` writes the file with `status: to-do`, the front matter it has and the `--bullet` line as the first body line. `queue/item.py` reads no body and writes nothing into it after that line. The session that recorded the decision writes the body with `lead/step.py <release> record` (the bullets of the picked option, or the body on stdin), or by a targeted edit; the next checkpoint commits it ([discuss.md](discuss.md), Item format, Recording). No `- Source:` line: `source` is in the front matter.
+- `queue/item.py <release> D "<title>" --decider you|lead|agent` writes the file with `status: to-do`, the front matter it has and the `--bullet` line as the first body line. `queue/item.py` reads no body and writes nothing into it after that line. The session that recorded the decision writes the body with `lead/step.py <release> record` (the bullets of the picked option, or the body on stdin), or by a targeted edit; the file stays modified until the go of its epic, whose commit takes it ([discuss.md](discuss.md), Item format, Recording). No `- Source:` line: `source` is in the front matter.
 - The round of a decision is not in its file: it is `decisions.D<n>.round` in the status file. A new decision takes the highest round; `queue/item.py <release> D "<title>" --new-round` starts the next one.
 - The six status words of a decision:
 
@@ -275,11 +276,10 @@ How the scripts treat it:
 
 ## Epic file
 
-`plan/epics/E<n>.md`, one per epic, started by `epics/new.py`, template [../templates/epic.md](../templates/epic.md); lifecycle in [discuss.md](discuss.md), Epics, reading and ack in [run.md](run.md), Epics. The front matter holds `status` and `starts`, and the optional line `go: given`; the Ownership table is the one copy of the epic's decisions and specs.
+`plan/epics/E<n>.md`, one per epic, started by `epics/new.py`, template [../templates/epic.md](../templates/epic.md); lifecycle in [discuss.md](discuss.md), Epics, reading and ack in [run.md](run.md), Epics. The front matter holds `starts`, and the optional line `go: given`; it has no status line: the status file holds the status of the epic (D82). The Ownership table is the one copy of the epic's decisions and specs.
 
 ```md
 ---
-status: in progress
 starts: S17
 ---
 # E12
@@ -301,7 +301,6 @@ starts: S17
 - SKIP 41: D82 superseded by D95, rebuilt next epic.
 ```
 
-- `status`: a copy of the epic's status in the status file (Status), written by the scripts.
 - The Decision cells (`D<n> <decision title>`): `epics/new.py`, on `compose`. One row per decision until the specs exist; a rerun adds only the missing rows. The decisions of the epic are the D ids of the Decision column.
 - Files: the spec writer, before it writes specs: the files the decision changes, paths as the project writes them, several separated by `, `.
 - Spec, Milestone and Sprint: `epics/table.py <release> E<n>`, from the specs. One row per decision and spec of the epic citing it (`(D82)`); a spec of the epic citing none of its decisions gets a row with an empty Decision cell. Milestone is the spec's milestone name, several joined by `; `. Sprint is that milestone's sprint, a range `S17 to S19` when the spec's milestones span several. Before go the sprints are provisional (the current sprint as the epic's start); go writes the real ones, and every later `sprints/refresh.py` run keeps the Sprint column of an unfinished epic in step with the status file. Rows are ordered by sprint, then spec number, then decision number. The specs of the epic are the Spec column and the specs with its `- Epic: E<n>` line.
@@ -343,8 +342,8 @@ A milestone has one of five statuses, stored in the status file (Status): `to-do
 | `done` | `[x]` | merged |
 | `archived` | `[!]` | ended without merge, stopped by a decision |
 
-- `sprints/mark.py <release> <milestone> <verb>` sets it: `launch` `in progress`, `wait --reason` `blocked` (from `to-do` only for a lead hold), `merge --commit <sha>` `done`, `stop --reason` `blocked`, `stop --reason "D<n> ..."` `archived`. `launch` on a `blocked` milestone resumes it. The reason stays in the status file and in the tracker's `## Attention`.
-- `launched` in the milestone's entry of the status file is `true` from its first `launch`, and stays `true`.
+- `sprints/mark.py <release> <milestone> <verb>` sets it: `launch` `in progress`, `wait --reason` `blocked` (from `to-do` only for a lead hold), `merge --commit <sha>` `done`, `stop --reason` `blocked`, `stop --reason "D<n> ..."` `archived`. `launch` on a `blocked` milestone resumes it. The reason stays in the run file (in the status file for a milestone that is not launched) and in the tracker's `## Attention`.
+- From the launch to the merge the status, the reason and the step of a milestone are in the run file, and the status file keeps the status it had before the launch (Run file). `launched` in the milestone's entry of the run file is `true` from its first `launch`, and stays `true`; a `done` milestone counts as launched also with no entry.
 - `resume` ends a hold: on a `blocked` milestone it sets `in progress` when `launched` is `true` and `to-do` when it is not.
 - A `blocked` milestone counts as started and unfinished, like `in progress`: it keeps its sprint and its epic is not finished. A `blocked` milestone never launched is placed again like a `to-do` one and does not make its spec built. Only `done` meets a dependency, so the dependents of a blocked milestone are not launched and not stopped.
 
@@ -375,7 +374,7 @@ Checks:
 
 - Required: the header lines. The tracker holds no status and no task list (Status). While the milestone runs, its run id is in `status/data/runs.json`, written at launch by `run/runs.py` (git-ignored, in the main checkout, the newest id wins), not in the tracker.
 - A fix's tracker cites its queue items on its first line, for example `# 41: Range field blur (Q3, Q4), tracker`.
-- `Checks:` is followed by one bullet per check: `- Check: <name>, `<command>`: <pass | fail>`. The line names no commit id: the commit that holds the line is the commit the check ran on, because an agent puts its tracker lines into its code commit (D74). The integration milestone's suite run on the staging branch gets its own bullet.
+- `Checks:` is followed by one bullet per check: `- Check: <name>, `<command>`: <pass | fail>`. The line names no commit id: the commit that holds the line is the commit the check ran on, because an agent puts its tracker lines into its code commit (D74). A line that is open in the worktree, in no commit yet, counts as run on the HEAD of the branch: an agent that changed no code leaves its lines open, and the merge commit takes them (D82). The integration milestone's suite run on the staging branch gets its own bullet.
 - `## Attention` and `## Notes` are optional. Empty is the normal case. Do not spend tokens on notes.
 - Never: review-round narration, check output, commit lists.
 - Writers: `plan/milestone.py add` creates the milestone's tracker, `run/trackers/NN-<name slug>-tracker.md`, for every milestone, the first of a spec included; `plan/new_spec.py` creates no tracker. In the run, the builder fills it, the fixer and the verifier update it. One worktree per milestone, so no conflicts.
@@ -388,8 +387,23 @@ Checks:
 ## Status
 
 - Every epic, spec, milestone and task has one of five of the six status words: `to-do`, `in progress`, `blocked`, `done`, `archived`. `backlog` is for a queue item only. `blocked` and `archived` carry a short reason; its full text is in the milestone's tracker under `## Attention`.
-- `status/data/status.json` is the only store, for every epic, spec, milestone and task, and it is committed at the checkpoints of [../SKILL.md](../SKILL.md), Scripts (D74, D71): no plan script commits by itself (a status change too writes the files and makes no commit). `sprints/mark.py ... launch` commits the release folder when a file the builder reads differs from HEAD or is not in git; `sprints/mark.py ... merge` puts the changes into the merge commit (one plan commit when it cannot amend); an epic that becomes `done` ends with a commit; a handoff, a roll over, a merge that git refused and the owner's word take `status/sync.py <release> --checkpoint handoff|roll-over|refused-merge|owner`. The step of a milestone and the id of its merge commit are open after a merge, and go into the next checkpoint. The release folder can have uncommitted changes between two checkpoints. The `status:` line of a task file of a milestone in build (launched, `in progress` or `blocked`) is not written until its merge or a stop with a decision (`archived`); a plain `stop --reason "<text>"` leaves the milestone `blocked`, still in build, and writes no task line. This is so that the main checkout has no uncommitted change in a file the milestone branch changes. Writers: `status/status.py <release> set <id> "<status>" [--reason "<text>"]` for a task or a milestone, and `sprints/mark.py` for a milestone by the run's verbs (Milestone status). Nobody edits a status by hand.
-- Stored: the status, reason, changed time, merge commit, sprint, `launched` and `step` of a milestone (`step`: `build`, `checks`, `review` or `merge` while it is `in progress`, `""` otherwise; `sprints/mark.py ... step`, D44); the status, reason and changed time of a task; the changed time of an epic (kept while its status and its step stay; its status and its `step` are worked out on every build). Counted on every write: a sprint from its milestones, a spec from its milestones and its tasks together (a spec with no milestone is `to-do`), an epic from its specs. `done` when everything inside is done or archived (`archived` when all of it is archived), `in progress` when something inside is in work or part of it is done, `blocked` when nothing is in work and something is blocked, `to-do` otherwise. `archived` is closed, never started: archived and to-do items together are `to-do`.
+- `status/data/status.json` is the store of the statuses that last, for every epic, spec, milestone and task, and git follows it. It is committed with the plan commits of [../SKILL.md](../SKILL.md), Scripts (D74, D71, D82): no plan script commits by itself (a status change too writes the files and makes no commit). The go commits the release folder; `sprints/mark.py ... launch` commits it only when the spec, a task file, the tracker or `process.md` changed after the go; `sprints/mark.py ... merge` puts the changes into the merge commit (one plan commit when it cannot amend); an epic that becomes `done` ends with a commit; a handoff, a roll over, a merge that git refused and the owner's word take `status/sync.py <release> --checkpoint handoff|roll-over|refused-merge|owner`. The release folder can have uncommitted changes between two plan commits.
+- During a build the status file does not change (D82): from the launch of a milestone to its merge, its live state and that of its tasks are in the run file (Run file). The merge writes `done` and the statuses of the tasks to the status file, so the merge commit holds them, and nothing under the release folder is open after it. A `stop` with a decision (`archived`) writes them too; a plain `stop --reason "<text>"` leaves the milestone `blocked`, still in build, in the run file.
+
+  | Value | Status file (in git) | Run file (git-ignored) |
+  |---|---|---|
+  | Milestone status `to-do`, `done`, `archived`, and `blocked` of a milestone that is not launched | yes | no |
+  | Milestone status `in progress` and `blocked` from the launch to the merge, with its reason | no | yes |
+  | `launched`, the `step` of a milestone, the id of the merge commit (`commit`) | no | yes |
+  | `changed` of a milestone or a task | the time of the last stored change | the time of the last change in the build |
+  | Status, reason and changed of a task of a milestone in build | no | yes |
+  | Status of a task of a milestone that is not in build | yes | no |
+  | The roll-ups of a spec, an epic and a sprint | worked out from the stored statuses | none: the live view works them out |
+  | `run`, `session`, `at` | no | yes |
+
+- Two views: the stored view is the status file as it is, read only by the code that writes it. The live view is the status file with the run file put over its milestones and tasks, and the roll-ups worked out again: every reader gets it (the page, `status/progress.py`, `status/report.py`, `status/waits.py`, `sprints/grid.py`, `run/check.py`, `status/status.py get` and `list`). With no run file, the live view is the stored view. Both files are written under the one lock `status/data/.ids.lock`.
+- Writers: `status/status.py <release> set <id> "<status>" [--reason "<text>"]` for a task or a milestone, and `sprints/mark.py` for a milestone by the run's verbs (Milestone status). Nobody edits a status by hand.
+- Stored: the status, reason, changed time and sprint of a milestone; the status, reason and changed time of a task; the changed time of an epic (kept while its status and its step stay; its status and its `step` are worked out on every build). Counted on every write: a sprint from its milestones, a spec from its milestones and its tasks together (a spec with no milestone is `to-do`), an epic from its specs. `done` when everything inside is done or archived (`archived` when all of it is archived), `in progress` when something inside is in work or part of it is done, `blocked` when nothing is in work and something is blocked, `to-do` otherwise. `archived` is closed, never started: archived and to-do items together are `to-do`.
 - The status of an epic is worked out on every build and never set (`status/status.py` refuses it). An epic is `in progress` from `compose` (or from the lead's start, D47) until it is `done`, except while its specs are ready and it waits for the owner's `delegate`; it is never `to-do` again once its table has a row. Its step says where it is: `specs`, `run starts` or `build` (`""` in no step).
 
   | The epic file says | Counted from its specs | Status | Reason | Step |
@@ -407,12 +421,12 @@ Checks:
 - A task change rolls up into its milestone the same way, with one difference: a milestone becomes `done` only by its merge, `sprints/mark.py <release> <milestone> merge --commit <sha>` (a commit hash, 7 to 40 hex characters). The merge is refused while a task of the milestone is `to-do`, `in progress` or blocked for another reason than the owner's look; a milestone whose tasks are all done stays `in progress` until then.
 - A task whose only open Verification boxes are `Owner:` lines is `blocked` with the reason "waits for the owner's look": `status/status.py <release> set <task> done` stores that by itself, and the page data marks the task `ownerCheck`. Its milestone may merge; its spec then stays `blocked`, not `done`, and still takes new work. The owner reports the look to the lead, who ticks the box and sets the task done. With any other open box, done is refused.
 - `decider`, worked out on every build of the status file, never stored in a plan file: `you` for an epic; for a task, the decider of the decision its module cites; for a spec, the decider of the first decision a module of it cites; for a milestone, the decider of the decision of its first task that has one, `agent` when none has one. The decider of a decision is the `decider` line of its decision file; a file with no `decider` line gives `""`, and so does a task or a spec that cites no decision. A release with a decision board takes the `decider` line of the queue item whose `decision` line names the decision.
-- Copies, written on every change and never read back as the truth: the `status:` front matter line of the task, spec and epic file; the page data. `status/report.py` flags a `status:` line that differs from the JSON file. The grid is printed from the store (The grid).
+- Copies, written on every change and never read back as the truth: the page data, from the live view. No spec, task or epic file has a status line (D82); a file that still has one from an older release is read as before, and the scripts ignore the line. The grid is printed from the live view (The grid).
 - Ids: a task is `<spec>-<number>` (`27-03`), a milestone its tracker file name without `-tracker.md` (`27-collapse-shortcut`), a spec its number, an epic `E11`. `status/status.py <release> list --status blocked` lists what waits. A stored status is never thrown away: when a milestone or task with a status is renamed or removed, or a spec loses its Deliverables link, every script stops and names the entries until the spec is restored or each entry is removed with `status/status.py <release> drop <id>`. A set that changes nothing writes nothing.
-- The file is also the data of the dashboard page: `release`, `format` (the skill version whose form the release has, written by `plan/new_release.py` and by a migration), `updated`, `statuses` (the six words, in the order above), `sprints`, `epics`, `specs`, `milestones`, `tasks`. An epic entry holds `reason`, `step`, `changed` (the time its status or its step last changed; a build that changes neither keeps it) and `decider`; a milestone entry holds `number` (its position in its spec), `section` (`2.2.<number>`) and `ref` (`<spec>.<number>`, for example `27.1`) after its name, and `sprint`, `launched`, `step` and `decider`. A filled file: [../example/v1.0.x/owner/status/data/status.json](../example/v1.0.x/owner/status/data/status.json).
+- The file is also the data of the dashboard page: `release`, `format` (the skill version whose form the release has, written by `plan/new_release.py` and by a migration), `updated`, `statuses` (the six words, in the order above), `sprints`, `epics`, `specs`, `milestones`, `tasks`. An epic entry holds `reason`, `step`, `changed` (the time its status or its step last changed; a build that changes neither keeps it) and `decider`; a milestone entry holds `number` (its position in its spec), `section` (`2.2.<number>`) and `ref` (`<spec>.<number>`, for example `27.1`) after its name, and `sprint` and `decider`; `launched`, `step` and `commit` are in the run file. A filled file: [../example/v1.0.x/owner/status/data/status.json](../example/v1.0.x/owner/status/data/status.json).
 - `decisions`: one entry per decision, `D<n>`, with `round` (Decision file), `files` (the files the lead gave with `epics/overlap.py <release> D<n> --files`, kept while no spec cites the decision), and `hold` and `hold_reason` while the owner holds it (Waits for you list).
-- The page is the dashboard page, `status/index.html`, a copy of `board/dashboard.html`, with its scripts in `status/src/` (copies of `board/src/`). It has six views: Dashboard, Queue, Epics, Milestones, Tasks and Sprints. Its data, all in `status/data/`, git-ignored and written by the scripts:
-  - `status.data.js` (`window.STATUS_DATA`): the status file plus `shortName` after `release`, and `root`, the release folder on this machine, after `updated`; read by Epics, Milestones, Tasks and Sprints, and reloaded every 2 seconds while the tab is visible. A machine path is never committed.
+- The page is the dashboard page, `status/index.html`, a copy of `board/dashboard.html`, with its scripts in `status/src/` (copies of `board/src/`). It has six views: Dashboard, Queue, Epics, Milestones, Tasks and Sprints. Its data, all in `status/data/`, git-ignored and written by the scripts from the live view:
+  - `status.data.js` (`window.STATUS_DATA`): the status file with the run file put over it (each milestone with its `launched`, `step` and `commit`), plus `shortName` after `release`, and `root`, the release folder on this machine, after `updated`; read by Epics, Milestones, Tasks and Sprints, and reloaded every 2 seconds while the tab is visible. A machine path is never committed.
   - `dashboard.data.js` (`window.DASHBOARD_DATA`): one row for every queue item, decision, epic, milestone and task, with `release`, `shortName`, `updated`, `roots`, `sources` and `rows`; read by Dashboard and Queue. A decision row takes its status and its decider from its decision file; a `blocked` decision has the reason `Waits for E11, same file`.
   - `dashboard.json`: the same rows, indented, without `roots`: the file an agent reads.
   - `shortName` (D81): the short name of the release, the start of its session names (`Exp-2.1` for the release `v2.1.x` of the project folder `Expedition`), from `short_name` of `scripts/run/name.py`. The page shows it in its tab and at its top left, and shows `release` when the data has no `shortName`. It is not stored in `status.json`.
@@ -422,6 +436,34 @@ Checks:
 - `status/data/news.json` (D51): the reports of done epics that wait for the lead, `{"entries": [{"time", "epic", "lines"}]}`. `lead/step.py <release> done E<n> --news` (the runner) adds one entry; the next verb of the lead prints it as a `News:` block and removes it ([scripts.md](scripts.md), lead/step.py). A local file like `waits.json`: the line `status/data/*` of `.gitignore` covers it, so no checkpoint commits it, and the page does not read it.
 - The tracker of a milestone has no `Status:` line and no task list: branch and Checks ([../templates/tracker.md](../templates/tracker.md)), then `## Attention` and `## Notes` when there is something to write ([../example/README.md](../example/README.md), Optional parts).
 - The process file has `updated:` in its front matter, the time its facts were last checked or changed. No other file has a timestamp.
+
+## Run file
+
+`status/data/runs.json`, in the release folder of the status file (the main checkout's copy), git-ignored by the line `status/data/*` of `.gitignore`. It holds what a build writes (D82): the run id of each milestone and its live state from its launch to its merge. One entry per milestone, with the milestone id as its key:
+
+```json
+{
+  "27-collapse-shortcut": {
+    "run": "wf_5e2b91c4-7a1",
+    "session": "<session id>",
+    "at": "2026-11-27T08:50:12",
+    "launched": true,
+    "status": "in progress",
+    "reason": "",
+    "step": "checks",
+    "changed": "2026-11-27 08:55",
+    "commit": "",
+    "tasks": {"27-03": {"status": "in progress", "reason": "", "changed": "2026-11-27 08:55"}}
+  }
+}
+```
+
+- `run`, `session`, `at`: the Workflow run id, the session that launched it and the time, written by `run/runs.py <release> set`, which keeps every other value of the entry; the newest id wins.
+- `launched`: `true` from the first `launch`. `status` and `reason`: the status of the milestone from the launch to the merge (`in progress` or `blocked`). `step`: `build`, `checks`, `review` or `merge` while it is `in progress`, `""` otherwise (`sprints/mark.py ... step`, D44). `changed`: the time of the last change in the build, in the form of `changed` of the status file. `tasks`: the status, reason and changed time of each task of the milestone that changed in the build (`status/status.py <release> set <task>`).
+- `commit`: the id of the merge commit, written by `sprints/mark.py ... merge` after the amend.
+- After the merge the entry keeps `run`, `session`, `at`, `launched`, `changed` and `commit`, and has no `status`, no `step` and no `tasks`: the status file holds them now. A `stop` with a decision (`archived`) ends the entry the same way, with no `commit`.
+- The run file is on the machine of the run only: a clone of the repository has none, and its page shows a done milestone with no commit id and no step.
+- Writers: `sprints/mark.py`, `status/status.py set` and `run/runs.py set`, under the lock `status/data/.ids.lock`. Nobody edits it by hand. A missing or unreadable file reads as empty. A filled file: [../example/v1.0.x/owner/status/data/runs.json](../example/v1.0.x/owner/status/data/runs.json).
 
 ## process.md
 
@@ -452,7 +494,7 @@ Not in this file: commands (`package.json`), code rules (coding standards), orch
 A runner writes its handoff with the `write-handoff` skill. The lead's handoff is written by `lead/step.py <release> handoff` (The handoff of the lead, below).
 
 - Attended stages (discuss, plan, triage): never written on your own. Only when the owner asks.
-- Unattended run: one file per run, `run/handoffs/handoff-<run start YYYY-MM-DD-HHMM>.md`. Create it with `write-handoff` at the first milestone boundary. Rewrite it in place at each later milestone boundary and at the end.
+- Unattended run: one file per run, `run/handoffs/handoff-<run start YYYY-MM-DD-HHMM>.md`. The runner writes it before each merge commit, so that this commit takes it (D82): right before `sprints/mark.py <release> <milestone> merge`, or right before it starts a Workflow that merges a milestone; the first time with `write-handoff`, after that in place. It writes none after a merge. The rewrite at the end of a run stays open until the next go or merge.
 - Every expedition handoff starts its State section with these four bullets:
 
   ```
