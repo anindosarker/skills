@@ -140,8 +140,9 @@ def write_grid(folder, release, quiet=False):
 
 
 def stored_rows(st, folder):
-    """(column count, rows) of the grid as status.json holds it: each milestone's mark, from its
-    status, in the column of its sprint."""
+    """(column count, rows) of the grid as the live view gives it (lib/status.py entries: the run
+    file over status.json, D82): each milestone's mark, from its status, in the column of its
+    sprint."""
     rows = []
     for m in st.entries(folder)[0].values():
         if m.get("sprint"):
@@ -187,7 +188,7 @@ ACTIONS = sorted(MARKS) + ["resume"]
 
 def resume_mark(folder, key):
     """The cell a resume sets on the "[~]" cell of the milestone with tracker key key: "[ ]" when
-    it was launched before (lib/ownership.py launched_keys: its "launched" value in the status
-    file), "·" when it never was."""
+    it was launched before (lib/ownership.py launched_keys: its "launched" value in the run file,
+    D82), "·" when it never was."""
     keys = C.load("lib/ownership").launched_keys(folder)
     return "[ ]" if keys is None or key in keys else PLANNED

@@ -88,7 +88,8 @@ def main():
         if not sp.new_form(text) or path.parent.name != path.stem:
             die(f"spec {a.spec} has no sections Modules, Tasks and Milestones in its folder: write its Task line by hand")
         doc = own.read_spec(path)
-        data = st.build(folder, a.release)
+        # The live view (D82): a milestone in build is to-do in the status file, in progress here.
+        data = st.live(folder, st.build(folder, a.release))
         block = None
         if a.milestone:
             block = next((b for b in doc["blocks"] if b["name"] == a.milestone), None)

@@ -26,9 +26,10 @@ ignored.
 
 Where the grid comes from: one reader, grid(), gives the rows to every grid reader here
 (current_sprint, started_columns, grid_columns, grid_epics, held_unlaunched, finished_epics). It
-builds them from status/data/status.json (spec 04, D13): each milestone's "sprint" is its column
-and its status its mark, and "launched before" is the milestone's "launched" value
-(launched_keys). No grid file and no git history is read.
+builds them from the live view of status/data/status.json (spec 04, D13; lib/status.py load, the
+run file status/data/runs.json over it, D82): each milestone's "sprint" is its column and its
+status its mark, and "launched before" is the milestone's "launched" value (launched_keys). No
+grid file and no git history is read.
 
 Critical path per epic, computed on the fly (never stored): over that epic's milestones only (a
 spec's epic is its "- Epic: E<n>" line), with the Depends on and shared-file edges inside the
@@ -442,7 +443,8 @@ def grid(folder):
 
 
 def stored_grid(st, folder):
-    """(column count, [(row label, cells)]) of the grid, from the status file: one
+    """(column count, [(row label, cells)]) of the grid, from the live view of the status file
+    (lib/status.py load: a milestone in build has its status in the run file, D82): one
     row "E<n> <spec> <name>" per milestone entry with a sprint, its mark (lib/status.py MARKS,
     from its status) in the column of that sprint, rows in the order of the file."""
     rows = []
@@ -489,7 +491,8 @@ def started_columns(folder, milestones):
 
 def launched_keys(folder):
     """The tracker keys (the tracker file name without "-tracker.md") of every milestone ever
-    launched: the milestone entries of the status file with "launched" true."""
+    launched: the milestone entries of the live view (lib/status.py load: "launched" is in the
+    run file, D82) with "launched" true."""
     st = C.load("lib/status")
     return {m["id"] for m in (st.load(folder) or {}).get("milestones", []) if m.get("launched")}
 
