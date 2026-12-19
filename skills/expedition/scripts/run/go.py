@@ -20,22 +20,30 @@ Steps, each passed over when already done, so a rerun after a failure picks up w
 4. close writer: runner.sh stop "<release> specs E<n>". Passed over when runner.sh list <release>
    shows that window stopped; a window runner.sh list <release> does not list at all leaves nothing
    to close (a spec writer of the same release name in another release folder is not listed).
-5. run: runner.sh start <release> --from <lead> when runner.sh list <release> shows no live runner
+5. next epic: epics/new.py <release> E<n+1>, when that file does not exist.
+6. commit: one commit of the release folder, "docs(plan): <release> E<n> go" (D82, lib/status.py
+   sync_commit under the lock lib/common.py lock_file): the new plan, every decision of the
+   assign, the tags, the epic files (the next one too) and status/data/status.json. Passed over
+   when the folder has nothing to commit, and after the RUN line was sent (the plan the runner
+   has is in git then). A commit that git refuses stops the go at step 6 with one line, and the
+   next call makes it. With the plans outside the repository of the code, the commit is in the
+   repository of the plans, as every sync. It comes before the RUN line because the runner
+   launches the first milestone as soon as it has the line: a later commit would race with the
+   commit of that launch, and the branch of the milestone starts from the commit of the go.
+7. run: runner.sh start <release> --from <lead> when runner.sh list <release> shows no live runner
    of the release folder of the call (a runner of the same release name in another release folder
    does not count; spec 24, module 1.6.5), then runner.sh send --confirm <release> "RUN E<n> <release folder> epic <release
    folder>/plan/epics/E<n>.md from <lead>" (<release folder> relative to the repository). The
    send waits until the runner's window takes input and exits 0 only when the line is in the
    runner's transcript (it types the line a second time when needed, D19); only then is the
-   step recorded. A send that fails stops the go at step 5, and the next call does it again.
-6. next epic: epics/new.py <release> E<n+1>, when that file does not exist.
+   step recorded. A send that fails stops the go at step 7, and the next call does it again. A
+   call after the line was sent sends no second line.
 
-The go makes no commit (D59): its files (the specs, the tags, the plan rows, the decision files,
-the queue, the epic files, status/data/status.json) stay uncommitted, and a rerun goes on from
-them. The launch of the first milestone of the epic commits them (sprints/mark.py ... launch,
-"docs(plan): <release> sync before <milestone> launch"), before the runner creates the branch of
-the milestone, so a builder in a worktree finds them in git.
+The commit of step 6 is the one plan commit of the go. The launch of a milestone after it makes
+no commit; it makes one only when the spec, a task file, the tracker or process.md changed after
+the go (sprints/mark.py ... launch, "docs(plan): <release> sync before <milestone> launch").
 
-Steps 2, 4 and 5 have no trace in the plan files: each is recorded in status/data/go.log (a
+Steps 2, 4 and 7 have no trace in the plan files: each is recorded in status/data/go.log (a
 git-ignored script output, like the page data) once it succeeds, and a rerun passes over a step
 recorded there. On the first failure it prints one line naming the step, runs nothing after it
 and exits 1. On success it prints one summary line.
@@ -43,8 +51,11 @@ and exits 1. On success it prints one summary line.
 runner.sh is scripts/run/runner.sh beside this file, or the path in the environment variable
 EXPEDITION_RUNNER_SH (tests point it at a stub).
 """
+import contextlib
 import datetime
+import fcntl
 import importlib.util
+import io
 import os
 import re
 import subprocess
@@ -226,9 +237,31 @@ class Go:
         self.script("epics/new.py", f"E{self.n + 1}")
         return True
 
+    def step_commit(self):
+        # After the RUN line the plan the runner has is in git: a later call makes no commit.
+        if self.logged("run"):
+            return False
+        st = C.load("lib/status")
+        err = io.StringIO()
+        try:
+            # sync_commit expects the lock of its caller. Its stderr is caught: a git failure
+            # ends it with one "error:" line (C.die), which becomes the one stop line of the step.
+            with open(C.lock_file(self.folder), "a") as lock, contextlib.redirect_stderr(err):
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                made = st.sync_commit(self.root, self.folder, f"docs(plan): {self.release} E{self.n} go", why="{}")
+        except SystemExit:
+            lines = [l for l in err.getvalue().splitlines() if l.strip()]
+            fail = [l for l in lines if l.startswith("error:")]
+            raise StepFailed((fail or lines or ["git commit failed"])[-1].removeprefix("error: "))
+        if err.getvalue().strip():
+            sys.stderr.write(err.getvalue())  # a warning of the commit, such as a file written during it
+        return made
+
+    # The next epic file is written before the commit, so the commit takes it; the commit comes
+    # before the RUN line (step_commit).
     STEPS = [("tag", "step_tag"), ("grid", "step_grid"), ("epic file", "step_epic_file"),
-             ("close writer", "step_close"),
-             ("run", "step_run"), ("next epic", "step_next")]
+             ("close writer", "step_close"), ("next epic", "step_next"),
+             ("commit", "step_commit"), ("run", "step_run")]
 
     def run(self):
         if not self.path.is_file():
