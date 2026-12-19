@@ -65,7 +65,7 @@ Moves one release to the status words of format 2.2: the queue items, the decisi
 
 The migration writes `decider` only on an item that a run agent fixed (`autofix`). A migrated `decided` or `dropped` item has no `decider` line, because the files of format 2.1 do not say whether you or the lead made the call. This is the one case of a closed item without a `decider` line, and `status/report.py` does not count it as a gap.
 
-A migrated decision file has no `decider` line either, for the same reason. This is no gap. Every page and report shows such a decision with no decider, and `status/report.py` prints one line that counts them. Set the line of each one, when you know who made the call:
+A migrated decision file has no `decider` line either, for the same reason. This is no gap. Every page and report shows such a decision with no decider, and `status/report.py` prints one line that counts them. Set the line of each one, when you know who made the call, once the release is in format 2.3 after the next step, [../v2.2-v2.3/README.md](../v2.2-v2.3/README.md):
 
 ```
 python3 -I <skill>/scripts/decisions/decider.py <release> D<n> you|lead|agent
@@ -102,7 +102,7 @@ The same two commands. The run writes only the decision files, the list and the 
 
 - The command prints the counts before and after: queue items per status, decision cards before and decision files after, epics, specs, milestones and tasks. They are equal, or it commits nothing and restores the files from git. It also prints each status the status file changed beyond the two renamed words.
 - The decision step prints its own counts, compared before the commit: decision cards read and decision files written; body lines read, and body lines written plus the `Source` bullets moved to the `source` line; decisions per lane on the board and by the status of their files; rounds read and rounds written. A count that differs stops the run, restores the files and commits nothing. After them it prints each decision status the status rule changed, and the count per status word.
-- `python3 -I <skill>/scripts/status/report.py <release>` exits 0. Its `Decisions:` line counts as many decisions in `decisions/` as the board had cards, and its `Queue:` line counts the items in the words of format 2.2.
+- `status/report.py` refuses the release until it is in format 2.3. After the next step, [../v2.2-v2.3/README.md](../v2.2-v2.3/README.md): `python3 -I <skill>/scripts/status/report.py <release>` exits 0. Its `Decisions:` line counts as many decisions in `decisions/` as the board had cards, and its `Queue:` line counts the items in the words of format 2.2.
 - Open `status/index.html` of the release in a browser, from disk. The six views draw, and the Queue view shows as many items as the `Queue:` line counts.
 
 ## How to undo it
@@ -113,7 +113,7 @@ It is one commit in the repository that holds the plan folder: `git revert <that
 
 ```
 The expedition skill stores the status words of format 2.2, keeps each decision in a file of decisions/ with decisions.md as their list, and keeps no status/sprints.md from that format on. Read its CHANGELOG.md and scripts/migrate/v2.1-v2.2/README.md, then re-read SKILL.md whole.
-For release <release>: run no other command of the skill on it before this step; every other command refuses it until it is in format 2.2. Run migrate/v2.1-v2.2/format.py <release> --check, read its lines, then run it without --check. Then run status/report.py <release>, and set the decider of each decision it lists with decisions/decider.py <release> D<n> you|lead|agent.
+For release <release>: run no other command of the skill on it before this step; every other command refuses it until it is in format 2.3. Run migrate/v2.1-v2.2/format.py <release> --check, read its lines, then run it without --check. Then follow scripts/migrate/v2.2-v2.3/README.md. After that step, run status/report.py <release>, and set the decider of each decision it lists with decisions/decider.py <release> D<n> you|lead|agent.
 Do not stop, replace or restart any session or Workflow for this.
 Report in under five lines.
 ```

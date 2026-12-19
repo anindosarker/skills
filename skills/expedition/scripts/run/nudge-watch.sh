@@ -82,8 +82,8 @@
 # line while that stays (state nudge-watch.failures, emptied at start).
 #
 # Old formats (D56): the dead loop and the live page pass over a registry entry whose release is
-# not in the format the scripts read (format 2.2; a lower format, a folder older than format 1.0,
-# or a format 2.2 folder that still keeps the decisions.md board): no check.py, no render and no
+# not in the format the scripts read (FORMAT of lib/common.py; a lower format, a folder older than
+# format 1.0, or a folder that still keeps the decisions.md board): no check.py, no render and no
 # live file for it. The watcher writes one log line "old format: <release> in <folder> is in
 # format <format> ..." the first time it sees such a release folder after its start (state
 # nudge-watch.old-formats, emptied at start), and no line after that. The registry stays as it is,

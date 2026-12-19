@@ -48,7 +48,7 @@ its page data (D44).
 get prints "<id>: <status>", with the reason in brackets. list prints one line per item,
 "<kind> <id>: <status> (<reason>) <name>", filtered by --status and --kind.
 
-Refuses: a release of a format lower than 2.2 (lib/common.py release_folder names the migration
+Refuses: a release of a format lower than 2.3 (lib/common.py release_folder names the migration
 guide); an unknown id; a word that is not one of the five.
 """
 import contextlib
