@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """The grid of a release, built from the ownership facts (lib/ownership.py compute, in memory):
 milestones (rows) and sprints (columns). Library, no CLI. No grid file is written or read (spec
-04, D13): the grid text is built from status/data/status.json and returned (sprints/grid.py
-prints it), and the status file holds each milestone's sprint (lib/status.py).
+04, D13): the grid text is built from the live view (lib/status.py load) and returned
+(sprints/grid.py prints it), and the status file holds each milestone's sprint (lib/status.py).
 
 Columns are the ownership arithmetic: the longest chain ending at a milestone plus one, never
 before its epic's "Starts: S<n>" line in plan/epics/E<n>.md. The text holds "# <release> sprints",

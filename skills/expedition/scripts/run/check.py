@@ -85,7 +85,7 @@ def rows(folder):
     that is blocked, in the order of the status file."""
     st = C.load("lib/status")
     cell = {"in progress": "[ ]", "blocked": "[~]"}
-    return [(m["id"], cell[m["status"]]) for m in st.load(folder)["milestones"] if m.get("status") in cell]
+    return [(m["id"], cell[m["status"]]) for m in st.load(folder, rollups=False)["milestones"] if m.get("status") in cell]
 
 
 def newest_mtime(d):

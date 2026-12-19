@@ -448,7 +448,7 @@ def stored_grid(st, folder):
     row "E<n> <spec> <name>" per milestone entry with a sprint, its mark (lib/status.py MARKS,
     from its status) in the column of that sprint, rows in the order of the file."""
     rows = []
-    for m in (st.load(folder) or {}).get("milestones", []):
+    for m in (st.load(folder, rollups=False) or {}).get("milestones", []):
         c = re.fullmatch(r"S(\d+)", m.get("sprint") or "")
         if c and m.get("epic"):
             rows.append((f"{m['epic']} {m['spec']} {m['name']}",
@@ -494,17 +494,17 @@ def launched_keys(folder):
     launched: the milestone entries of the live view (lib/status.py load: "launched" is in the
     run file, D82) with "launched" true."""
     st = C.load("lib/status")
-    return {m["id"] for m in (st.load(folder) or {}).get("milestones", []) if m.get("launched")}
+    return {m["id"] for m in (st.load(folder, rollups=False) or {}).get("milestones", []) if m.get("launched")}
 
 
 def held_unlaunched(folder):
     """Names of the milestones that are blocked ("[~]" in the grid) and were never launched
-    (launched_keys): a hold put on a planned milestone, the blocked milestone entries of the
-    status file with "launched" false. They count as "·" where a started row differs: the
-    column they keep, a row whose milestone is gone, the specs status/report.py counts as
-    built."""
+    (launched_keys): a hold put on a planned milestone, the blocked milestone entries of the live
+    view (lib/status.py load) with "launched" false. They count as "·" where a started row
+    differs: the column they keep, a row whose milestone is gone, the specs status/report.py
+    counts as built."""
     st = C.load("lib/status")
-    return {m["name"] for m in (st.load(folder) or {}).get("milestones", [])
+    return {m["name"] for m in (st.load(folder, rollups=False) or {}).get("milestones", [])
             if m.get("status") == "blocked" and not m.get("launched")}
 
 
@@ -1107,7 +1107,8 @@ def tracker_path(folder, num):
 
 def tracker_status(folder, num, p=None):
     """(state, detail) of the milestone of tracker p (default run/trackers/<num>-tracker.md), from
-    its stored status (lib/status.py old_state): planned, running, done (<sha>) or stopped."""
+    its status in the live view (lib/status.py load, through old_state): planned, running, done
+    (<sha>) or stopped."""
     p = p or tracker_path(folder, num)
     return C.load("lib/status").old_state(folder, p.name.removesuffix("-tracker.md"))
 

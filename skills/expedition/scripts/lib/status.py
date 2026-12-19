@@ -32,11 +32,12 @@ Two views. The stored view (load_stored, entries_stored) is the status file as i
 code that writes the status file reads it (build, save, set_decision, drop). The live view (load,
 entries, old_state) is the stored view with the run file put over the milestones and the tasks,
 and the roll-ups of spec, epic and sprint counted again with the same function (count): every
-reader and the page data (write_page_data) get it. In the live view every milestone has
-"launched", "step" and "commit"; a done milestone is launched, also with no entry. With no run
-file the live view is the stored view with those three keys. Both files are in the one release
-folder lib/common.py find_folder gives, and both are written under the one lock
-status/data/.ids.lock.
+reader and the page data (write_page_data) get it. A reader of the milestones and tasks only
+(entries, old_state, load with rollups False) skips the roll-ups, which read every epic file. In
+the live view every milestone has "launched", "step" and "commit"; a done milestone is launched,
+also with no entry. With no run file the live view is the stored view with those three keys. Both
+files are in the one release folder lib/common.py find_folder gives, and both are written under
+the one lock status/data/.ids.lock.
 Every epic, spec, milestone and task entry also has "decider" (spec 05, D8), worked out on every
 build (deciders) and stored in no plan file: an epic "you"; a task the decider of the decision its
 module cites ("" when it cites none); a milestone the decider of the first of its tasks that has a
@@ -132,10 +133,15 @@ def active(folder):
     return path(folder).is_file()
 
 
-def load(folder):
+def load(folder, rollups=True):
     """The live view (D82): the stored file with the run file put over it (live); None for a
-    release without the status file. Every reader calls it."""
-    return live(folder, load_stored(folder))
+    release without the status file. Every reader calls it. rollups False leaves the specs, epics
+    and sprints as stored: for a reader of the milestones and tasks only, which then reads no epic
+    file (live)."""
+    data = load_stored(folder)
+    # A fresh parse, so the run file goes over it in place: no copy (load runs once per milestone
+    # in a build of the grid).
+    return None if data is None else _live(folder, data, read_runs(folder), rollups)
 
 
 def load_stored(folder):
@@ -174,8 +180,9 @@ def write_json(p, text):
 
 
 def entries(folder):
-    """({milestone id: entry}, {task id: entry}) of the live view."""
-    return _entries(load(folder))
+    """({milestone id: entry}, {task id: entry}) of the live view (its roll-ups are not counted:
+    load with rollups False)."""
+    return _entries(load(folder, rollups=False))
 
 
 def entries_stored(folder):
@@ -216,6 +223,13 @@ def run_entry(runs, key):
     return e if isinstance(e, dict) else {}
 
 
+def entry_tasks(entry):
+    """{task id: task entry} of the run file entry entry; {} when its "tasks" value is not a dict
+    (an entry edited by hand), so that a reader never stops on it."""
+    got = entry.get("tasks")
+    return got if isinstance(got, dict) else {}
+
+
 def building(entry):
     """True when the run file entry is of a milestone in build: it holds a status."""
     return entry.get("status") in STATUSES
@@ -226,19 +240,23 @@ def lost_runs(runs, have):
     return [k for k, e in runs.items() if isinstance(e, dict) and building(e) and k not in have]
 
 
-def live(folder, data, runs=None):
+def live(folder, data, runs=None, rollups=True):
     """The live view of the stored data (D82): a copy with, for each milestone, its entry of the
     run file runs (read_runs when None) put over it. An entry in build gives the status, reason
     and changed time of the milestone and those of its tasks in "tasks"; every milestone gets
     "launched" (the entry's, true for a done milestone), "commit" (the entry's, for a done
     milestone) and "step" (the entry's, for a milestone in progress). The values of a release
-    stored before D82 are read where the entry has none. When an entry is in build, the roll-ups
-    of spec, epic and sprint are counted again (count). An entry of an id no milestone has is
+    stored before D82 are read where the entry has none. When an entry is in build and rollups is
+    true, the roll-ups of spec, epic and sprint are counted again (count, which reads every epic
+    file); with rollups false they stay as stored. An entry of an id no milestone has is
     left out here (build counts one in build as lost). None for None."""
     if data is None:
         return None
-    runs = read_runs(folder) if runs is None else runs
-    out = copy.deepcopy(data)
+    return _live(folder, copy.deepcopy(data), read_runs(folder) if runs is None else runs, rollups)
+
+
+def _live(folder, out, runs, rollups):
+    """live on out in place (load gives a fresh parse, live a copy)."""
     tasks = {t["id"]: t for t in out.get("tasks", [])}
     moved = False
     for m in out.get("milestones", []):
@@ -246,7 +264,7 @@ def live(folder, data, runs=None):
         if building(e):
             moved = True
             m.update(status=e["status"], reason=e.get("reason", ""), changed=e.get("changed") or m.get("changed", ""))
-            for tid, te in (e.get("tasks") or {}).items():
+            for tid, te in entry_tasks(e).items():
                 t = tasks.get(tid)
                 if t is not None and isinstance(te, dict) and te.get("status") in STATUSES:
                     t.update(status=te["status"], reason=te.get("reason", ""),
@@ -256,8 +274,9 @@ def live(folder, data, runs=None):
         m["commit"] = (e.get("commit") if "commit" in e else m.get("commit", "")) if m["status"] == "done" else ""
         step = e.get("step") if "step" in e else m.get("step", "")
         m["step"] = (step or MILESTONE_STEPS[0]) if m["status"] == "in progress" else ""
-    if moved:
-        old_e = {x.get("id"): x for x in data.get("epics", []) if isinstance(x, dict)}
+    if moved and rollups:
+        # The epics as stored, before count changes them in place.
+        old_e = {x.get("id"): dict(x) for x in out.get("epics", []) if isinstance(x, dict)}
 
         def fresh(epic):
             # The newest changed time of the entries of its milestones, so that a load gives the
@@ -274,13 +293,14 @@ def count(o, folder, data, old_e, fresh):
     stored, else fresh(epic id)) and the list of the sprints. build gives the stored statuses,
     live the statuses of the live view: one rule for both views."""
     milestones, tasks = data["milestones"], data["tasks"]
+    starts = o.epic_starts(folder)  # read once for all epics, not once per epic
     for s in data["specs"]:
         mine = [m["status"] for m in milestones if m["spec"] == s["id"]]
         inside = mine + [t["status"] for t in tasks if t["spec"] == s["id"]] if mine else []
         s["status"] = rollup(inside)
     for e in data["epics"]:
         counted = rollup(s["status"] for s in data["specs"] if s["epic"] == e["id"])
-        word, why, step = epic_state(o, folder, int(e["id"][1:]), counted, milestones, tasks)
+        word, why, step = epic_state(o, folder, int(e["id"][1:]), counted, milestones, tasks, starts)
         was = old_e.get(e["id"])
         same = was is not None and was.get("status") == word and was.get("step", "") == step
         e.update(status=word, reason=why, step=step, changed=was.get("changed", "") if same else fresh(e["id"]))
@@ -311,8 +331,9 @@ def rollup(words):
 
 
 def old_state(folder, stem):
-    """The stored status of the milestone with tracker name stem, as lib/ownership.py
-    tracker_status gives a tracker's Status line: (planned | running | done | stopped, detail)."""
+    """The status of the milestone with tracker name stem in the live view (entries), as
+    lib/ownership.py tracker_status gives a tracker's Status line: (planned | running | done |
+    stopped, detail)."""
     m = entries(folder)[0].get(stem)
     word = m["status"] if m else STATUSES[0]
     if word == "done":
@@ -487,7 +508,7 @@ def deciders(folder):
     return {f"D{c['num']}": c["decider"] for c in C.load("lib/decisions").file_cards(folder) if c["decider"]}
 
 
-def epic_state(o, folder, n, counted, milestones, tasks):
+def epic_state(o, folder, n, counted, milestones, tasks, starts=None):
     """(status, reason, step) of epic n, from its file (spec 22, module 1.6.2; D43, D44):
     - no row in its Ownership table (the stub of the next epic): to-do, with or without "starts:";
     - with a "starts:" value (the go ran) the status counted from its specs: to-do counts as in
@@ -495,12 +516,14 @@ def epic_state(o, folder, n, counted, milestones, tasks):
       reason of its first blocked milestone (else task), done and archived stay;
     - else a row with no Spec cell (the specs are being written): in progress, step "specs";
     - else (the specs are ready) blocked with DELEGATE_REASON, or in progress with the step
-      "specs" when the file has the line "go: given" (the go given in advance)."""
+      "specs" when the file has the line "go: given" (the go given in advance).
+    starts is the epic_starts of lib/ownership.py when the caller read it already, else None."""
     text = C.read(o.epic_path(folder, n))
     rows, _ = o.read_table(text)
     if not rows:
         return STATUSES[0], "", ""
-    if o.SPRINT_VALUE_RE.match(o.epic_starts(folder).get(n) or ""):
+    starts = o.epic_starts(folder) if starts is None else starts
+    if o.SPRINT_VALUE_RE.match(starts.get(n) or ""):
         if counted == STATUSES[0]:
             return "in progress", "", EPIC_STEPS[1]
         if counted == "in progress":
@@ -770,7 +793,7 @@ def set_status(folder, release, ident, status, reason="", commit="", locked=Fals
             # The end of a build (the merge, or a stop with a decision id): the statuses of the
             # tasks and of the milestone move from the entry to the status file.
             for t in data["tasks"]:
-                got = (entry.get("tasks") or {}).get(t["id"])
+                got = entry_tasks(entry).get(t["id"])
                 if t["milestone"] == mid and isinstance(got, dict) and got.get("status") in STATUSES:
                     t.update(status=got["status"], reason=got.get("reason", ""),
                              changed=got.get("changed") or t.get("changed", ""))
@@ -781,7 +804,7 @@ def set_status(folder, release, ident, status, reason="", commit="", locked=Fals
             entry.update(commit=new["commit"], changed=e["changed"])
         elif launched or in_build:
             entry.update(status=status, reason=new["reason"], step=e["step"], changed=e["changed"])
-            entry.setdefault("tasks", {})
+            entry["tasks"] = entry_tasks(entry)
             if launched:
                 entry["launched"] = True
         else:
@@ -794,9 +817,8 @@ def set_status(folder, release, ident, status, reason="", commit="", locked=Fals
         e["ownerCheck"] = status == "blocked" and reason == OWNER_REASON
         m = find(view, mid)[1] if mid else None
         if in_build:
-            entry.setdefault("tasks", {})
-            entry["tasks"] = dict(entry["tasks"], **{ident: {"status": status, "reason": new["reason"],
-                                                             "changed": e["changed"]}})
+            entry["tasks"] = dict(entry_tasks(entry), **{ident: {"status": status, "reason": new["reason"],
+                                                                 "changed": e["changed"]}})
         else:
             find(data, ident)[1].update(status=status, reason=new["reason"], changed=e["changed"],
                                         ownerCheck=e["ownerCheck"])
@@ -814,12 +836,14 @@ def set_status(folder, release, ident, status, reason="", commit="", locked=Fals
                     entry.update(status=word, reason=why, changed=m["changed"], step=m["step"])
                 else:
                     store_m.update(status=word, reason=why, changed=m["changed"])
-    if mid and entry != run_entry(runs, mid):
-        runs[mid] = entry
-        write_runs(folder, runs)
+    # The status file first, then the run file (task 04): a merge cut off between the two leaves
+    # the entry in build over a stored done, and the same call run again finishes it.
     old = load_stored(folder)
     if old is None or {**old, "updated": ""} != {**data, "updated": ""}:
         write_json(path(folder), dump(data))
+    if mid and entry != run_entry(runs, mid):
+        runs[mid] = entry
+        write_runs(folder, runs)
     C.load("lib/grid").refresh(folder, release, quiet=True, locked=locked)
     C.load("sprints/swimlanes").write(folder, release, quiet=True)
     return kind, e, status

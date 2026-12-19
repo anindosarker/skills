@@ -18,9 +18,11 @@ the entry, so the newest id wins (a relaunch, or a fresh run after a dead sessio
 covers several milestones is set once per milestone. set takes the release's .ids.lock lock and
 writes through lib/status.py write_runs (a temporary file, then a rename).
 
-set prints one line. get prints the run id, or "none". list prints one line per milestone:
-milestone, run id, session, time. A milestone with no tracker of that name is refused with one
-line, exit 1. Reads fail soft: a missing or unreadable runs.json reads as empty.
+set prints one line. get prints the run id, or "none". list prints one line per milestone with a
+run id: milestone, run id, session, time (an entry lib/status.py wrote with no run id, a
+milestone launched before set or merged with no run recorded, is left out). A milestone with no
+tracker of that name is refused with one line, exit 1. Reads fail soft: a missing or unreadable
+runs.json reads as empty.
 """
 import argparse
 import datetime
@@ -93,7 +95,7 @@ def main():
     _, folder = folder_of(a.release, a.owner, a.root)
     if a.action == "list":
         for key, e in sorted(read(folder).items()):
-            if isinstance(e, dict):
+            if isinstance(e, dict) and e.get("run"):
                 print(f"{key}\t{e.get('run', '')}\t{e.get('session', '') or '-'}\t{e.get('at', '')}")
         return
     key = Path(a.args[0]).name.removesuffix(".md").removesuffix("-tracker")
