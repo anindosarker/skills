@@ -37,8 +37,11 @@ another session (a new lead session, not a roll over): "-L2" after "-L", "-L3" a
 - Inside a window: types "/rename <name>" into the calling pane, records the name as
   the lead of the release under registry key "lead" (as runner.sh records the lead: the entry
   "releases" -> "<release>" and the top-level fields, {"tmux", "pane", "session", "name", "cwd"},
-  "cwd" the folder of the calling pane), and when a runner of the release is live
-  sends it "LEAD <name>" with runner.sh send --confirm, so its replies go to the new name.
+  "cwd" the folder of the calling pane), and sends "LEAD <name>" with runner.sh send --confirm
+  to the live runner of the release, then to each live spec writer of the release folder by its
+  window name (D83, lead_windows), so their replies go to the new name. One line for each window;
+  a failed send does not stop the next one, and the command then ends with exit 1. All sends share
+  LEAD_BUDGET seconds; a send that gets no time, or runs out of it, gives "no answer in time".
 The session's name is --current, else its title, else the name of the lead of the release in the
 registry (its entry under "releases", else the top-level name of key "lead", the old form) when the
 "session" of that entry is CLAUDE_CODE_SESSION_ID (Q77; with no CLAUDE_CODE_SESSION_ID, any). The
@@ -74,9 +77,11 @@ import glob
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 RELEASE_RE = re.compile(r"^v(\d+\.\d+)\.x$")
@@ -303,8 +308,8 @@ def check(release, name):
     die(f"this session has no name: run run/name.py {release} lead --apply")
 
 
-def live_runner(reg, release):
-    """The name of a runner entry of the release that is not stopped and whose window is alive."""
+def live_window_set(reg):
+    """The handles of the live windows of every tool the registry uses."""
     P, windows = transport(), set()
     for tool in P.tools(reg):  # the tool of the caller, and the other tool when an entry has a handle of it
         try:
@@ -312,13 +317,39 @@ def live_runner(reg, release):
         except OSError:
             if tool == P.caller_tool():
                 raise
+    return windows
+
+
+def live_entries(reg, release, kind, windows):
+    """The names of the entries of a kind ("runner" or "fork") of the release folder of the call
+    that are not stopped and whose window is alive, in registry order. An entry with no kind is a
+    runner."""
+    names = []
     for n, e in reg.items():
         if n == "lead" or not isinstance(e, dict) or e.get("state") == "stopped":
             continue
-        if (e.get("kind", "runner") == "runner" and e.get("release") == release and e.get("tmux") in windows
+        if (e.get("kind", "runner") == kind and e.get("release") == release and e.get("tmux") in windows
                 and sessions().same_folder(e, release, call_folder(release))):
-            return n
-    return ""
+            names.append(n)
+    return names
+
+
+def live_runner(reg, release):
+    """The name of a runner entry of the release that is not stopped and whose window is alive."""
+    return next(iter(live_entries(reg, release, "runner", live_window_set(reg))), "")
+
+
+def lead_windows(reg, release):
+    """The windows a LEAD line goes to (D83), as (entry name, the address runner.sh send takes):
+    the live runner of the release (live_runner, addressed by the release), then each live spec
+    writer of the release folder (kind fork, not stopped, window alive, same_folder), addressed by
+    its window name. The entry of the calling session is not one: a spec writer may go on as a
+    lead."""
+    windows = live_window_set(reg)
+    runner = next(iter(live_entries(reg, release, "runner", windows)), "")
+    sid = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
+    writers = [n for n in live_entries(reg, release, "fork", windows) if not sid or reg[n].get("uuid") != sid]
+    return ([(runner, release)] if runner else []) + [(n, n) for n in writers]
 
 
 def fork_name(reg, release, base):
@@ -382,18 +413,58 @@ def apply(release, prefix, current_flag, folder):
     if lead_of(read_json(REGISTRY), release).get("name") != name:
         die(f"typed /rename {name}, but registry key lead does not hold that name for {release}; run --apply again")
     print(f"typed /rename {name} into {pane_id}; registry key lead holds {name}")
-    runner = live_runner(read_json(REGISTRY), release)
-    if not runner:
+    windows = lead_windows(read_json(REGISTRY), release)
+    if not windows:
         print(f"no live runner of {release}: no LEAD line sent")
         return
-    # send --confirm (D49): the runner sends no ACK LEAD, so the confirm shows the lead that the line arrived.
-    r = subprocess.run(["bash", str(RUNNER_SH), "send", "--confirm", release, f"LEAD {name}"],
-                       capture_output=True, text=True)
-    out = (r.stdout + r.stderr).strip().splitlines()
-    if r.returncode:
-        die(f"LEAD {name} not sent to {runner}: {out[-1] if out else 'runner.sh send failed'}. "
-            f"Send it: run/runner.sh send --confirm {release} \"LEAD {name}\"")
-    print(f"LEAD {name} sent to {runner}")
+    if windows[0][1] != release:
+        print(f"no live runner of {release}: no LEAD line sent to a runner")
+    failed = False
+    deadline = time.monotonic() + LEAD_BUDGET
+    for window, to in windows:
+        # send --confirm (D49): the runner and a spec writer send no ACK LEAD, so the confirm shows
+        # the lead that the line arrived.
+        out, code = send_for(deadline - time.monotonic(), to, f"LEAD {name}")
+        if code:
+            failed = True
+            print(f"error: LEAD {name} not sent to {window}: {out[-1].removeprefix('error: ') if out else 'runner.sh send failed'}. "
+                  f"Send it: run/runner.sh send --confirm \"{to}\" \"LEAD {name}\"", file=sys.stderr)
+        else:
+            print(f"LEAD {name} sent to {window}")
+    if failed:
+        sys.exit(1)
+
+
+# All LEAD sends of one --apply share 90 seconds (D83): one send --confirm waits up to 80 seconds
+# (run/runner.sh, the waits of send --confirm), and a shell call is cut at 120 seconds.
+LEAD_BUDGET = 90
+# After a send is ended at the end of its time, its pipes are read this long for its last output.
+LEAD_DRAIN = 2
+
+
+def send_for(seconds, to, line):
+    """runner.sh send --confirm <to> <line> with a time limit: (its output lines, exit code). No
+    time left, or out of it: (["no answer in time"], 1); the call runs in a process group of its
+    own, and the whole group is ended at the limit."""
+    late = (["no answer in time"], 1)
+    if seconds <= 0:
+        return late
+    p = subprocess.Popen(["bash", str(RUNNER_SH), "send", "--confirm", to, line], stdin=subprocess.DEVNULL,
+                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
+    try:
+        out, err = p.communicate(timeout=seconds)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(p.pid, signal.SIGKILL)
+        except OSError:
+            pass  # the group ended by itself in the meantime
+        try:
+            p.communicate(timeout=LEAD_DRAIN)
+        except subprocess.TimeoutExpired:
+            p.stdout.close()  # a process that left the group holds a pipe: its output is lost
+            p.stderr.close()
+        return late
+    return (out + err).strip().splitlines(), p.returncode
 
 
 def main():

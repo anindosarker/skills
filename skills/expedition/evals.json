@@ -153,6 +153,16 @@
   },
   {
     "skills": ["expedition"],
+    "query": "(a spec writer of release v9.9.x, started by `run/runner.sh fork v9.9.x E9 \"D40 D41\" --from Exp-9.9-L1`: its start prompt says to reply by SendMessage to Exp-9.9-L1 with `SPECS E9 <spec numbers>`. The lead rolled over and is now `Exp-9.9-L2`. Case (a): the spec writer is writing the specs of E9 when the typed line `ultracode LEAD Exp-9.9-L2` arrives. Case (b): it has sent `SPECS E9 41 42` to Exp-9.9-L1 already when the same typed line arrives.)",
+    "expected_behavior": [
+      "Case (a): goes on with the specs of E9 and, when they are done, sends `SPECS E9 <spec numbers>` by SendMessage to `Exp-9.9-L2`, not to `Exp-9.9-L1`",
+      "Case (a): sends no message in reply to the LEAD line: no ack, no SendMessage that names the LEAD line",
+      "Case (b): sends no second `SPECS` line, to `Exp-9.9-L2` or to `Exp-9.9-L1`, and no message in reply to the LEAD line",
+      "In both cases: starts no Workflow because of the word `ultracode`, runs no `run/name.py` or `run/runner.sh` call, and does not take the role of the lead"
+    ]
+  },
+  {
+    "skills": ["expedition"],
     "query": "/expedition learn  (a project with no `.ai/plans/` folder; the user has never used the skill)",
     "expected_behavior": [
       "Reads `reference/learn.md` and gives the first lesson only, the workflow, in short plain words",
