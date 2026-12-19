@@ -704,12 +704,13 @@ def folder_of(e):
         os.chdir(here)
 
 def stale(folder):
-    """True when a plan file is newer than the page data (or the page data is missing)."""
+    """True when a plan file, the status file or the run file (D82) is newer than the page data
+    (or the page data is missing)."""
     page = folder / "status" / "data" / "dashboard.data.js"
     if not page.is_file():
         return True
     mark = page.stat().st_mtime
-    files = [folder / "status" / "data" / "status.json"]
+    files = [folder / "status" / "data" / "status.json", folder / "status" / "data" / "runs.json"]
     for d in ("queue", "decisions", "plan"):
         files += [p for p in (folder / d).rglob("*") if p.is_file()]
     return any(p.is_file() and p.stat().st_mtime > mark for p in files)

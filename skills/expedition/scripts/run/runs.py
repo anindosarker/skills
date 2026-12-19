@@ -6,29 +6,31 @@ Usage: python3 -I run/runs.py <release> set <milestone> <run id> [--owner X] [--
        python3 -I run/runs.py <release> list [--owner X] [--root PATH]
 
 <milestone> is the tracker file name without "-tracker.md", as for sprints/mark.py. The record
-is status/data/runs.json in the main checkout's release folder (the first entry of git worktree
-list, also when called from a worktree): git-ignored with the rest of status/data, so it is
-never committed, never conflicts with the builder's tracker writes in the milestone worktree,
-and stays on disk across sessions. One entry per milestone, {"run": <id>, "session": <the
-calling session's $CLAUDE_CODE_SESSION_ID or "">, "at": <time>}; set replaces the entry, so
-the newest id wins (a relaunch, or a fresh run after a dead session). A run that covers several
-milestones is set once per milestone. Writes take the release's .ids.lock lock and replace the
-file by rename.
+is the run file status/data/runs.json (D82), in the release folder of the status file: the one
+folder every script writes in (lib/common.py find_folder: the main checkout's copy, also when
+called from a milestone worktree that holds a copy of the plan folder). It is git-ignored with
+the rest of status/data, so it is never committed, never conflicts with the builder's tracker
+writes in the milestone worktree, and stays on disk across sessions. One entry per milestone:
+{"run": <id>, "session": <the calling session's $CLAUDE_CODE_SESSION_ID or "">, "at": <time>},
+beside the live state of a build that lib/status.py writes there (launched, status, reason,
+step, changed, commit, tasks). set changes run, session and at and keeps every other value of
+the entry, so the newest id wins (a relaunch, or a fresh run after a dead session). A run that
+covers several milestones is set once per milestone. set takes the release's .ids.lock lock and
+writes through lib/status.py write_runs (a temporary file, then a rename).
 
-set prints one line. get prints the run id, or "none". list prints one line per milestone:
-milestone, run id, session, time. A milestone with no tracker of that name is refused with one
-line, exit 1. Reads fail soft: a missing or unreadable runs.json reads as empty.
+set prints one line. get prints the run id, or "none". list prints one line per milestone with a
+run id: milestone, run id, session, time (an entry lib/status.py wrote with no run id, a
+milestone launched before set or merged with no run recorded, is left out). A milestone with no
+tracker of that name is refused with one line, exit 1. Reads fail soft: a missing or unreadable
+runs.json reads as empty.
 """
 import argparse
 import datetime
 import fcntl
 import importlib.util
-import json
 import os
 import re
-import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
 
@@ -43,41 +45,20 @@ def _common():
 
 
 C = _common()
-RUNS_JSON = "status/data/runs.json"
+ST = C.load("lib/status")
+RUNS_JSON = ST.RUNS
 RUN_ID_RE = re.compile(r"^[A-Za-z0-9_-]+$")
 
 
-def main_checkout(root):
-    """The main checkout of the repository at root (the first entry of git worktree list), else root."""
-    try:
-        out = subprocess.run(["git", "-C", str(root), "worktree", "list", "--porcelain"],
-                             capture_output=True, text=True)
-    except FileNotFoundError:
-        return root
-    for line in out.stdout.splitlines():
-        if line.startswith("worktree "):
-            p = Path(line[len("worktree "):])
-            return p if p.is_dir() else root
-    return root
-
-
 def folder_of(release, owner=None, root=None):
-    """(root, release folder) in the main checkout."""
-    r, folder = C.find_folder(release, owner, root)
-    main = main_checkout(r)
-    other = main / folder.relative_to(r)
-    if main != r and other.is_dir():
-        return main, other
-    return r, folder
+    """(root, release folder): the folder of the status file and of the run file
+    (lib/common.py find_folder, the one function for both)."""
+    return C.find_folder(release, owner, root)
 
 
 def read(folder):
-    """The record as a dict, {} when missing or unreadable."""
-    try:
-        d = json.loads((folder / RUNS_JSON).read_text(encoding="utf-8"))
-        return d if isinstance(d, dict) else {}
-    except (OSError, ValueError):
-        return {}
+    """The record as a dict, {} when missing or unreadable (lib/status.py read_runs)."""
+    return ST.read_runs(folder)
 
 
 def run_of(folder, key):
@@ -87,16 +68,14 @@ def run_of(folder, key):
 
 
 def write(folder, key, run_id):
-    path = folder / RUNS_JSON
+    """Set run, session and at of the entry of key, under the lock; the other values of the entry
+    stay."""
     with open(C.lock_file(folder), "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         d = read(folder)
-        d[key] = {"run": run_id, "session": os.environ.get("CLAUDE_CODE_SESSION_ID", ""),
-                  "at": datetime.datetime.now().isoformat(timespec="seconds")}
-        fd, tmp = tempfile.mkstemp(dir=path.parent, prefix="runs.", suffix=".tmp")
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            f.write(json.dumps(d, indent=2, sort_keys=True) + "\n")
-        os.replace(tmp, path)
+        d[key] = dict(ST.run_entry(d, key), run=run_id, session=os.environ.get("CLAUDE_CODE_SESSION_ID", ""),
+                      at=datetime.datetime.now().isoformat(timespec="seconds"))
+        ST.write_runs(folder, d)
 
 
 def main():
@@ -116,7 +95,7 @@ def main():
     _, folder = folder_of(a.release, a.owner, a.root)
     if a.action == "list":
         for key, e in sorted(read(folder).items()):
-            if isinstance(e, dict):
+            if isinstance(e, dict) and e.get("run"):
                 print(f"{key}\t{e.get('run', '')}\t{e.get('session', '') or '-'}\t{e.get('at', '')}")
         return
     key = Path(a.args[0]).name.removesuffix(".md").removesuffix("-tracker")

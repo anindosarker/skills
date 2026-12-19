@@ -80,11 +80,12 @@ def registry():
 
 
 def rows(folder):
-    """[(milestone key, cell)] from status/data/status.json: "[ ]" for each milestone that is in
-    progress, "[~]" for each that is blocked, in the order of the file."""
+    """[(milestone key, cell)] from the live view (lib/status.py load: the run file over
+    status/data/status.json, D82): "[ ]" for each milestone that is in progress, "[~]" for each
+    that is blocked, in the order of the status file."""
     st = C.load("lib/status")
     cell = {"in progress": "[ ]", "blocked": "[~]"}
-    return [(m["id"], cell[m["status"]]) for m in st.load(folder)["milestones"] if m.get("status") in cell]
+    return [(m["id"], cell[m["status"]]) for m in st.load(folder, rollups=False)["milestones"] if m.get("status") in cell]
 
 
 def newest_mtime(d):
