@@ -1,5 +1,4 @@
 ---
-status: blocked
 type: bug
 ---
 # Sidebar menus stay blurred while their list scrolls

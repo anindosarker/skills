@@ -9,9 +9,9 @@ under its title line; each decision those specs cite (and each named D id) gets 
 "epic: E<n>" in its file (lib/decisions.py, under the .ids.lock lock), then the status rule
 makes it in progress; a decision with an "epic" line keeps it and is printed under "kept:". The
 spec's Deliverables row gets E<n> in its Epic cell, and plan/epics/E<n>.md gets "starts: S<n>"
-directly after its "status:" line: the current sprint of the grid as it is at that moment, read
-from status/data/status.json (lib/ownership.py grid): the lowest sprint holding a to-do, in
-progress or blocked milestone of another epic, else the sprint after the last one holding
+in its front matter (lib/ownership.py set_starts): the current sprint of the grid as it is at
+that moment, read from status/data/status.json (lib/ownership.py grid): the lowest sprint
+holding a to-do, in progress or blocked milestone of another epic, else the sprint after the last one holding
 another epic's milestone; S1 for an empty grid. An existing Epic line, epic line or Starts value
 is kept and reported; a missing epic file is refused. Each file is read right before its write.
 The line "queue.md cards ticked and tagged: none" stays as the last line: no queue item holds

@@ -18,8 +18,8 @@ only go up:
 - the module "#### 1.6.N <Name> (<ids>)" with one line to fill; the cite is --decision, then
   the --cites cards. --module names an existing module instead, and no module is written;
 - one task per --task (with none, one task named like the milestone): the file
-  tasks/NN-<slug>.md from templates/task.md, "status: to-do", --type (default feat), and its
-  pointer line in 2.1 Tasks;
+  tasks/NN-<slug>.md from templates/task.md, front matter "type:" from --type (default feat)
+  and no "status:" line (the status file holds the status), and its pointer line in 2.1 Tasks;
 - the milestone "#### 2.2.N Milestone: <Name>" with "- Tasks:", "- Files owned:" when --files,
   "- Depends on:" when a dependency exists (every other milestone owning one of the --files,
   plus --depends). With neither, it is built at the same time as the others. --checks is
@@ -181,7 +181,7 @@ def run(a, own, root, folder, ids, decision, lock):
         n = f"{number + len(tasks):02d}"
         rel = f"tasks/{n}-{sp.file_slug(title)}.md"
         text = sp.add_pointer(text, n, title, module, rel)
-        writes[path.parent / rel] = sp.task_file_text(title, a.type, st.STATUSES[0])
+        writes[path.parent / rel] = sp.task_file_text(title, a.type)
         tasks.append(n)
     text, _ = sp.add_milestone(text, [b["id"] for b in doc["blocks"] if b["id"]], a.name, tasks,
                                a.files, deps, start)

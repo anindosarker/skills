@@ -1,5 +1,4 @@
 ---
-status: in progress
 type: feat
 ---
 # Toggle the sidebar with a keyboard shortcut
