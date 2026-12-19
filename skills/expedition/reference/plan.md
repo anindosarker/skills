@@ -16,7 +16,7 @@ For the spec writer, and for the lead's check of the specs before go: read this 
 
 Specs per epic, written by the spec writer (the session `run/runner.sh fork` opens) after `compose`, checked by the lead before `delegate`. Write the plan per spec, not all at once.
 
-The spec writer's order: fill the Files column of the epic's Ownership table (the files each decision changes, paths as the project writes them); cut the epic into specs by the three aims below; write the specs; run `epics/table.py <release> E<n>` to complete the table; check the plan with that output and its own judgment, and regroup when a clearly better cut exists; send `SPECS`.
+The spec writer's order: fill the Files column of the epic's Ownership table (the files each decision changes, paths as the project writes them); cut the epic into specs by the three aims below; write the specs; run `epics/table.py <release> E<n>` to complete the table; check the plan with that output and its own judgment, and regroup when a clearly better cut exists; send `SPECS`. The `SPECS` line goes by `SendMessage` to the lead that started the spec writer, or to the name of the latest typed `LEAD <name>` line, which a lead sends after a roll over (D83); a `SPECS` line sent already is not sent again, and a `LEAD` line gets no reply.
 
 Cutting an epic into specs: weigh three aims.
 
