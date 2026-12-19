@@ -96,11 +96,17 @@ with the handoff; exit 0. Exit 3 of the script (not in a tmux pane): its output 
 what to type by hand; exit 0. A script that fails otherwise: its output, one line, exit 1 (the
 handoff is written). A --fact that does not start with "Q<n>: " is a usage error; nothing is written.
 
-start (D51): types "LEAD <name>" into the running runner of the release (a runner entry of the
-release folder in the registry that is not stopped; a runner of a release of the same name in
-another project is not one, spec 24) with run/runner.sh send --confirm; <name> is --from,
-else the name of the session of CLAUDE_CODE_SESSION_ID (lib/sessions.py). No name: no line is sent
-and one line says so. No running runner: no line is sent. Then the check of the note watcher
+start (D51, D83): types "LEAD <name>" with run/runner.sh send --confirm into the running runner
+of the release (a runner entry of the release folder in the registry that is not stopped; a runner
+of a release of the same name in another project is not one, spec 24), then into each live spec
+writer of the release folder (a row of kind fork of run/runner.sh list <release> that is not
+stopped and whose window is alive; the calling session's own entry is not one), by its window
+name; <name> is --from, else the name of the session of CLAUDE_CODE_SESSION_ID (lib/sessions.py).
+No name: no line is sent and one line says so. No running runner and no live spec writer: no line
+is sent. One line for each window: the line send --confirm printed, or "No LEAD line sent to
+<window name>: <reason>. Send it: <command>"; a failed send stops neither the next send nor start.
+All sends share LEAD_BUDGET seconds (below); a send that gets no time, or runs out of it, is ended
+with every process it started and gives the reason "no answer in time". Then the check of the note watcher
 (D67): when runner.sh watch status says that none runs and runner.sh list shows a live runner or
 spec writer window of any release, runner.sh watch start, and one line "Note watcher was not
 running: started." (a start that fails: "Note watcher was not running, and it did not start:
@@ -110,7 +116,7 @@ fails: "Note watcher not checked: <reason>. Run run/runner.sh <command>."; exit 
 running watcher, or no live window: no line, nothing started. A later step that stops the verb
 puts the line of the watcher at the end of its second stop line. Then status/waits.py --held,
 queue/next.py, status/waits.py.
-Prints the text of the handoff (--handoff), the line of the send, the line of the watcher, the
+Prints the text of the handoff (--handoff), the lines of the sends, the line of the watcher, the
 held block, the Next line with the text of the item (as with --text), the roll over line when it
 is due, the Waits for you list.
 A --handoff path that is not a file stops the verb before anything is sent; exit 1. It does not
@@ -183,8 +189,10 @@ import importlib.util
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -332,6 +340,33 @@ class Step:
         """Runs run/runner.sh with args and returns the CompletedProcess; it never stops the verb."""
         cmd = [self.runner] if os.access(self.runner, os.X_OK) else ["bash", self.runner]
         return subprocess.run([*cmd, *args], stdin=subprocess.DEVNULL, capture_output=True, text=True)
+
+    def runner_run_for(self, seconds, *args):
+        """runner_run with a time limit: the CompletedProcess, or None when seconds is not above 0
+        or the call ran out of it. The call runs in a process group of its own, and the whole
+        group is ended at the limit, so a process it started holds no pipe open after it."""
+        if seconds <= 0:
+            return None
+        cmd = [self.runner] if os.access(self.runner, os.X_OK) else ["bash", self.runner]
+        try:
+            p = subprocess.Popen([*cmd, *args], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                 stderr=subprocess.PIPE, text=True, start_new_session=True)
+        except OSError as e:
+            return subprocess.CompletedProcess([*cmd, *args], 1, "", f"error: {e}")
+        try:
+            out, err = p.communicate(timeout=seconds)
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(p.pid, signal.SIGKILL)
+            except OSError:
+                pass  # the group ended by itself in the meantime
+            try:
+                p.communicate(timeout=LEAD_DRAIN)
+            except subprocess.TimeoutExpired:
+                p.stdout.close()  # a process that left the group holds a pipe: its output is lost
+                p.stderr.close()
+            return None
+        return subprocess.CompletedProcess(p.args, p.returncode, out, err)
 
     def runner_sh(self, step, *args, wrote=None):
         self.i += 1
@@ -1155,6 +1190,29 @@ def handoff(s, a):
         sys.exit(1)
 
 
+# All LEAD sends of one start share 90 seconds (D83): one send --confirm waits up to 80 seconds
+# (run/runner.sh, the waits of send --confirm), start prints its whole output at its end, and a
+# shell call is cut at 120 seconds; 90 leaves 30 for the other steps of start.
+LEAD_BUDGET = 90
+# After a send is ended at the end of its time, its pipes are read this long for its last output.
+LEAD_DRAIN = 2
+
+
+def lead_writers(rows, sid):
+    """The window names of the live spec writers in the lines of runner.sh list <release>: kind
+    fork (field 8), state not stopped (field 2), status not "dead ..." (field 3), as
+    any_live_window reads a row; an entry of the calling session (field 5, its uuid) is left out."""
+    names = []
+    for line in rows.splitlines():
+        f = line.split("\t")
+        if len(f) < 8 or f[7] != "fork" or f[1] == "stopped" or f[2].startswith("dead"):
+            continue
+        if sid and f[4] == sid:
+            continue
+        names.append(f[0])
+    return names
+
+
 def start(s, a):
     hp = None
     if a.handoff:
@@ -1166,19 +1224,37 @@ def start(s, a):
     if not name:
         t = S.transcript(os.environ.get("CLAUDE_CODE_SESSION_ID", "").strip())
         name = S.name(t) if t else ""
-    runner = running_runner(registry(), s.release, s.folder)
-    s.plan(s.runner_cmd("send", "--confirm", s.release, f"LEAD {name}") if runner and name else None,
-           s.cmd("status/waits.py", "--held"), s.cmd("queue/next.py"), s.cmd("status/waits.py"))
     sent = ""
+    windows = []  # (window name, the address send takes): the runner first, then each spec writer
+    deadline = time.monotonic() + LEAD_BUDGET
     if not name:
         sent = (f"No LEAD line sent: the name of this session is not known. Give --from <name>, "
                 f"or name it with run/name.py {s.release} lead --apply.")
-    elif runner:
+    else:
+        runner = running_runner(registry(), s.release, s.folder)
+        if runner:
+            windows.append((runner, s.release))
+        r = s.runner_run_for(deadline - time.monotonic(), "list", s.release)
+        if r is None or r.returncode:
+            why = "no answer in time" if r is None else last_line(r).rstrip(".")
+            sent = f"No LEAD line sent to the spec writers: {why}. Run run/runner.sh list {s.release}."
+        else:
+            sid = os.environ.get("CLAUDE_CODE_SESSION_ID", "").strip()
+            windows += [(n, n) for n in lead_writers(r.stdout, sid)]
+    line = f"LEAD {name}"
+    s.plan(*[s.runner_cmd("send", "--confirm", to, line) for _, to in windows],
+           s.cmd("status/waits.py", "--held"), s.cmd("queue/next.py"), s.cmd("status/waits.py"))
+    lines = [sent]
+    for window, to in windows:
         s.i += 1
-        r = s.runner_run("send", "--confirm", s.release, f"LEAD {name}")
+        r = s.runner_run_for(deadline - time.monotonic(), "send", "--confirm", to, line)
         s.ran(None)
-        sent = (r.stdout.strip() if not r.returncode else
-                f"No LEAD line sent: {last_line(r)}. Send it: {s.runner_cmd('send', '--confirm', s.release, f'LEAD {name}')}")
+        if r is not None and not r.returncode:
+            lines.append(r.stdout.strip())
+            continue
+        why = "no answer in time" if r is None else last_line(r).rstrip(".")
+        lines.append(f"No LEAD line sent to {window}: {why}. Send it: {s.runner_cmd('send', '--confirm', to, line)}")
+    sent = "\n".join(x for x in lines if x)
     watch = watch_line(s)
     if watch:  # a later step that stops the verb still gives the line, in its stop line
         s.warn = f" {watch}"

@@ -19,7 +19,9 @@
 #                                                of the lead ($CLAUDE_CODE_SESSION_ID) that writes
 #                                                the epic's specs and replies "SPECS E<n> ...";
 #                                                its own --session-id is in the registry, and a
-#                                                fork whose window died is resumed, not forked again
+#                                                fork whose window died is resumed, not forked again;
+#                                                a typed "LEAD <name>" line tells it the new name of
+#                                                the lead, the target of its SPECS line (D83)
 #        runner.sh stop "<window name>"          close a fork window ("Exp-2.1-E7"; the older form
 #                                                "<release> specs E<n>" still finds it)
 #        runner.sh watch start|stop|status        the nudge watcher (scripts/run/nudge-watch.sh)
@@ -207,7 +209,7 @@ def write(change):
             f.write(json.dumps(data, indent=2) + "\n")
         os.replace(tmp, path)
 
-data = read() if op in ("get", "field", "all", "uuid", "newest", "fork", "owner", "list") else {}
+data = read() if op in ("get", "field", "all", "uuid", "newest", "fork", "owner", "list", "leadname") else {}
 if op == "get":
     e = data.get(sys.argv[3])
     print(json.dumps(e) if e else "")
@@ -319,6 +321,12 @@ elif op == "owner":
         rel = e.get("release") or sys.argv[4]
         mine = rel == sys.argv[4] and S.same_folder(e, sys.argv[4], sys.argv[5])
         print("mine" if mine else "other " + (S.entry_folder(e) or rel))
+elif op == "leadname":
+    # leadname <release> <release folder or "">: the name of the lead of the release folder (key
+    # "lead", lead_of of lib/sessions.py, the top-level fields of the old form included), else "".
+    e = lib().lead_of(data, sys.argv[3], sys.argv[4], top=True)
+    n = e.get("name") if isinstance(e, dict) else ""
+    print(n if isinstance(n, str) else "")
 elif op in ("all", "list"):
     # all: one line per entry, its field "folder" last ("-" when it has none). list [<release>
     # <release folder or "">]: the same, with the release folder of each entry (the field
@@ -772,9 +780,9 @@ cmd_fork() {
     uuid="$(python3 -I -c 'import uuid; print(uuid.uuid4())')"
   fi
   if [ "$resume" = 1 ]; then
-    prompt="Resumed. Finish the task of the first prompt of this session, then stop."
+    prompt="Resumed. Finish the task of the first prompt of this session, then stop. The lead is now $from: send the SPECS line to $from, unless you sent it already."
   elif [ -z "$prompt" ]; then
-    prompt="You are the spec writer for epic $epic of $release, decisions $ids. You hold the lead's full context. First read the epic file plan/epics/$epic.md in the release folder and every file its Notes name. Then read reference/plan.md of the expedition skill whole and follow Writing the specs of an epic: fill the Files column of the epic's Ownership table (the files each decision changes, as the project writes the paths); cut the epic into specs weighing the three aims; write the specs with plan/new_spec.py; run epics/table.py $release $epic <spec numbers> to complete the table; check the plan with that output and your own judgment and regroup the specs if a clearly better cut exists; then reply by SendMessage to $from with one line: SPECS $epic <spec numbers>. Do nothing else."
+    prompt="You are the spec writer for epic $epic of $release, decisions $ids. You hold the lead's full context. First read the epic file plan/epics/$epic.md in the release folder and every file its Notes name. Then read reference/plan.md of the expedition skill whole and follow Writing the specs of an epic: fill the Files column of the epic's Ownership table (the files each decision changes, as the project writes the paths); cut the epic into specs weighing the three aims; write the specs with plan/new_spec.py; run epics/table.py $release $epic <spec numbers> to complete the table; check the plan with that output and your own judgment and regroup the specs if a clearly better cut exists; then reply by SendMessage to $from with one line: SPECS $epic <spec numbers>. A typed line LEAD <name> means the lead has a new name: send the SPECS line to that name, send no reply to the LEAD line, and go on with your work. A SPECS line that you sent already is not sent again. Do nothing else."
   fi
   local -a cmd
   local settings
@@ -815,7 +823,9 @@ cmd_fork() {
 # release or by its window name ("Exp-2.1-R", "v2.1.x runner3"): a live window gets "ultracode
 # resume" typed in; a dead one is started again as start resumes it (the runner's model, the brief,
 # the voice line), and it is the session of the named entry that comes back. A fork: a live window
-# gets "resume" typed in; a dead fork whose session transcript exists is resumed in a new window
+# gets "resume" typed in, or, when the registry holds the name of the lead of its release folder
+# (key "lead"), a prompt that names that lead as the target of the SPECS line (D83); a dead fork
+# whose session transcript exists is resumed in a new window, with the same word or prompt
 # beside the lead's with its name ("claude --resume <uuid>", the voice line typed first, Voice
 # above); otherwise (entry stopped, no transcript, not inside a window) its claude --resume line is
 # printed with the reason. Never stop a window on a usage limit.
@@ -839,6 +849,17 @@ cmd_resume() {
     fi
   fi
   if [ -n "$release" ]; then line="ultracode resume"; else line="resume"; fi
+  # A spec writer (D83): a prompt that names the lead of its release folder of today as the target
+  # of the SPECS line; no lead name in the registry: the word resume, as before.
+  if [ -z "$release" ] && [ "$(reg field "$name" kind)" = fork ]; then
+    local frel lead=""
+    frel="$(reg field "$name" release)"
+    if [[ "$frel" =~ ^v[0-9]+\.[0-9]+\.x$ ]]; then
+      find_release_folder "$frel"
+      lead="$(reg leadname "$frel" "$RELEASE_FOLDER")"
+    fi
+    [ -z "$lead" ] || line="Resumed. Finish the task of the first prompt of this session, then stop. The lead is now $lead: send the SPECS line to $lead, unless you sent it already."
+  fi
   state="$(reg field "$name" state)"
   target="$(reg field "$name" tmux)"
   if on_handle "$target" window_alive "$target"; then
@@ -861,12 +882,12 @@ cmd_resume() {
     elif [ ! -d "$cwd" ]; then why="its folder $cwd is gone"
     fi
     if [ -n "$why" ]; then
-      cmd+=("resume")
+      cmd+=("$line")
       echo "$name window is gone and is not reopened ($why). Resume it in a terminal of its own:"
       echo "cd $(printf '%q' "$cwd") && exec$(printf ' %q' "${cmd[@]}")"
       return 0
     fi
-    typed="$(start_prompt "resume")" || cmd+=("resume")
+    typed="$(start_prompt "$line")" || cmd+=("$line")
     [ -z "$typed" ] || check_waits
     local pid opened
     opened="$(term_open "$name" "$cwd" "cd $(printf '%q' "$cwd") && exec$(printf ' %q' "${cmd[@]}")" resumed inline)"
@@ -1108,6 +1129,15 @@ cmd_send() {
   [ -n "$from" ] || from="$lead_name"
   if [ -z "$lead_name" ] || [ -n "${CLAUDE_CODE_SESSION_ID:-}" ]; then record_lead "$from" "$release"; fi
   [ -n "$(reg field "$name" uuid)" ] || die "no registry entry for $name"
+  local kind
+  kind="$(reg field "$name" kind)"
+  if [ "$kind" = fork ]; then
+    # A spec writer (D83): a stopped one is done or given up and is not resumed; a gone window is
+    # reopened by resume, not by start.
+    [ "$(reg field "$name" state)" != "stopped" ] || die "$name is stopped: a stopped spec writer is not resumed; nothing typed"
+    target="$(reg field "$name" tmux)"
+    on_handle "$target" window_alive "$target" || die "$name window is gone: runner.sh resume \"$name\" resumes it"
+  fi
   [ "$(reg field "$name" state)" != "stopped" ] || die "$name is stopped: runner.sh start $1"
   target="$(reg field "$name" tmux)"
   on_handle "$target" window_alive "$target" || die "$name window is gone: runner.sh start $1 resumes it"
