@@ -19,19 +19,19 @@
 ├── queue.md                ← the list of every item filed in the release, one linked line per item file; written by the scripts only
 ├── queue/Q<n>-<slug>.md    ← one item file per item: front matter (status, decision, option, decider, depends_on), # Q<n>. title, ## Notes (scripts), ## Details and ## Options: (the lead, at each post of the item)
 ├── process.md              ← this project's facts for the release, about ten P<n> rules, two to five explicit bullets each (branches, milestone branch and worktree, merge, release, checks on the shared machine, agent sandbox, public surface, commits, shared files, plans); copied from the previous release by plan/new_release.py, audited and rewritten rule by rule with the owner before the run (SKILL.md, Process notes)
-├── plan/specs/NN-<slug>/   ← authored: one spec, NN-<slug>.md: modules in 1.6, task pointers in 2.1, one #### 2.2.N Milestone: <name> block per milestone in 2.2; tasks/NN-<slug>.md its task files
-├── plan/epics/E<n>.md     ← one per epic, started by epics/new.py: front matter status and starts (and go: given, optional), the Ownership table (the one copy of its decisions and specs), Notes only when the specs cannot hold something, acked by the runner
+├── plan/specs/NN-<slug>/   ← authored: one spec, NN-<slug>.md (no front matter): modules in 1.6, task pointers in 2.1, one #### 2.2.N Milestone: <name> block per milestone in 2.2; tasks/NN-<slug>.md its task files (front matter type only)
+├── plan/epics/E<n>.md     ← one per epic, started by epics/new.py: front matter starts (and go: given, optional), no status line, the Ownership table (the one copy of its decisions and specs), Notes only when the specs cannot hold something, acked by the runner
 ├── run/trackers/NN-<slug>-tracker.md ← one per milestone: branch, check lines, staged attention items, notes; no status
 ├── run/handoffs/          ← write-handoff output
 ├── status/index.html       ← the dashboard page, generated like everything under status/ (never edited by hand), a render, git-ignored, never committed: a copy of board/dashboard.html, made by plan/new_release.py and kept current by sprints/swimlanes.py
 ├── status/src/             ← the dashboard page's scripts and style, copies of board/src/ (core.js, parts.js, views.js, style.css); git-ignored
-├── status/data/status.json ← the store of every status (epic, spec, milestone, task), with the sprint and launched of each milestone, and the data of the dashboard page; written by status/status.py and sprints/mark.py only; committed
+├── status/data/status.json ← the status file: the store of the statuses that last (epic, spec, milestone, task), with the sprint of each milestone, and the data of the dashboard page; written by status/status.py and sprints/mark.py only; committed; it does not change from the launch of a milestone to its merge
 ├── status/data/status.data.js ← the data of the Epics, Milestones, Tasks and Sprints views, rewritten with every status change; git-ignored, never committed
 ├── status/data/dashboard.data.js ← the data of the Dashboard and Queue views: one row per queue item, decision, epic, milestone and task, written with status.data.js and by queue/item.py; git-ignored, never committed
 ├── status/data/dashboard.json ← the same rows, indented, for an agent to read; written with dashboard.data.js; git-ignored, never committed
 ├── status/data/live.data.js ← the live sessions of the release (who works on an epic), written by run/nudge-watch.sh every NUDGE_LIVE_EVERY seconds while a window of the release is live; git-ignored, never committed
 ├── status/data/go.log      ← run/go.py: one line per runner step done (the spec writer's window closed, the RUN line sent) per epic, so a rerun skips it; git-ignored
-├── status/data/runs.json   ← run/runs.py: the Workflow run id of each milestone, written by the runner at launch, the newest id wins; read by run/check.py; git-ignored
+├── status/data/runs.json   ← the run file: the Workflow run id of each milestone (run/runs.py, at launch, the newest id wins) and the live state of a build (launched, status, step, the task statuses, the id of the merge commit), written by sprints/mark.py and status/status.py; read through the live view by every reader; git-ignored (formats.md, Run file)
 ├── status/data/.ids.lock   ← the write lock every writing script takes (ids, the queue, decisions, the statuses); an empty file, git-ignored with the folder
 └── reference/              ← optional supporting material, by hand
 ```
