@@ -25,7 +25,7 @@ The status chain runs after the write (lib/status.py sync): the epic is in progr
 "specs", while a row has no Spec cell, and shows blocked, "waits for delegate", as soon as every
 row of its table has a Spec cell, unless its file has the line "go: given" (lib/status.py
 epic_state).
-status.json and the "status:" lines it writes are committed by the next sync (D38:
+status.json is committed by the next sync (D38:
 status/sync.py, and the sync of a launch or a merge, D59).
 """
 import argparse

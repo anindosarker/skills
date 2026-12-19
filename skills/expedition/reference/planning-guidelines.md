@@ -64,9 +64,6 @@ write one plan file (template below).
 17. **Suggestions, not rules.** `Files owned` on a milestone is written when it could clash
     with other work in progress, `Depends on` only where two milestones touch the same thing.
     Sections 1.3, 1.4, 1.5 and 1.7 are left out when they would be empty.
-18. **No status by hand.** The `status` line of a plan file or a task file is one of
-    `to-do`, `in progress`, `blocked`, `done`, `archived`. A tool, not a person, may
-    maintain it.
 
 ## Template
 
@@ -77,9 +74,6 @@ A number is never reused. Sections 1.3, 1.4, 1.5 and 1.7 are left out when empty
 numbers stay as they are.
 
 ````markdown
----
-status: to-do
----
 # [Feature name] plan
 
 ## 1. Architecture
@@ -306,7 +300,6 @@ the title, Goals, Verification. Optional, left out when unused: the quote, Instr
 
 ````markdown
 ---
-status: to-do
 type: [feat | bug]
 ---
 # [The result, in one line]
@@ -331,5 +324,3 @@ type: [feat | bug]
   browser. An `Owner:` line is checked by the owner; the builder does not open a browser for it.
 - A line that would be true for every task does not belong in the file: lint, type-check and
   build are never listed.
-- `status` is one of `to-do`, `in progress`, `blocked`, `done`, `archived`. A tool, not a
-  person, may maintain it.

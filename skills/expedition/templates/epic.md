@@ -1,5 +1,4 @@
 ---
-status: to-do
 starts: S[n]
 ---
 # E[n]

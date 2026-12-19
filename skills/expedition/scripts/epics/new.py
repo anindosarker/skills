@@ -8,8 +8,8 @@ Usage: python3 -I epics/new.py <release> E<n> [--owner X] [--root PATH]
        python3 -I epics/new.py <release> E<n> --go [--owner X] [--root PATH]
        python3 -I epics/new.py <release> E<n> --note "<text>" [--owner X] [--root PATH]
 
-Stub (no D ids): writes the front matter ("status: to-do" and an empty "starts:"), "# E<n>" and the
-empty "## Ownership" table, no "## Notes" heading. Refuses when the file exists. run/go.py runs it
+Stub (no D ids): writes the front matter (an empty "starts:"; no "status:" line, D82), "# E<n>"
+and the empty "## Ownership" table, no "## Notes" heading. Refuses when the file exists. run/go.py runs it
 for the next epic the moment the previous epic's RUN is sent.
 
 Start the epic (D ids, on the owner's "compose"): creates the file when it does not exist and
@@ -30,7 +30,7 @@ epic has no "starts:" value, lib/status.py epic_state reads the line: the epic i
 with the reason "waits for delegate".
 
 After the write of a stub, a start or the go line the status chain runs (lib/status.py sync), so status.json
-and the "status:" lines follow at once.
+follows at once.
 
 Note (--note): appends "- <text>" at the end of the "## Notes" section, creating the section at
 the end of the file when it is missing. An urgent note starts with "Urgent:".
@@ -61,9 +61,9 @@ die = C.die
 
 
 def stub(own, epic, folder):
-    """An empty epic file: front matter (status, starts), the title and the empty table."""
+    """An empty epic file: front matter (starts), the title and the empty table."""
     table = "\n".join([own.OWN_HEAD, ""] + own.render_table([])) + "\n"
-    return f"---\nstatus: {C.load('lib/status').STATUSES[0]}\nstarts:\n---\n# {epic}\n\n" + table
+    return f"---\nstarts:\n---\n# {epic}\n\n" + table
 
 
 def start(own, folder, path, epic, nums):

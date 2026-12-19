@@ -1,6 +1,3 @@
----
-status: to-do
----
 # [NN]: [Title]
 - Epic: E[n]
 

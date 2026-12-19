@@ -1,5 +1,4 @@
 ---
-status: done
 type: feat
 ---
 # Remove the old settings side menu

@@ -529,7 +529,9 @@ def floors(folder, milestones, assume=None):
 
 
 def set_starts(path, value):
-    """Write "starts: <value>" directly after the "status:" line of an epic file. Returns the
+    """Write "starts: <value>" into the front matter of an epic file: an empty "starts:" line
+    gets the value, else a new line goes first in the front matter (directly after the "status:"
+    line of a file that still has one), and a file with no front matter gets one. Returns the
     value kept when one is already there, else None."""
     text = read(path)
     m = STARTS_RE.search(text)
@@ -540,8 +542,11 @@ def set_starts(path, value):
     if m:
         i = text[:m.start()].count("\n")
         lines[i] = f"{lines[i].split(':')[0]}: {value}"
+    elif not low:
+        lines[:0] = ["---", f"starts: {value}", "---"]
     else:
-        i = next((k for k, l in enumerate(lines) if low and l.startswith("status:")), 0)
+        end = lines.index("---", 1) if "---" in lines[1:] else len(lines)
+        i = next((k for k in range(1, end) if lines[k].startswith("status:")), 0)
         lines.insert(i + 1, f"starts: {value}")
     path.write_text("\n".join(lines), encoding="utf-8")
     return None

@@ -43,9 +43,10 @@ task is "<spec>-<number>" ("27-03"), a spec its number, an epic "E11".
 
 set_status changes one milestone or task, then runs the chain: the roll-up of a task into its
 milestone, the JSON file, the grid (lib/grid.py refresh, which ends in sync), the page data
-(status.data.js and the dashboard data, lib/dashboard.py), and the "status:" front matter line of
-every task, spec and epic file (mirror), but a task file of a milestone in build (in_build). Nobody writes a status by hand. A status change makes no
-commit (D22, D38): status/sync.py commits the release folder.
+(status.data.js and the dashboard data, lib/dashboard.py). The status file is the one store of
+the statuses (D82): no spec, task or epic file has a "status:" line, and a file that still has
+one is not read for it. Nobody writes a status by hand. A status change makes no commit (D22,
+D38): status/sync.py commits the release folder.
 - A task set to done with an open "Owner:" box in its Verification list becomes blocked with
   the reason OWNER_REASON; with any other open box the change is refused.
 - A task change rolls up into its milestone while the milestone is not done or archived: in
@@ -426,59 +427,11 @@ def write_page_data(folder, data=None):
     C.load("lib/queue").write_data(folder)
 
 
-def in_build(data):
-    """The ids of the milestones in build: launched, and in progress or blocked (D59). The builder
-    ticks the boxes of their task files on its branch, so no script writes the "status:" line of
-    those files in the main checkout: an uncommitted change there would make git refuse the merge
-    of the branch. sprints/mark.py merge (done) and stop (archived) end the build, and the chain
-    of that verb writes the lines."""
-    return {m["id"] for m in data.get("milestones", [])
-            if m.get("launched") and m.get("status") in ("in progress", "blocked")}
-
-
-def mirror(folder, data):
-    """The "status:" front matter line of every task, spec and epic file, from data. A task file
-    of a milestone in build (in_build) is left out: its line is written at the merge or at a stop
-    with a decision (archived). A plain stop leaves the milestone blocked, still in build, and
-    writes no task line."""
-    o = own()
-    data = stored(data)
-    skip = in_build(data)
-    want = [(folder / t["file"], t["status"]) for t in data["tasks"] if t["file"] and t["milestone"] not in skip]
-    want += [(folder / s["path"], s["status"]) for s in data["specs"]]
-    want += [(o.epic_path(folder, int(e["id"][1:])), e["status"]) for e in data["epics"]]
-    for p, word in want:
-        if p.is_file():
-            text = C.read(p)
-            if o.front_matter(text).get("status") != word:
-                p.write_text(o.set_front(text, "status", word, first=True), encoding="utf-8")
-
-
-def differences(folder):
-    """[(file, its status line, the stored status)] of each front matter line that differs from
-    status.json: a status edited by hand. A task file of a milestone in build (in_build) is left
-    out: mirror does not write its line until the merge or a stop with a decision (archived); a
-    plain stop leaves the milestone blocked, still in build, and writes no task line."""
-    o = own()
-    data = stored(load(folder) or {})
-    skip = in_build(data)
-    want = [(folder / t["file"], t["status"]) for t in data.get("tasks", [])
-            if t["file"] and t.get("milestone") not in skip]
-    want += [(folder / s["path"], s["status"]) for s in data.get("specs", [])]
-    want += [(o.epic_path(folder, int(e["id"][1:])), e["status"]) for e in data.get("epics", [])]
-    out = []
-    for p, word in want:
-        have = o.front_matter(C.read(p)).get("status") if p.is_file() else None
-        if p.is_file() and have != word:
-            out.append((p, have, word))
-    return out
-
-
 def sync(folder, release, stored=None):
-    """Rebuild and write the file and the mirrors; the last step of lib/grid.py refresh."""
+    """Rebuild and write the status file and the page data; the last step of lib/grid.py
+    refresh. It writes no plan file."""
     data = build(folder, release, stored)
     save(folder, data)
-    mirror(folder, data)
     return data
 
 

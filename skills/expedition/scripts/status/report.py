@@ -54,9 +54,9 @@ that disagrees with the grid. Epics without an epic file are not flagged.
 Gaps reported for the layout: a plan section other than Goals and Deliverables; a Deliverables
 Scope cell over 120 characters; a spec with no milestone block, a task with no file or no
 Verification box, no Acceptance line; milestones sprints/check.py would refuse (collision,
-cycle); a milestone of an epic with no "sprint" in the status file (fix: sprints/refresh.py); a
-"status:" line that differs from the status file. Ownership also prints each tagged epic's
-critical path, computed on the fly. A release of a format lower than 2.2, and a folder older
+cycle); a milestone of an epic with no "sprint" in the status file (fix: sprints/refresh.py). A
+"status:" line of a spec, task or epic file is not read (D82). Ownership also prints each tagged
+epic's critical path, computed on the fly. A release of a format lower than 2.2, and a folder older
 than format 1.0, is refused with one line (lib/common.py release_folder).
 After the "Release" line, when the release folder has uncommitted changes (a status change makes
 no commit, D22): "Uncommitted: <n> file(s) in the release folder: the next launch or merge of a
@@ -423,10 +423,6 @@ def new_print(folder, plan, d, own):
             if line.rstrip().endswith("?"):
                 print(f"  {name}:{i}: open question? {line.strip()[:80]}")
                 quiet = False
-    for f, have, want in C.load("lib/status").differences(folder):
-        print(f"  {f.relative_to(folder)}: status line says {have or 'nothing'}, status.json says {want}: "
-              "a status is set with status/status.py, never by hand")
-        quiet = False
     if quiet:
         print("  ok")
 

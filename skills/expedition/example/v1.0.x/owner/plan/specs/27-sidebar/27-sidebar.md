@@ -1,6 +1,3 @@
----
-status: in progress
----
 # 27: Sidebar
 - Epic: E11
 
