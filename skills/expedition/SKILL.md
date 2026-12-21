@@ -5,7 +5,7 @@ argument-hint: "<discuss|plan|run|triage|learn> [release, e.g. v0.5.x]"
 disable-model-invocation: true
 metadata:
   version: "2.3"
-allowed-tools: Bash(python3 -I ${CLAUDE_SKILL_DIR}/scripts/plan/process.py *)
+allowed-tools: Bash(python3 -I "${CLAUDE_SKILL_DIR}/scripts/plan/process.py" *)
 ---
 
 # Expedition
@@ -111,7 +111,7 @@ A playbook is a guide for one mode of work, not a rule. The list: [reference/pla
 
 ## Process notes
 
-The P rules printed below bind this session. After a handoff, a compaction or a RUN line, re-read the file with `python3 -I ${CLAUDE_SKILL_DIR}/scripts/plan/process.py <release>` before any other step, and the stage file named under Stages.
+The P rules printed below bind this session. After a handoff, a compaction or a RUN line, re-read the file with `python3 -I "${CLAUDE_SKILL_DIR}/scripts/plan/process.py" <release>` before any other step, and the stage file named under Stages.
 
 - The release's `process.md` holds project facts only: branches, the milestone branch and worktree, merge, release, checks on the shared machine, the agent sandbox, the public surface, commits, shared files, plans.
 - The process itself is this skill; commands are in the package manifests; code rules in the project's coding standards; what a milestone must run is in its spec (`Local CI:` line).
@@ -126,7 +126,7 @@ The P rules printed below bind this session. After a handoff, a compaction or a 
 
 The process file of this release:
 
-!`python3 -I ${CLAUDE_SKILL_DIR}/scripts/plan/process.py $ARGUMENTS`
+!`python3 -I "${CLAUDE_SKILL_DIR}/scripts/plan/process.py" $ARGUMENTS`
 
 ## Core loop
 
@@ -144,7 +144,7 @@ Two sessions on one checkout:
 
 Everything in this skill is a default that makes the work efficient, not a law. Follow it unless a clearly better way exists for the case at hand; then take that way and say so in one line. The exceptions are exact: the file formats the scripts read, the ids the scripts allocate, and the rule that sessions change those files only through the scripts.
 
-Arguments: `$ARGUMENTS`. Stage missing: run `python3 -I ${CLAUDE_SKILL_DIR}/scripts/status/report.py <release>`, take its inferred stage, and say which stage you picked.
+Arguments: `$ARGUMENTS`. Stage missing: run `python3 -I "${CLAUDE_SKILL_DIR}/scripts/status/report.py" <release>`, take its inferred stage, and say which stage you picked.
 
 ## Stage 3: run
 
@@ -170,7 +170,7 @@ Folded into stage 1: the run's items are queue items and come up through `queue/
 
 - Mechanical steps use the scripts, never hand-written files.
 - The main agent calls scripts, never does a script's job by hand, and never spawns an agent only to call one.
-- Each runs as `python3 -I ${CLAUDE_SKILL_DIR}/scripts/<command>`; `run/runner.sh` runs as `${CLAUDE_SKILL_DIR}/scripts/run/runner.sh`.
+- Each runs as `python3 -I "${CLAUDE_SKILL_DIR}"/scripts/<command>`; `run/runner.sh` runs as `"${CLAUDE_SKILL_DIR}/scripts/run/runner.sh"`.
 - Arguments, what each script writes and what it refuses: [reference/scripts.md](reference/scripts.md). A command typed wrong prints its use and an example.
 - One step of the lead, one call: `lead/step.py <release> post|record|compose|go|done|handoff|start|news` runs the small scripts of a step in their order, writes what a hand edit wrote before (an item's two sections, the body of a decision), and ends with the Waits for you list (`news` prints only the `News:` blocks: its call also runs `status/waits.py <release>`). The commands of one step go into one call; no call is made only for a note (it is `--fact` of the next `post` or `record` of that item), only for a view, or only for the Waits for you list.
 
