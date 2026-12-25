@@ -1,0 +1,13 @@
+.DS_Store
+.obsidian/
+*.tmp
+SYNC-PROBLEM.txt
+
+# Login files and transcripts never go in
+.claude.json
+.credentials.json
+auth.json
+.env
+*.pem
+*.key
+*.jsonl

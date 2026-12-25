@@ -12,6 +12,7 @@ Agent skills for Claude Code. Each folder in `skills/` is one skill with a `SKIL
 | [root-folder](skills/root-folder) | Sets up a root folder around one project repo: CLAUDE.md, workspace file, worktrees, plans, tmp. |
 | [roll-over](skills/roll-over) | Rolls a full session over in place: writes a handoff, clears, restarts from it. |
 | [scout](skills/scout) | Finds popular, new and trending tools, repos and libraries from many sources. |
+| [vault-setup](skills/vault-setup) | Keeps Claude memory, the global CLAUDE.md, plans and settings in a private GitHub repo, with links in their old places and a sync after every session. |
 | [video-script](skills/video-script) | Writes the script for a short promo or launch video: pitch, hooks, takes with character, word budget, fact gate, scores, rewrite loop. |
 | [write-handoff](skills/write-handoff) | Writes a handoff doc so a fresh agent can continue the work. |
 
