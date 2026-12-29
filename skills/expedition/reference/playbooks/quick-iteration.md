@@ -31,6 +31,7 @@ A fault with one right answer that passes this test goes this way too.
 
 - Two readings, or several ways to build: post it as an item ([discuss.md](../discuss.md), Item format).
 - The third line of the test is false: [long work](long-work.md).
+- The owner asks for an item, a spec or an epic: [long work](long-work.md), however small it is.
 - Exception: the owner types `quick iterate`. The item goes this way, whatever the test says. The lead says in one line what makes it big, and starts it.
 
 ## Start

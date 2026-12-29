@@ -8,7 +8,7 @@ Example: python3 -I ~/.claude/skills/expedition-v2-3/scripts/dev/test_run.py exp
 <name> is a test copy that scripts/dev/test_skill.py installed under ~/.claude/skills/<name>/.
 The script takes the place of the owner in a release of a new scratch project: it types the
 owner's words into a real lead of the copy, and reads each result from the files of the release,
-the registry of the copy and the git repository of the project. It runs eleven steps, each with a
+the registry of the copy and the git repository of the project. It runs thirteen steps, each with a
 time limit, and prints one line "step <n> <what>: pass|fail|skip (<seconds> s)" as each ends:
 
   1 project      a new git repository <root>/zzt with hello.txt, the release v9.9.x from
@@ -29,16 +29,21 @@ time limit, and prints one line "step <n> <what>: pass|fail|skip (<seconds> s)" 
                  hello.txt on master has the line "second"
   8 news         status/data/news.json held an entry whose first line starts "E1: done"; a fresh
                  install then types "progress" into the lead, and its reply names E1
-  9 note watcher the pid file of the copy names a live nudge-watch.sh of the copy; its log has no
+  9 quick item   a small remark typed, with no other word: run/quick.json has it ready with a commit
+                 that is on master, and no item file, decision file or spec folder is new; then
+                 "perfect" typed: it is approved, with one new decision file
+ 10 unattended   "unattended" typed with two small changes: run/unattended.md is ended, both
+                 changes are on master, and each quick item is approved with no word of the owner
+ 11 note watcher the pid file of the copy names a live nudge-watch.sh of the copy; its log has no
                  error line written during the run
- 10 apart        the registry and the state folder of the live skill hold no entry and no file
+ 12 apart        the registry and the state folder of the live skill hold no entry and no file
                  of a session of the run; the pid of the live note watcher is the same; no
                  process of the run ran a script of the live skill, and no transcript of a session
                  of the run names a file of it
- 11 end          runner.sh stop of the copy for each runner and fork entry of the run, each window
+ 13 end          runner.sh stop of the copy for each runner and fork entry of the run, each window
                  of the run closed, the tmux server of the run ended (not with --keep)
 
-A step that fails ends the steps 3 to 8 (the next print "skip"); the steps 9, 10 and 11 always
+A step that fails ends the steps 3 to 10 (the next print "skip"); the steps 11, 12 and 13 always
 run. A failed step prints what it waited for, the last 40 lines of the screen of each window of the
 run, and the path of the scratch folder, which then stays. The last line is "test run <tool>:
 passed" (exit 0) or "test run <tool>: failed at step <n>" (exit 1); with --keep one more line
@@ -69,7 +74,7 @@ own calls of a terminal tool are the start and the end of the tmux server of the
 
 It never types into, reads, renames or closes a window that it did not open or that a session of
 the run did not open, and it never writes the registry or the state folder of the live skill: it
-reads them before step 2 and at step 10, and it names the live skill only through BASE.
+reads them before step 2 and at step 12, and it names the live skill only through BASE.
 It writes the registry of the copy only through the scripts of the copy.
 
 Refuses, exit 2, with one line that says what to do, and opens no window: a <name> with no
@@ -85,7 +90,7 @@ registry, the state folder, the transcripts and the config of the run are under 
 and no session sees a skill of ~/.claude/skills/. The skill has the name of the live skill, so the
 run cannot share the home folder of the user. A scratch config has no login of its own: the caller
 puts one in the environment of the script (CLAUDE_CODE_OAUTH_TOKEN), and every session gets it.
-The run keeps <project> and <folder>: the caller made them. Step 10 also finds a transcript that
+The run keeps <project> and <folder>: the caller made them. Step 12 also finds a transcript that
 names ~/.claude/skills/<name>/ or <folder>/.claude/skills/<name>/ (that folder does not exist for a
 project install). tmux only: an Orca tab gets no variable of its caller.
 Refuses, exit 2, as above, and: --skill or --home alone; a skill folder with no SKILL.md; a home
@@ -93,7 +98,7 @@ folder that does not exist; a project that is not a git repository, or that has 
 
 Env (tests): EXPEDITION_CLAUDE (the claude command of the lead, a stub; the other sessions are
 started by runner.sh of the copy, which gets no EXPEDITION_ variable); EXPEDITION_TEST_LIVE_REGISTRY
-and EXPEDITION_TEST_LIVE_STATE (the files step 10 reads in place of the registry and the state
+and EXPEDITION_TEST_LIVE_STATE (the files step 12 reads in place of the registry and the state
 folder of the live skill); EXPEDITION_TEST_RUN_LIMIT (seconds: no time limit is longer, for a run
 with a stub).
 """
@@ -125,7 +130,11 @@ MODEL = "opus"  # spec 32, section 2.3: the test is of the scripts and the rules
 FORK_MODEL_VAR = "EXPEDITION_FORK_MODEL"
 VOICE = "caveman:ultracave"  # the default voice line that runner.sh types first into a new window
 REMARK = ("Remark: I want a second line, with the one word second, in hello.txt, below the line "
-          "that is there now. This is my choice to make: file it as an item and post it to me with its options.")
+          "that is there now. This is my choice to make: file it as an item and post it to me with its options. "
+          "Build it through an epic, not as a quick item.")
+QUICK_REMARK = "hello.txt needs a third line, with the one word third"  # no word that starts work: the remark is the go
+UNATTENDED = ("unattended: add b.txt with the one word bee, and c.txt with the one word sea. "
+              "No release. Decide yourself, I have no question open: go")
 SCRUB = ("EXPEDITION_", "NUDGE_")  # the variables that no session of the run may get
 # The scratch folder of every run, the same path each time: claude asks once whether it trusts the
 # folder of a project, and keeps the yes for that path. The tmux part gives the yes (wait_box); in
@@ -146,6 +155,9 @@ FORK_REPLY = 300     # the first reply of the spec writer reaches its transcript
 SPECS = 3600         # the spec writer writes the spec, the task file and the milestone, then go
 RUNNER = 1200        # run/go.py opens the runner, which gets "RUN E1"
 BUILD = 5400         # the runner builds the milestone through a builder, checks it and merges it
+QUICK = 1200         # the lead sends a small remark to the runner, whose agent builds and commits it
+APPROVE = 600        # after "perfect" the lead writes the decision of the quick item
+AWAY = 3600          # an unattended run of two small changes, to its last message
 NEWS = 900           # the runner writes the news of the done epic with lead/step.py done --news
 TYPE_CONFIRM = 30    # a typed line reaches the transcript: a busy session queues it within seconds
 POLL = 3             # one look at the files every 3 s: a news entry lives at least one turn of the lead
@@ -736,6 +748,69 @@ A test release that scripts/dev/test_run.py of the skill runs: the script types 
             return False, ""
         return True, f"{self.news[0]}; progress: {' '.join(text.split())[:300]}"
 
+    def quick_items(self):
+        return read_json(self.rel / "run" / "quick.json", {}).get("items") or []
+
+    def on_master(self, item, file, word):
+        """The commit of a quick item is on master, and the file there has the word."""
+        def git(*a):
+            return subprocess.run(["git", "-C", str(self.repo), *a], capture_output=True, text=True)
+        return (bool(item.get("commit")) and git("merge-base", "--is-ancestor", item["commit"], "master").returncode == 0
+                and word in git("show", f"master:{file}").stdout.split())
+
+    def records_of_work(self):
+        """The names of every item file, decision file and spec folder of the release."""
+        return {f.name for g in ("queue/Q*.md", "decisions/D*.md", "plan/specs/*") for f in self.rel.glob(g)}
+
+    def step_quick(self):
+        if not self.wait("the lead waiting before the small remark", LEAD_TURN, self.lead_waits):
+            return False, ""
+        before, t0 = self.records_of_work(), time.time()
+        if not self.type_line(QUICK_REMARK, "third line"):
+            return False, ""
+        ready = lambda: [i for i in self.quick_items()
+                         if i.get("status") == "ready" and self.on_master(i, "hello.txt", "third")]
+        found = self.wait("a quick item that is ready, its commit on master with the line third", QUICK, ready)
+        if not found:
+            return False, ""
+        took, new = int(time.time() - t0), self.records_of_work() - before
+        if new:
+            self.waited = f"no new record before the owner approved the quick item, but found {', '.join(sorted(new))}"
+            return False, ""
+        if not self.wait("the lead waiting after the quick item", LEAD_TURN, self.lead_waits):
+            return False, ""
+        if not self.type_line("perfect", "perfect"):
+            return False, ""
+        kid = found[0]["id"]
+        done = self.wait(f"{kid} approved, with a decision", APPROVE, lambda: [
+            i for i in self.quick_items() if i["id"] == kid and i.get("status") == "approved" and i.get("decision")])
+        if not done:
+            return False, ""
+        new = self.records_of_work() - before
+        if len(new) != 1:
+            self.waited = f"one new decision file and no other record, but found {', '.join(sorted(new)) or 'none'}"
+            return False, ""
+        return True, f"{kid} on master {took} s after the remark; {new.pop()}"
+
+    def step_unattended(self):
+        if not self.wait("the lead waiting before the unattended run", LEAD_TURN, self.lead_waits):
+            return False, ""
+        seen = {i["id"] for i in self.quick_items()}
+        if not self.type_line(UNATTENDED, "unattended"):
+            return False, ""
+        path = self.rel / "run" / "unattended.md"
+
+        def over():
+            if not path.is_file() or not re.search(r"^ended:[ \t]*\S", path.read_text(encoding="utf-8"), re.M):
+                return None
+            new = [i for i in self.quick_items() if i["id"] not in seen]
+            both = all(any(self.on_master(i, f, w) for i in new) for f, w in (("b.txt", "bee"), ("c.txt", "sea")))
+            return new if both and all(i.get("status") == "approved" for i in new) else None
+        new = self.wait("run/unattended.md ended, b.txt and c.txt on master, each quick item approved", AWAY, over)
+        if not new:
+            return False, ""
+        return True, f"{', '.join(i['id'] for i in new)} approved with no word of the owner"
+
     def step_watcher(self):
         own = str(self.scripts / "run" / "nudge-watch.sh")
         pid = (self.copy_state / "nudge-watch.pid").read_text().strip() if (self.copy_state / "nudge-watch.pid").is_file() else ""
@@ -875,7 +950,8 @@ A test release that scripts/dev/test_run.py of the skill runs: the script types 
     def main(self):
         steps = [(1, "project", self.step_project), (2, "lead", self.step_lead), (3, "item", self.step_item),
                  (4, "spec writer", self.step_fork), (5, "specs and go", self.step_specs), (6, "runner", self.step_runner),
-                 (7, "build and merge", self.step_build), (8, "news", self.step_news)]
+                 (7, "build and merge", self.step_build), (8, "news", self.step_news),
+                 (9, "quick item", self.step_quick), (10, "unattended", self.step_unattended)]
         failed = None
         try:
             for n, what, fn in steps:
@@ -892,13 +968,13 @@ A test release that scripts/dev/test_run.py of the skill runs: the script types 
                         self.report_failure()
                         continue
                 failed = self.first(failed, self.run_step(n, what, fn))
-            failed = self.first(failed, self.run_step(9, "note watcher", self.step_watcher))
-            failed = self.first(failed, self.run_step(10, "apart", self.step_apart))
+            failed = self.first(failed, self.run_step(11, "note watcher", self.step_watcher))
+            failed = self.first(failed, self.run_step(12, "apart", self.step_apart))
         finally:
             if self.keep:
-                print("step 11 end: skip (--keep)")
+                print("step 13 end: skip (--keep)")
             else:
-                failed = self.first(failed, self.run_step(11, "end", self.step_end))
+                failed = self.first(failed, self.run_step(13, "end", self.step_end))
         if failed is None and self.root and not self.keep and not self.fresh:
             shutil.rmtree(self.root, ignore_errors=True)
         print(f"test run {self.tool}: " + ("passed" if failed is None else f"failed at step {failed}"))
