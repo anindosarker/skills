@@ -171,5 +171,50 @@
       "Writes no file, runs no plan script, creates no release folder, asks no First run question and runs no `run/name.py`",
       "Ends its message with no Waits for you list"
     ]
+  },
+  {
+    "skills": ["expedition"],
+    "query": "A lead on a release with a live runner that builds an epic. The owner types: \"the export icon is too big\"",
+    "expected_behavior": [
+      "Treats the remark as the go: posts no queue item, writes no decision, spec, milestone or task file, and asks no question",
+      "Runs `run/quick.py <release> add` and types `QUICK K<n>: ...` into the runner with `run/runner.sh send --confirm`",
+      "Does not edit the code itself and does not stop or hold the epic",
+      "Tells the owner in one line what is built"
+    ]
+  },
+  {
+    "skills": ["expedition"],
+    "query": "Same lead. The owner types: \"The graph is cut off in the sidebar. Is it expected or should we fix it?\"",
+    "expected_behavior": [
+      "Answers the question in chat and starts nothing: no `run/quick.py add`, no line to the runner",
+      "After the owner's \"fix it\", sends it as a quick item with no other question"
+    ]
+  },
+  {
+    "skills": ["expedition"],
+    "query": "Same lead. The runner sends `QUICK K4 bigger: it needs a new column in the database`.",
+    "expected_behavior": [
+      "Tells the owner in one line that K4 is bigger than it looked, and why",
+      "Does not move it to an epic, record a decision or build it before the owner's word",
+      "Goes on with the other items"
+    ]
+  },
+  {
+    "skills": ["expedition"],
+    "query": "A lead with two posted items, one ready decision of the owner and a small remark open. The owner types: \"unattended, quick iterate. decide yourself pls\"",
+    "expected_behavior": [
+      "Reads `reference/playbooks/unattended.md` and sends one message: the work with the way of each item, the questions only the owner can answer, and that it stops before a release",
+      "With no open question, starts in the same turn and does not wait because of the release line",
+      "Writes `run/unattended.md` from the template and types the `RULES: run/unattended.md` line into the runner",
+      "Decides the two items itself with `--decider lead`, posts none, and composes the owner's ready decision without waiting for `compose`"
+    ]
+  },
+  {
+    "skills": ["expedition"],
+    "query": "A lead in an unattended run with `Release: yes`. Every item has merged; a usage reading of the site is due tomorrow morning.",
+    "expected_behavior": [
+      "Releases now: the reading is no line of the list of what stops an item",
+      "Ends the run with one message: Done, Decided for you, Waits for you, and fills `ended:` in `run/unattended.md`"
+    ]
   }
 ]

@@ -23,6 +23,8 @@
 ├── plan/epics/E<n>.md     ← one per epic, started by epics/new.py: front matter starts (and go: given, optional), no status line, the Ownership table (the one copy of its decisions and specs), Notes only when the specs cannot hold something, acked by the runner
 ├── run/trackers/NN-<slug>-tracker.md ← one per milestone: branch, check lines, staged attention items, notes; no status
 ├── run/handoffs/          ← write-handoff output
+├── run/quick.json         ← the quick items, small changes with no queue item and no epic; written by run/quick.py only; committed
+├── run/unattended.md      ← from templates/unattended.md, written by the lead: the limits, the work, what was decided and what waits, of the last unattended run; the run is on while its `ended:` line is empty
 ├── status/index.html       ← the dashboard page, generated like everything under status/ (never edited by hand), a render, git-ignored, never committed: a copy of board/dashboard.html, made by plan/new_release.py and kept current by sprints/swimlanes.py
 ├── status/src/             ← the dashboard page's scripts and style, copies of board/src/ (core.js, parts.js, views.js, style.css); git-ignored
 ├── status/data/status.json ← the status file: the store of the statuses that last (epic, spec, milestone, task), with the sprint of each milestone, and the data of the dashboard page; written by status/status.py and sprints/mark.py only; committed; it does not change from the launch of a milestone to its merge

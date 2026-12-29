@@ -155,7 +155,7 @@ before the Waits for you list (before the roll over line), and remove the entrie
 printed: an entry is printed one time. news prints the entries the same way and removes them;
 with none it prints "News: none". news --add "<text>" (D54) stores one entry of its own, each line
 of each --add a line of it ({"time", "lines"}, no "epic"), prints "News stored: <path>", and prints
-and removes no news: the runner of a quick iteration stores a look this way (the playbook). handoff prints no news and removes none: the fresh lead gets it
+and removes no news: a runner whose process file says that a look is news stores a look this way. handoff prints no news and removes none: the fresh lead gets it
 from start. done without --news stores nothing.
 
 --full (post, record, compose, go, done) prints the output as before D54: the id and the path on

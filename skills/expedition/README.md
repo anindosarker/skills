@@ -88,6 +88,8 @@ For every word you can type, see Commands.
 | `A` or `B` | The letter of the `Say:` block under a queue item. With several options, give the number too: `2, A`. |
 | `record it` | The lead writes the decision. |
 | `iterate` | The lead writes the decision and starts the work at once. |
+| `quick iterate` | A small change, built in minutes on your branch. You look, then the decision is written. |
+| `unattended` | You are away. The lead asks what it needs in one message, then finishes all the work and decides by itself. |
 | `later` | The queue item is parked. |
 | `drop it` | The queue item is closed with no decision. |
 | `restate` | The lead posts the whole queue item again, with every change from the talk. |
@@ -97,6 +99,10 @@ For every word you can type, see Commands.
 | `hold D12` | Decision 12 waits until you say so. |
 | `progress` | The status of every epic, in a few lines. |
 | `roll over` | The session is full: a fresh session continues from a handoff note. |
+
+A small change needs no word. Say "the export icon is too big" and it is built at once, also while an epic builds. If it turns out bigger, the lead tells you and waits for your word.
+
+An unattended run stops before a release, unless you allow it: `unattended, release when done`. It ends with one message: what is done, what was decided for you, what waits for you.
 
 Any other reply is discussion. A question, a comment or "makes sense" changes nothing: the lead answers and writes no decision.
 

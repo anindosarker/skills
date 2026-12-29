@@ -14,7 +14,7 @@ printed: never make two calls for one message.
 The rows are built at each call by lib/dashboard.py build from the plan files and the status
 file, so the list is never older than the files (status/data/dashboard.json is not read). One
 entry per row that waits, in this order: epics, decisions, tasks, milestones, queue items; inside
-a kind in the order of the numbers. Each entry has a short form, the text of its "new:" line and
+a kind in the order of the numbers; the quick items (run/quick.py) come after them. Each entry has a short form, the text of its "new:" line and
 of a push message:
 - epic, blocked, turn you (planned, waits for delegate): "E3 planned: delegate"
 - decision, ready, turn you (the owner made it): "D14 ready: compose"; ready with a hold that is
@@ -24,6 +24,8 @@ of a push message:
 - milestone, turn you, and none of its tasks has an entry: "<label>: <the reason>", without a
   leading "owner: "
 - queue item, turn you: "Q18: record it"
+- quick item of run/quick.py that the owner asked for: ready, "K3: your look"; stopped because it is
+  bigger than it looked, "K3 bigger: move it, or keep it quick"
 - a decision held (a hold that is not over, lib/decisions.py hold_state) and to-do or blocked:
   no entry; its id is in the last line, "Held: D9, D14", in the order of the numbers.
 
@@ -39,6 +41,8 @@ no link. After the id comes only the answer that is expected:
 - milestone: "- [<label>](<url>): <the reason>", the tracker run/trackers/<milestone>-tracker.md
 - queue item: "- [Q18](<url>): <answer>", the item file; <answer> from the numbered options
   under "## Options:": none or one "record it", two "1 or 2", more "1, 2 or 3"
+- quick item: "- K3, your look: <the change> (<where>)", or "- K3 is bigger than it looked, <why>:
+  move it, or keep it quick"; no link, it has no file of its own
 - held: "- Held: [D9](<url>), [D14](<url>)", each decision file.
 No entry and nothing held: nothing is printed.
 
@@ -50,7 +54,7 @@ this call. A held decision is never a "new:" line.
 
 The keys: status/data/waits.json (a render, git-ignored by the status/data/* line of .gitignore)
 holds {"keys": [...]}, the keys of the entries the last call printed: "E3 planned", "D14 ready",
-"D14 hold over", "05-04 look", "<label> owner" for a milestone, "Q18". An entry that is no longer
+"D14 hold over", "05-04 look", "<label> owner" for a milestone, "Q18", "K3 look <commit>", "K3 bigger". An entry that is no longer
 in the list loses its key, so a thing that waits a second time is new again. "Held:" has no key.
 The file is read back after the write.
 
@@ -160,6 +164,22 @@ def entries(folder, data, rows):
     return out, held
 
 
+def quick_entries(folder):
+    """The entries of the quick items the owner asked for (run/quick.py): the ones to look at, and
+    the ones that wait for his word because they are bigger than they looked."""
+    out = []
+    for i in C.load("run/quick").load(folder):
+        if i["decider"] != "you":
+            continue
+        if i["status"] == "ready":
+            out.append(("quick", i["id"], f"{i['id']}: your look", f"{i['id']} look {i['commit']}",
+                        f"- {i['id']}, your look: {i['text']} ({i['where']})"))
+        elif i["status"] == "waits" and i.get("bigger"):
+            out.append(("quick", i["id"], f"{i['id']} bigger: move it, or keep it quick", f"{i['id']} bigger",
+                        f"- {i['id']} is bigger than it looked, {i['why']}: move it, or keep it quick"))
+    return out
+
+
 def left_out(entry, skip, label):
     """True when --skip names the entry's row, by its id or its label (label: {row id: label})."""
     return skip is not None and skip in (entry[1], label.get(entry[1]))
@@ -220,6 +240,7 @@ def main():
     data = st.stored(st.load(folder))
     built = dash.build(folder)
     found, held = entries(folder, data, built["rows"])
+    found += quick_entries(folder)
     if a.held:
         for line in held_block(held):
             print(line)

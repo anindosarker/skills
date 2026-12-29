@@ -169,10 +169,11 @@ Waits for you:
 - [05-toast-timer](file:///…/run/trackers/05-toast-timer-tracker.md): <the reason>
 - [Q18](file:///…/queue/Q18-….md): 1, 2 or 3
 - [Q19](file:///…/queue/Q19-….md): record it
+- K3, your look: The export icon is too big (http://localhost:3000/reports)
 - Held: [D9](file:///…/decisions/D9-….md), [D16](file:///…/decisions/D16-….md)
 ```
 
-- The first line is `Waits for you:`, then one line per row that waits: epics, decisions, tasks, milestones, queue items, and inside a kind in the order of the numbers. The `Held:` line is the last.
+- The first line is `Waits for you:`, then one line per row that waits: epics, decisions, tasks, milestones, queue items, quick items, and inside a kind in the order of the numbers. The `Held:` line is the last.
 - The id of each line is a link that opens its file: `<url>` is the absolute path of the file as a `file://` address, so a space in a path is `%20`. A row whose file is not found gets its id with no link. After the id comes only the answer that is expected; no title is in the list.
 
   | Row | Line | The link opens |
@@ -183,6 +184,8 @@ Waits for you:
   | task, turn `you` (waits for the owner's look) | `- [05-04](<url>), your look: <text>` | the task file |
   | milestone, turn `you`, and none of its tasks has a line | `- [<label>](<url>): <the reason>`, without a leading `owner: ` | the tracker of the milestone |
   | queue item, turn `you` (its options are written, it waits for the owner's word) | `- [Q18](<url>): <answer>` | the item file |
+  | quick item the owner asked for, `ready` | `- K3, your look: <the change> (<where>)` | no link: it has no file |
+  | quick item, stopped with `--bigger` | `- K3 is bigger than it looked, <why>: move it, or keep it quick` | no link |
   | held decisions | `- Held: [D9](<url>), [D16](<url>)`, the last line | each decision file |
 
 - The answer of a queue item comes from the numbered options under `## Options:` of its item file: one option, or none, `record it`; two options `1 or 2`; three or more, the numbers joined by `, ` and the last one by ` or `, for example `1, 2 or 3`.

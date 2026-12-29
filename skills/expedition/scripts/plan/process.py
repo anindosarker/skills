@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Print the release's process.md, for the skill to load at invocation. Read-only.
+"""Print the release's process.md, for the skill to load at invocation, then the unattended run and
+the open quick items when there are any. Read-only.
 
 Usage: python3 -I plan/process.py [words...]
 
@@ -8,7 +9,10 @@ words discuss, plan, run, triage) are ignored. With no release name, the highest
 release folder that holds a process.md. The repository root and the owner come from
 lib/common.py (the cwd or one level below it, as for every script).
 
-Prints a header line with the absolute path of the file, then the file in full. Nothing found:
+Prints a header line with the absolute path of the file, then the file in full. After it, when
+run/unattended.md of the release has an empty "ended:" line: a header line and that file, because
+the session must know after a roll over or a compaction that the owner is away. Then the open items
+of run/quick.json, one line each. A part that cannot be read gives one line. Nothing found:
 one line naming the folder searched. Always exits 0 and never prints a traceback, so a failure
 never breaks the skill load.
 """
@@ -58,6 +62,24 @@ def find(words):
     return (found[-1] if found else None), searched
 
 
+def now(folder):
+    """The text on the unattended run and the open quick items of a release folder, or ""."""
+    out = []
+    C = load_common()
+    path = folder / "run" / "unattended.md"
+    if path.is_file():
+        text = path.read_text(encoding="utf-8")
+        if re.search(r"^ended:[ \t]*$", text, re.M):
+            out += ["", f"UNATTENDED RUN, the owner is away: {path.resolve()}", text.rstrip()]
+    if (folder / "run" / "quick.json").is_file():
+        with contextlib.redirect_stderr(io.StringIO()):
+            quick = C.load("run/quick")
+            lines = [quick.line(i) for i in quick.load(folder) if i["status"] in quick.OPEN]
+        if lines:
+            out += ["", "Open quick items (run/quick.py):", *lines]
+    return "\n".join(out)
+
+
 def main():
     try:
         path, searched = find(sys.argv[1:])
@@ -66,6 +88,12 @@ def main():
             return
         print(f"process.md: {path.resolve()}")
         sys.stdout.write(path.read_text(encoding="utf-8"))
+        try:
+            text = now(path.parent)
+        except BaseException as e:  # the process file is printed: say what is missing after it
+            text = f"\nUnattended run and quick items not read ({type(e).__name__}): look in {path.parent}/run"
+        if text:
+            print(text)
     except BaseException as e:  # never break the skill load
         print(f"No process.md found; searched from {Path.cwd()} ({type(e).__name__}: {e})")
 

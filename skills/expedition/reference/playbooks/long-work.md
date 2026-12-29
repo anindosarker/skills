@@ -10,7 +10,7 @@ Default. The skill as it is. For long running work.
 
 ## Does not fit
 
-- Short feedback on existing things, built at once: [quick iteration](quick-iteration.md).
+- A small change: [quick iteration](quick-iteration.md).
 
 ## How
 
@@ -28,4 +28,4 @@ Nothing to add.
 
 ## Stop
 
-Never. Quick iteration goes on for one area, beside it.
+Never. Quick items land beside it, and [unattended](unattended.md) goes with it.

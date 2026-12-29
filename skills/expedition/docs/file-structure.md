@@ -7,10 +7,10 @@ expedition/
   SKILL.md  README.md  CHANGELOG.md  evals.json
   docs/         5: architecture, file-structure, statuses, dashboard, upgrading
   reference/    15: discuss, item-writing, plan, planning-guidelines, run, tick, triage, files, formats, scripts, first-run, migrate, playbooks, transport, learn
-                playbooks/ (2): long-work, quick-iteration
+                playbooks/ (3): long-work, quick-iteration, unattended
                 transport/ (2): tmux, orca
-  templates/    14: plan, spec, task, epic, epic-messages, queue-item, queue-list, decision, decisions-list,
-                process, tracker, runner-brief, runner-settings.json, workflow.js
+  templates/    15: plan, spec, task, epic, epic-messages, queue-item, queue-list, decision, decisions-list,
+                process, tracker, unattended, runner-brief, runner-settings.json, workflow.js
   board/        6: README.md, dashboard.html, src/ (core.js, parts.js, views.js, style.css)
   example/      31: README.md, epic-messages.md, v1.0.x/owner/ (29)
   scripts/
@@ -21,7 +21,7 @@ expedition/
     epics/      4: new, overlap, table, tag
     sprints/    6: check, refresh, grid, mark, swimlanes, sync_epic_sprints
     status/     6: status, sync, report, progress, waits, tokens
-    run/        7: runner.sh, go, name, nudge-watch.sh, guard, check, runs
+    run/        8: runner.sh, go, name, nudge-watch.sh, guard, check, runs, quick
                 transport/ (2): pick.sh, pick.py; tmux/ (2): steps.sh, steps.py; orca/ (3): steps.sh, steps.py, orca_term.py
     lead/       1: step
     dev/        2: test_skill, test_run
@@ -47,6 +47,8 @@ expedition/
   plan/specs/NN-<slug>/   one spec, with its task files in tasks/
   run/trackers/           the run notes of each milestone
   run/handoffs/           notes for the next session
+  run/quick.json          the small changes: what was asked, the commit, and your answer
+  run/unattended.md       the last unattended run: your limits, what was decided for you, what waits for you
   status/data/status.json the status of everything, and the sprint of each milestone
   status/data/runs.json   the live state of each build (its step, the statuses of its tasks, the id of its merge commit); not in git
   status/index.html       the dashboard page, generated
