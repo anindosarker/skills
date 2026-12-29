@@ -6,9 +6,11 @@ Usage:
       Prints JSON: the root name, whether it is a git repo, whether it has a
       remote, the repos inside it and the project repos named in CLAUDE.md.
 
-  setup_root.py apply [--repo NAME ...] [--plans root|repo] [--plans-repo NAME]
+  setup_root.py apply [--repo NAME ...] [--init] [--plans root|repo] [--plans-repo NAME]
       --repo        a project repo (a subfolder with its own .git). Repeat for
                     several. Not needed on a rerun: read from CLAUDE.md.
+      --init        create each --repo that is missing as an empty git repo
+                    (branch main, one empty init commit, no remote).
       --plans       root: plans in <root>/.ai/plans/.
                     repo: plans in <repo>/.ai/plans/.
                     Not needed on a rerun.
@@ -148,8 +150,23 @@ def apply(root, args):
     if not repos:
         fail(f"no project repo given. Repos found: {', '.join(found) or 'none'}. Pass --repo NAME.")
     missing = [r for r in repos if r not in found]
-    if missing:
-        fail(f"not a repo in this folder: {', '.join(missing)}. Repos found: {', '.join(found) or 'none'}.")
+    if args.init and not args.repo:
+        fail("--init needs --repo NAME.")
+    if args.init:
+        for r in missing:
+            if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9._-]*", r) or r in SKIP_DIRS or r.endswith(".worktrees"):
+                fail(f"not a usable repo name: {r}")
+            if (root / r).exists():
+                fail(f"{r} exists but is not a git repo. Ask the user before running git init in it.")
+        for r in missing:
+            git(root, "init", "-q", "-b", "main", r)
+            git(root / r, "commit", "-q", "--allow-empty", "-m", "chore: init")
+            print(f"created {r}/ (empty git repo, init commit)")
+    elif missing and args.repo:
+        fail(f"not a repo in this folder: {', '.join(missing)}. Repos found: {', '.join(found) or 'none'}. Pass --init to create it.")
+    else:
+        for r in missing:  # named in CLAUDE.md, e.g. the root was moved to a new machine
+            print(f"missing {r}/ (named in CLAUDE.md, clone it under this name)")
     refs = [r for r in found if r not in repos]
 
     plans = args.plans
@@ -201,6 +218,8 @@ def apply(root, args):
             (ai / ".gitkeep").touch()
             print("created .ai/.gitkeep")
             changed.append(".ai")
+    elif plans == "repo" and not (root / plans_repo).exists():
+        print(f"skipped {plans_repo}/.ai/plans/ (repo is missing)")
     elif plans == "repo" and not (root / plans_repo / ".ai").exists():
         (root / plans_repo / ".ai" / "plans").mkdir(parents=True)
         print(f"created {plans_repo}/.ai/plans/ (not committed to {plans_repo})")
@@ -225,6 +244,7 @@ def main():
     sub.add_parser("scan")
     a = sub.add_parser("apply")
     a.add_argument("--repo", action="append")
+    a.add_argument("--init", action="store_true")
     a.add_argument("--plans", choices=["root", "repo"])
     a.add_argument("--plans-repo")
     args = p.parse_args()

@@ -10,14 +10,14 @@ A root folder holds one project repo and everything around it. The user creates 
 
 ## Steps
 
-1. Arguments: `$ARGUMENTS`. A git URL: run `git clone <url>` in the current folder.
+1. Arguments: `$ARGUMENTS`. A git URL: run `git clone <url>` in the current folder. If `CLAUDE.md` already names a project repo that is not there yet, clone into that name: `git clone <url> <name>`.
 2. Run `python3 ${CLAUDE_SKILL_DIR}/scripts/setup_root.py scan`. It prints JSON: `repos` (each with `has_ai`), `configured_repos`, `root_has_remote`.
 3. Decide:
    - `root_has_remote` true: stop. Tell the user this folder is a project repo, not a root, and to run the skill in the folder around it.
    - `configured_repos` not empty: the root is set up. Run `apply` with no flags. It adds new repos to `.gitignore` as reference repos.
    - One repo, `has_ai` true: run `apply --repo <name> --plans repo`.
    - One repo, `has_ai` false: ask one question, "Plans in the root or in the repo?". Then run `apply --repo <name> --plans root` or `--plans repo`.
-   - No repo: ask for the git URL of the project repo. Then go to step 1.
+   - No repo: normal for a new project. Do not ask for a URL or a name. Take the project name from the user's message; if there is none, use the root folder name in kebab-case without a trailing `-root` (`My App-Root` becomes `my-app`). Run `apply --repo <name> --init --plans root` (`--plans repo` if the user asked for it). It creates the project repo as an empty git repo with an init commit, which the user publishes later. Say in the reply which name was used.
    - Anything else (several repos, a back end and a front end): ask the user which repos are the project and where the plans go. Then run `apply` with one `--repo` per project repo, `--plans`, and `--plans-repo <name>` when the plans go in one of several repos. Every repo not passed with `--repo` is a reference repo: `.gitignore` only.
 4. `apply` is `python3 ${CLAUDE_SKILL_DIR}/scripts/setup_root.py apply ...`. Run it exactly; do none of its work by hand. It never overwrites a file, and it commits the root files to the root repo.
 5. Output ends in `OK`: reply with the list of created files and the commit line. Output ends in `ERROR: <reason>`: fix what the reason says, or ask the user, then run it again.
