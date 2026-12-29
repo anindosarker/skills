@@ -24,8 +24,8 @@ of a push message:
 - milestone, turn you, and none of its tasks has an entry: "<label>: <the reason>", without a
   leading "owner: "
 - queue item, turn you: "Q18: record it"
-- quick item of run/quick.py that the owner asked for: ready, "K3: your look"; stopped because it is
-  bigger than it looked, "K3 bigger: move it, or keep it quick"
+- quick item of run/quick.py: ready and asked for by the owner, "K3: your look"; stopped because it is
+  bigger than it looked, also one of the lead, "K3 bigger: move it, or keep it quick"
 - a decision held (a hold that is not over, lib/decisions.py hold_state) and to-do or blocked:
   no entry; its id is in the last line, "Held: D9, D14", in the order of the numbers.
 
@@ -165,13 +165,11 @@ def entries(folder, data, rows):
 
 
 def quick_entries(folder):
-    """The entries of the quick items the owner asked for (run/quick.py): the ones to look at, and
-    the ones that wait for his word because they are bigger than they looked."""
+    """The entries of the quick items (run/quick.py): the ones the owner asked for and has to look
+    at, and every one that waits for his word because it is bigger than it looked."""
     out = []
     for i in C.load("run/quick").load(folder):
-        if i["decider"] != "you":
-            continue
-        if i["status"] == "ready":
+        if i["status"] == "ready" and i["decider"] == "you":
             out.append(("quick", i["id"], f"{i['id']}: your look", f"{i['id']} look {i['commit']}",
                         f"- {i['id']}, your look: {i['text']} ({i['where']})"))
         elif i["status"] == "waits" and i.get("bigger"):

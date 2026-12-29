@@ -72,9 +72,12 @@ def now(folder):
         if re.search(r"^ended:[ \t]*$", text, re.M):
             out += ["", f"UNATTENDED RUN, the owner is away: {path.resolve()}", text.rstrip()]
     if (folder / "run" / "quick.json").is_file():
-        with contextlib.redirect_stderr(io.StringIO()):
-            quick = C.load("run/quick")
-            lines = [quick.line(i) for i in quick.load(folder) if i["status"] in quick.OPEN]
+        try:
+            with contextlib.redirect_stderr(io.StringIO()):
+                quick = C.load("run/quick")
+                lines = [quick.line(i) for i in quick.load(folder) if i["status"] in quick.OPEN]
+        except BaseException as e:  # the text above stays: the owner is away
+            lines = [f"not read ({type(e).__name__}): look in {folder}/run/quick.json"]
         if lines:
             out += ["", "Open quick items (run/quick.py):", *lines]
     return "\n".join(out)

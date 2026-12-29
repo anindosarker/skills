@@ -20,12 +20,12 @@ dropped. "open" is every item that is building, ready or waits.
 
 add: a new item, "building"; prints its id. --decision: the decision that is recorded for it
 already (an item of the queue); approve then writes no second one. --decider lead: a fault the lead
-found itself, which is no entry of the Waits for you list.
+found itself, which waits for no look of the owner.
 ready: the commit that holds the change, and where to look. A second round overwrites both.
 wait: the item stops, with the reason. --bigger: it needs the owner's word (move it to an epic, or
 keep it quick), so status/waits.py lists it.
 go: "building" again, after a wait or for one more round.
-approve: writes one decision (queue/item.py D) when the item has none, closes it as done
+approve: a ready item only. It writes one decision (queue/item.py D) when the item has none, closes it as done
 (decisions/close.py), then sets "approved". Without a decision it needs --title. A call that stopped
 after the decision was written goes on with that decision.
 drop: "dropped". It changes no code: the agent takes the commits back.
@@ -216,6 +216,8 @@ def main():
             elif a.verb == "drop":
                 item["status"] = "dropped"
             else:
+                if item["status"] != "ready":
+                    C.die(f"{item['id']} is {item['status']}, not ready: approve comes after its ready call")
                 approve(a, folder, items, item)
             if item["status"] != "waits":
                 item.pop("why", None)

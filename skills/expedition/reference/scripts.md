@@ -255,7 +255,7 @@ The steps on a window of `run/runner.sh`, `run/nudge-watch.sh` and `run/name.py`
   | `ready K<n> --commit <sha> --where "<page, screen or file>"` | committed, waits for the owner's look |
   | `wait K<n> "<why>" [--bigger]` | stopped; with `--bigger` it is in the Waits for you list |
   | `go K<n>` | `building` again |
-  | `approve K<n> [--title "<title>"] [--bullet "<text>"] [--decider you\|lead]` | writes one decision and closes it as done (`queue/item.py D`, `decisions/close.py`); an item with a decision takes no title |
+  | `approve K<n> [--title "<title>"] [--bullet "<text>"] [--decider you\|lead]` | a `ready` item only: writes one decision and closes it as done (`queue/item.py D`, `decisions/close.py`); an item with a decision takes no title |
   | `drop K<n>` | `dropped`; changes no code |
   | `list [open\|building\|ready\|waits\|approved\|dropped\|all]` | one line for each item, or `none` |
 - The store: `run/quick.json` of the release folder, which git follows. No commit of its own.

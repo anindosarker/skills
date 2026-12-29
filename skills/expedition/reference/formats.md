@@ -39,7 +39,7 @@ The decisions (`decisions.md` and the decision files in `decisions/`), the queue
 
 ## queue.md
 
-One file per release, in the release folder root, template [../templates/queue-list.md](../templates/queue-list.md), filled in [../example/v1.0.x/owner/queue.md](../example/v1.0.x/owner/queue.md): the list of every item filed in the release, one line per item file. Every owner remark, and every other item that passes the bar at filing (Item file), is filed in the turn it is raised.
+One file per release, in the release folder root, template [../templates/queue-list.md](../templates/queue-list.md), filled in [../example/v1.0.x/owner/queue.md](../example/v1.0.x/owner/queue.md): the list of every item filed in the release, one line per item file. Every owner remark that is not a quick item, and every other item that passes the bar at filing (Item file), is filed in the turn it is raised.
 
 ```md
 # Queue, <release>
