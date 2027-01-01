@@ -146,7 +146,7 @@ function boardHtml(cols) {
   return `<div class="kb qkb dkb${L.sub ? "" : " nosub"}">${cols.map((c) => { const w = L.widths[c.id];
     return `<section class="kb-col${c.cls || ""}" data-dcol="${esc(c.id)}"${w ? ` style="flex:0 0 ${w}px"` : ""}><div class="kb-head${c.headCls ? " " + c.headCls : ""}" draggable="true" data-dhead="${esc(c.id)}" title="Drag to move the column">${c.head}</div>
     <span class="dcol-rs" data-drs="${esc(c.id)}" title="Drag to resize; double-click to reset" aria-hidden="true"></span>
-    <div class="kb-list" data-sk="kb-${esc(state.view)}-${esc(c.id)}">${c.body || `<div class="empty" style="padding:16px">Nothing here</div>`}</div></section>`; }).join("")}</div>`;
+    <div class="kb-list" data-sk="kb-${esc(state.view)}-${esc(c.id)}">${c.body || `<div class="empty" style="padding:16px">${filtered() ? "Nothing matches the search or filter" : "Nothing here"}</div>`}</div></section>`; }).join("")}</div>`;
 }
 // ---- Shared list sections: every grouped list folds per group, state saved per view ----
 const foldedIn = (view = state.view) => state.lfold[view] || [];

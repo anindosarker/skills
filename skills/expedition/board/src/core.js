@@ -58,9 +58,19 @@ const SORTS = {
 };
 const defSorts = () => Object.fromEntries(Object.entries(SORTS).map(([v, o]) => [v, { ...o.def }]));
 const DEFAULTS = { view: "dash", status: [], qstatus: [], gfilter: [], kfilter: [], tfilter: [], lfold: {}, dlayout: null, smode: "list", splayout: null, qlayout: null, tlayout: null, qmode: "list", dmode: "board", q: "", more: [], sorts: defSorts(), arrows: true, crit: false, compact: true, zoom: 100, fill: true };
+// The search and the filters hide items, so they belong to one page in one tab (sessionStorage, by the path
+// of the page): a reload keeps them, a page opened again starts with every item. The other settings are in
+// localStorage, which one browser shares between the dashboards of every release (all file:// pages).
+const FILTERS = ["q", "status", "qstatus", "gfilter", "kfilter", "tfilter"];
+const FILTER_KEY = "dashboard-filter:" + location.pathname;
+const filtered = () => FILTERS.some((k) => state[k].length > 0);
 const state = { ...DEFAULTS, dlayout: defSpLayout(), splayout: defSpLayout(), qlayout: defSpLayout(), tlayout: defSpLayout(), sel: null, open: { c: new Set(), sp: new Set(), le: new Set(), lm: new Set() } };
 try {
   const ui = JSON.parse(localStorage.getItem("dashboard-ui") || "{}");
+  let own = {};
+  try { own = JSON.parse(sessionStorage.getItem(FILTER_KEY) || "{}"); } catch (e) {}
+  for (const k of FILTERS) { delete ui[k]; if (k in own) ui[k] = own[k]; } // an older page saved them in dashboard-ui
+  if (typeof ui.q !== "string") delete ui.q;
   for (const k of Object.keys(DEFAULTS)) if (k in ui) state[k] = ui[k];
   if (!VIEWS.includes(state.view)) state.view = DEFAULTS.view;
   state.status = Array.isArray(state.status) ? state.status.filter((s) => STATUSES.includes(s)) : [];
@@ -86,7 +96,8 @@ try {
   for (const k of Object.keys(state.open)) state.open[k] = new Set(op[k] || []);
 } catch (e) {}
 const save = () => { try {
-  const ui = {}; for (const k of Object.keys(DEFAULTS)) ui[k] = state[k];
+  const ui = {}; for (const k of Object.keys(DEFAULTS)) if (!FILTERS.includes(k)) ui[k] = state[k];
+  try { sessionStorage.setItem(FILTER_KEY, JSON.stringify(Object.fromEntries(FILTERS.map((k) => [k, state[k]])))); } catch (e) {}
   localStorage.setItem("dashboard-ui", JSON.stringify(ui));
   const op = {}; for (const k of Object.keys(state.open)) op[k] = [...state.open[k]];
   localStorage.setItem("taskboard-open", JSON.stringify(op));
