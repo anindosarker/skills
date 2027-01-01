@@ -18,7 +18,7 @@ import os
 import sys
 from pathlib import Path
 
-__all__ = ["inside", "caller_folder", "live_windows", "rename_caller", "snapshot", "working"]
+__all__ = ["inside", "caller_folder", "caller_screen", "live_windows", "rename_caller", "snapshot", "working"]
 
 _OT = []
 _HEALED = set()  # id of each snapshot that working() healed (see working)
@@ -53,12 +53,17 @@ def live_windows():
     return _ot().live()
 
 
-def rename_caller(name):
+def caller_screen():
+    return _ot().screen(os.environ.get("ORCA_TERMINAL_HANDLE", "")) or ""
+
+
+def rename_caller(name, typed=False):
     OT = _ot()
     pane = os.environ.get("ORCA_TERMINAL_HANDLE", "")
     if OT.show(pane) is None:
         die(f"no Orca terminal found for ORCA_TERMINAL_HANDLE='{pane}'; nothing typed. Type /rename {name} yourself")
-    if OT.orca("terminal", "send", "--terminal", pane, "--text", f"/rename {name}", "--enter") is None:
+    text = [] if typed else ["--text", f"/rename {name}"]
+    if OT.orca("terminal", "send", "--terminal", pane, *text, "--enter") is None:
         die(f"could not type into '{pane}': {OT.orca.last_error}; nothing typed. Type /rename {name} yourself")
     return pane, pane
 

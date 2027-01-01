@@ -8,7 +8,9 @@ tool:
                                the folder its session was started in, whatever folder its shell
                                is in now; "" outside tmux, or when the pane is not found
   live_windows()               every "<session>:<window id>" of the server
-  rename_caller(name)          type "/rename <name>" into the calling pane; (window, pane)
+  caller_screen()              the rendered screen of the calling pane, "" when it cannot be read
+  rename_caller(name, typed)   type "/rename <name>" into the calling pane; (window, pane). typed
+                               True: the line is in the input box already, only Enter goes in
   snapshot()                   the windows and panes of the server, two tmux calls in all
   working(snap, entry, registry)  the live page: the window of the entry exists and its pane (the
                                recorded one, else any pane of the window) runs a program that is
@@ -21,7 +23,7 @@ import subprocess
 import sys
 import time
 
-__all__ = ["inside", "caller_folder", "live_windows", "rename_caller", "snapshot", "working"]
+__all__ = ["inside", "caller_folder", "caller_screen", "live_windows", "rename_caller", "snapshot", "working"]
 
 SHELLS = {"zsh", "bash", "sh", "fish", "dash", "ksh", "tcsh"}
 
@@ -61,14 +63,19 @@ def live_windows():
     return tmux("list-windows", "-a", "-F", "#{session_name}:#{window_id}").stdout.split()
 
 
-def rename_caller(name):
+def caller_screen():
+    return tmux("capture-pane", "-p", "-t", os.environ.get("TMUX_PANE", "")).stdout
+
+
+def rename_caller(name, typed=False):
     pane = os.environ.get("TMUX_PANE", "")
     info = tmux("display-message", "-p", "-t", pane, "#{session_name}:#{window_id} #{pane_id}")
     if not pane or info.returncode or len(info.stdout.split()) != 2:
         die(f"no tmux pane found for TMUX_PANE='{pane}'; nothing typed. Type /rename {name} yourself")
     target, pane_id = info.stdout.split()
-    tmux("send-keys", "-t", pane_id, "-l", "--", f"/rename {name}", check=True)
-    time.sleep(0.3)  # tmux needs a moment to draw the typed text before Enter (as runner.sh type_into)
+    if not typed:
+        tmux("send-keys", "-t", pane_id, "-l", "--", f"/rename {name}", check=True)
+        time.sleep(0.3)  # tmux needs a moment to draw the typed text before Enter (as runner.sh type_into)
     tmux("send-keys", "-t", pane_id, "Enter", check=True)
     return target, pane_id
 

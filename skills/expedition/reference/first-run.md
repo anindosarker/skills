@@ -10,7 +10,7 @@ Only when the project has no `.ai/plans/` folder, in the repo or in the root, an
 - It asks the one thing that varies, `Plans inside the repo (default), or in the root?`, and ends with `Say "set up" to arrange it, or "keep" to stay as is.`
 - `set up`: the lead creates what is missing: the root `CLAUDE.md` from the template (an existing one is never overwritten: the lead shows the lines to add), the folder `<repo>.worktrees/`, and a local git repo in the root when there is none, with `<repo>/` and `<repo>.worktrees/` added to the root's `.git/info/exclude`. Then the release folder, and the layout bullets of `process.md` filled for the chosen tree.
 - `keep`: nothing is arranged; `process.md` is filled by hand.
-- The first release folder, run from the root after either word: `plan/new_release.py <release> --owner <owner> --root <repo>` for plans in the repo, `--root .` for plans in the root.
+- The first release folder, run from the root after either word: `plan/new_release.py <release> --owner <owner> --root <repo>` for plans in the repo, `--root .` for plans in the root. Right after it, in the same turn, the lead names its session: `run/name.py <release> lead --apply` ([SKILL.md](../SKILL.md), Names).
 - Nothing existing is moved or renamed, ever. A project whose worktrees or plans already sit elsewhere is told the difference and keeps them unless the owner moves them.
 
 ## Folder layouts

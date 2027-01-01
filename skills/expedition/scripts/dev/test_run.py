@@ -16,6 +16,7 @@ time limit, and prints one line "step <n> <what>: pass|fail|skip (<seconds> s)" 
   2 lead         a window with claude in the project; "/<name> discuss v9.9.x" typed; the
                  registry of the copy has the lead entry of that window, named <code>-9.9-L, or
                  the next number (-L2, -L3) when an earlier run left a lead entry (run/name.py)
+                 and the transcript of the lead has that name
   3 item         one remark typed (a second line "second" in hello.txt), then "iterate" once the
                  lead posted the item; an item file and a decision file with "decider: you". A fresh
                  install types the words of the README: "A", then "compose delegate"
@@ -569,6 +570,9 @@ A test release that scripts/dev/test_run.py of the skill runs: the script types 
         if not e:
             return False, ""
         self.lead_name = e["name"]
+        titled = lambda: self.size(self.lead_uuid) < 0 or any(r.get("customTitle") == e["name"] for r in self.records(self.lead_uuid))
+        if not self.wait(f"the name {e['name']} in the transcript of the lead: the typed /rename was lost", TYPE_CONFIRM, titled):
+            return False, ""
         return True, (f"lead {self.lead_name} in {self.lead_handle}, session {self.lead_uuid}"
                       + (f"; the lead entry of an earlier run: {old.get('name')} (session {old.get('session')})" if old else ""))
 

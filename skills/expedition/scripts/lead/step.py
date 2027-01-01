@@ -1192,6 +1192,35 @@ def lead_writers(rows, sid):
     return names
 
 
+# The verbs that only a lead calls (the runner calls done and news).
+LEAD_VERBS = ("post", "record", "compose", "go", "start")
+
+
+def name_lead(s):
+    """Name a lead session that has no name yet with run/name.py --apply, before the verb: on a
+    first run the lead forgets the call, or the line it types is lost. A session with a name, a
+    runner, and a session outside a window are left alone. A failure never stops the verb."""
+    sid = os.environ.get("CLAUDE_CODE_SESSION_ID", "").strip()
+    if os.environ.get("EXPEDITION_RUNNER") or not (os.environ.get("ORCA_TERMINAL_HANDLE") or os.environ.get("TMUX")):
+        return
+    S = C.load("lib/sessions")
+    t = S.transcript(sid)
+    if not t or S.name(t):
+        return
+    try:
+        r = subprocess.run([sys.executable, "-I", str(C.SCRIPTS / "run" / "name.py"), s.release, "lead", "--apply"],
+                           capture_output=True, text=True, timeout=NAME_BUDGET)
+        out = (r.stdout + r.stderr).strip()
+    except subprocess.TimeoutExpired:
+        out = "not renamed yet: run/name.py gave no answer in time; the next lead/step.py call tries again"
+    if out:
+        print(f"Session name: {out}")
+
+
+# run/name.py waits up to 9 seconds for the box and the name, then sends LEAD lines for up to 90.
+NAME_BUDGET = 110
+
+
 def start(s, a):
     hp = None
     if a.handoff:
@@ -1418,6 +1447,8 @@ def main():
     folder = C.release_folder(root, owner, a.release)
     s = Step(a.verb, a.release, root, folder, owner)
     s.parser = subs[a.verb]
+    if a.verb in LEAD_VERBS:
+        name_lead(s)
     VERBS[a.verb](s, a)
 
 

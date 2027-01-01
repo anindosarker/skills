@@ -28,13 +28,21 @@ Prints the default name of a session of the release:
 another session (a new lead session, not a roll over): "-L2" after "-L", "-L3" after "-L2".
 - Does nothing when the session's name already starts with "<code>-<release>-L" (a rolled-over
   lead keeps its number), and nothing when this command renamed the lead of the release in this
-  session before (the owner may have chosen another name since). One line says why; exit 0.
+  session before and the session has a name (the owner may have chosen another one since). A
+  session with no name is named again: the line of the call before was lost. One line says why;
+  exit 0.
 - Refuses in a session that is not a lead: when a registry entry that is not stopped holds
   CLAUDE_CODE_SESSION_ID (its "uuid") as a spec writer (kind "fork") or a runner, exit 1 with one
   line that names the entry and what to do; nothing typed, nothing written, no LEAD line sent. A
   spec writer is a copy of the lead session and may go on as a lead.
 - Not inside a window: prints the line "/rename <name>" for the owner to type; exit 0.
-- Inside a window: types "/rename <name>" into the calling pane, records the name as
+- Inside a window: the owner may be typing his next message while the lead works, and a line typed
+  into his text is lost and spoils it. So it types only into an empty input box, and waits up to
+  BOX_WAIT seconds for one. After the line it waits up to TITLE_WAIT seconds for the new name in
+  the transcript. A box with text, or no new name: one line "not renamed yet: ...", exit 0, and
+  nothing is recorded, so the next call tries again (lead/step.py makes it, by itself). A session
+  with no transcript cannot be checked: the line counts as typed.
+- Then it records the name as
   the lead of the release under registry key "lead" (as runner.sh records the lead: the entry
   "releases" -> "<release>" and the top-level fields, {"tmux", "pane", "session", "name", "cwd"},
   "cwd" the folder of the calling pane), and sends "LEAD <name>" with runner.sh send --confirm
@@ -263,6 +271,41 @@ def put_lead(data, release, entry):
     data["lead"] = lead
 
 
+# Seconds to wait for an empty input box, and for the name in the transcript after the line: the
+# name is there in under a second, also while a command of the session runs.
+BOX_WAIT = 5
+TITLE_WAIT = 4
+# What claude itself shows in an empty input box; the screen does not tell it from typed text.
+HINT_RE = re.compile(r'^(Try "|Press up to edit)')
+
+
+def box_text(screen):
+    """The text in the input box of claude: between the last two rule lines of the screen, without
+    the prompt sign. "" for an empty box, None when the screen shows no box."""
+    lines = screen.splitlines()
+    rules = [i for i, ln in enumerate(lines) if ln.strip().startswith("─")]
+    if len(rules) < 2:
+        return None
+    text = " ".join(" ".join(lines[rules[-2] + 1:rules[-1]]).replace("\xa0", " ").split())
+    text = text.removeprefix("❯").strip()
+    return "" if HINT_RE.match(text) else text
+
+
+def wait_for(seconds, cond):
+    """The first true result of cond within the seconds, else its last result."""
+    end = time.monotonic() + seconds
+    while True:
+        r = cond()
+        if r or time.monotonic() >= end:
+            return r
+        time.sleep(0.3)
+
+
+def has_transcript():
+    sid = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
+    return bool(sid and glob.glob(f"{glob.escape(PROJECTS)}/*/{glob.escape(sid)}.jsonl"))
+
+
 def current_name(flag, reg, release):
     """--current, else the title of the session, else the name of the lead entry of the release
     when that entry is of the calling session (Q77): the entry of an older lead session is not the
@@ -270,8 +313,8 @@ def current_name(flag, reg, release):
     if flag:
         return flag
     title = session_title()
-    if title:
-        return title
+    if title or has_transcript():
+        return title  # a transcript with no name: the session has none, whatever the registry says
     entry = lead_of(reg, release)
     sid = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
     if sid and entry.get("session") != sid:
@@ -396,7 +439,8 @@ def apply(release, prefix, current_flag, folder):
     name = lead_name(reg, release, prefix)
     sid = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
     done = read_json(STATE_DIR / "lead-names.json").get(release) or {}
-    if done and (not sid or not done.get("session") or done.get("session") == sid):
+    lost = has_transcript() and not session_title()  # renamed before, but the line never ran
+    if done and not lost and (not sid or not done.get("session") or done.get("session") == sid):
         print(f"lead of {release} was renamed to {done.get('name')} by name.py before; nothing typed "
               "(the owner may have chosen another name since)")
         return
@@ -404,7 +448,19 @@ def apply(release, prefix, current_flag, folder):
     if not S.inside():
         print(f"/rename {name}")
         return
-    target, pane_id = S.rename_caller(name)
+    line, later = f"/rename {name}", "the next lead/step.py call tries again"
+    box = [None]
+
+    def free():
+        box[0] = box_text(S.caller_screen())
+        return box[0] in (None, "", line)  # None: no box on the screen, as in a test; type as before
+    if not wait_for(BOX_WAIT, free):
+        print(f"not renamed yet: there is text in the input box of this session, so nothing was typed; {later}")
+        return
+    target, pane_id = S.rename_caller(name, typed=box[0] == line)
+    if has_transcript() and not wait_for(TITLE_WAIT, lambda: session_title() == name):
+        print(f"not renamed yet: typed {line}, but the session did not take it; {later}")
+        return
     entry = {"tmux": target, "pane": pane_id, "session": sid, "name": name, "cwd": os.path.abspath(folder)}
     if call_folder(release):
         entry["folder"] = call_folder(release)
