@@ -12,7 +12,7 @@ Usage:
       --init        create each --repo that is missing as an empty git repo
                     (branch main, one empty init commit, no remote).
       --plans       root: plans in <root>/.ai/plans/.
-                    repo: plans in <repo>/.ai/plans/.
+                    repo: plans in <repo>/.ai/plans/ (default on the first run).
                     Not needed on a rerun.
       --plans-repo  the repo that holds the plans, when --plans repo and
                     there are several project repos.
@@ -106,9 +106,8 @@ def render_claude(root, repos, plans, plans_repo):
     )
     worktrees = ", ".join(f"`{r}.worktrees/`" for r in repos)
     t = must_replace(t, f"`{DEMO_REPO}.worktrees/`", worktrees, "CLAUDE.md")
-    if plans == "repo" and len(repos) > 1:
-        # One repo: plans are where its own CLAUDE.md says. Several: name it.
-        t = must_replace(t, ". Throwaway:", f". Plans: `{plans_repo}/.ai/plans/`. Throwaway:", "CLAUDE.md")
+    if plans == "repo":
+        t = must_replace(t, f"`{DEMO_REPO}/.ai/plans/`", f"`{plans_repo}/.ai/plans/`", "CLAUDE.md")
     return t
 
 
@@ -172,7 +171,7 @@ def apply(root, args):
     plans = args.plans
     claude = root / "CLAUDE.md"
     if not claude.exists() and not plans:
-        fail("--plans root|repo is needed on the first run.")
+        plans = "repo"
     plans_repo = args.plans_repo or repos[0]
     if plans == "repo" and len(repos) > 1 and not args.plans_repo:
         fail(f"several project repos: pass --plans-repo, one of {', '.join(repos)}.")
